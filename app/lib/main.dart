@@ -1,13 +1,18 @@
-// Interface mínima do editor. Aqui só há apresentação, gestos e campos: abrir, selecionar, arrastar, editar
-// cor/tamanho/velocidade, prévia (iniciar/pausar/parar), validar e salvar. Estado, validação e simulação são do Rust.
+// Editor desktop. Aqui só há apresentação, gestos e campos. Estado, validação, prévia e exportação são do Rust
+// (editor-ffi); o Play exporta o pacote e abre o player nativo numa janela separada.
+import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
+import 'package:file_selector/file_selector.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart' show rootBundle;
-import 'package:path_provider/path_provider.dart';
+import 'package:flutter/services.dart';
 
 import 'ffi.dart';
+import 'tema.dart';
+import 'viewport.dart';
 
 void main() => runApp(const EditorApp());
 
@@ -16,7 +21,8 @@ class EditorApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Motor Editor',
-        theme: ThemeData(colorSchemeSeed: Colors.indigo, useMaterial3: true),
+        debugShowCheckedModeBanner: false,
+        theme: temaEditor(),
         home: const TelaEditor(),
       );
 }
@@ -34,17 +40,28 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   late EditorNativo ed;
   late final double telaW, telaH;
   Quadro? quadro;
+  List<String> nomes = [];
   int? sel;
   Propriedades? prop;
   bool previa = false;
   bool tocando = false;
   String status = 'Pronto.';
   bool statusErro = false;
-  final caminho = TextEditingController(text: 'cena.json');
+  String? arquivo;
+
+  double zoom = 1;
+  Offset pan = Offset.zero;
+  Size _caixa = Size.zero;
+  bool _enquadrado = false;
+  Offset? cursor;
+  bool _panning = false;
+  bool _arrastando = false;
+  Offset _agarre = Offset.zero;
+
   late final Ticker _ticker;
   Duration _ultimo = Duration.zero;
-  Offset _agarre = Offset.zero;
-  bool _arrastando = false;
+  Process? _jogo;
+  final FocusNode _focoVp = FocusNode();
 
   @override
   void initState() {
@@ -54,32 +71,19 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     telaW = t.$1;
     telaH = t.$2;
     _ticker = createTicker(_tick);
-    _atualizar();
-    _prepararCaminho();
+    _atualizar(nomesTambem: true);
   }
 
   @override
   void dispose() {
+    _jogo?.kill();
     _ticker.dispose();
+    _focoVp.dispose();
     ed.liberar();
-    caminho.dispose();
     super.dispose();
   }
 
-  /// Android: a cena fica na pasta do app; na primeira vez recebe a cena de exemplo (cópia do arquivo, sem edição).
-  Future<void> _prepararCaminho() async {
-    if (!Platform.isAndroid) return;
-    try {
-      final dir = await getApplicationDocumentsDirectory();
-      final f = File('${dir.path}/cena.json');
-      if (!await f.exists()) {
-        await f.writeAsString(await rootBundle.loadString('assets/cena.json'));
-      }
-      if (mounted) setState(() => caminho.text = f.path);
-    } catch (e) {
-      _msg('Pasta do app indisponível: $e', erro: true);
-    }
-  }
+  // ---------- estado ----------
 
   void _msg(String t, {bool erro = false}) {
     status = t;
@@ -87,12 +91,12 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     if (mounted) setState(() {});
   }
 
-  void _atualizar() {
+  void _atualizar({bool nomesTambem = false}) {
     try {
       quadro = previa ? ed.itensPrevia() : ed.itensDocumento();
+      if (nomesTambem && !previa) nomes = ed.nomesDocumento();
       final s = sel;
       prop = (s != null && !previa) ? ed.propriedades(s) : null;
-      if (s != null && prop == null && !previa) sel = null;
     } on ErroEditor catch (e) {
       sel = null;
       prop = null;
@@ -101,15 +105,114 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     if (mounted) setState(() {});
   }
 
-  void _tentar(void Function() f, {String? ok}) {
+  void _tentar(void Function() f, {String? ok, bool nomesTambem = false}) {
     try {
       f();
       if (ok != null) _msg(ok);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
-    _atualizar();
+    _atualizar(nomesTambem: nomesTambem);
   }
+
+  // ---------- arquivo ----------
+
+  static const _tipos = [XTypeGroup(label: 'cena.json', extensions: ['json'])];
+
+  void _novo() {
+    if (previa) return;
+    ed.liberar();
+    ed = EditorNativo.abrirBiblioteca();
+    sel = null;
+    arquivo = null;
+    _atualizar(nomesTambem: true);
+    _msg('Cena nova (vazia).');
+  }
+
+  Future<void> _abrir() async {
+    if (previa) return;
+    final f = await openFile(acceptedTypeGroups: _tipos);
+    if (f == null) return;
+    sel = null;
+    _tentar(() {
+      ed.abrir(f.path);
+      arquivo = f.path;
+    }, ok: 'Aberto: ${f.path}', nomesTambem: true);
+    _enquadrar();
+  }
+
+  Future<void> _salvar() async {
+    if (previa) return;
+    if (arquivo == null) return _salvarComo();
+    _tentar(() => ed.salvar(arquivo), ok: 'Salvo (contrato válido).');
+  }
+
+  Future<void> _salvarComo() async {
+    if (previa) return;
+    final l = await getSaveLocation(suggestedName: 'cena.json', acceptedTypeGroups: _tipos);
+    if (l == null) return;
+    _tentar(() {
+      ed.salvar(l.path);
+      arquivo = l.path;
+    }, ok: 'Salvo (contrato válido).');
+  }
+
+  // ---------- play (outra janela) ----------
+
+  String? _caminhoPlayer() {
+    final env = Platform.environment['MOTOR_PLAYER'];
+    if (env != null && File(env).existsSync()) return env;
+    final dir = File(Platform.resolvedExecutable).parent.path;
+    final nome = Platform.isWindows ? 'player.exe' : 'player';
+    final f = File('$dir${Platform.pathSeparator}$nome');
+    return f.existsSync() ? f.path : null;
+  }
+
+  Future<void> _play() async {
+    if (previa) _parar();
+    final exe = _caminhoPlayer();
+    if (exe == null) {
+      _msg('Player não encontrado: ponha player.exe ao lado do editor (ou defina MOTOR_PLAYER).', erro: true);
+      return;
+    }
+    Directory? base;
+    try {
+      _jogo?.kill();
+      base = await Directory.systemTemp.createTemp('motor_play_');
+      final pasta = '${base.path}${Platform.pathSeparator}jogo';
+      ed.exportar(pasta);
+      final p = await Process.start(exe, ['--jogo', pasta]);
+      _jogo = p;
+      final erro = StringBuffer();
+      p.stderr.transform(utf8.decoder).listen(erro.write);
+      p.stdout.drain<void>();
+      _msg('Play: jogo aberto em outra janela.');
+      final b = base;
+      p.exitCode.then((c) async {
+        if (identical(_jogo, p)) _jogo = null;
+        if (mounted) {
+          _msg(c == 0 ? 'Player fechado.' : 'Player saiu com erro $c: ${erro.toString().trim()}', erro: c != 0);
+        }
+        try {
+          await b.delete(recursive: true);
+        } catch (_) {}
+      });
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      _limpar(base);
+    } on IOException catch (e) {
+      _msg('Não foi possível abrir o player: $e', erro: true);
+      _limpar(base);
+    }
+  }
+
+  void _limpar(Directory? d) {
+    try {
+      d?.deleteSync(recursive: true);
+    } catch (_) {}
+  }
+
+  // ---------- prévia embutida ----------
 
   void _tick(Duration t) {
     final dt = (t - _ultimo).inMicroseconds / 1e6;
@@ -139,7 +242,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     if (_ticker.isActive) _ticker.stop();
     _ticker.start();
     _atualizar();
-    _msg('Prévia rodando (o runtime real).');
+    _msg('Prévia rodando (runtime real).');
   }
 
   void _parar() {
@@ -151,218 +254,336 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     }
     previa = false;
     tocando = false;
+    _atualizar(nomesTambem: true);
+  }
+
+  // ---------- edição ----------
+
+  void _selecionarId(int id) {
+    if (previa) return;
+    sel = id;
     _atualizar();
+    _focoVp.requestFocus();
   }
 
-  Offset? _logico(Offset local, Size caixa) {
-    final s = _escala(caixa);
-    final ox = (caixa.width - telaW * s) / 2, oy = (caixa.height - telaH * s) / 2;
-    return Offset((local.dx - ox) / s, (local.dy - oy) / s);
+  void _criar() {
+    if (previa) return;
+    final c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+    _tentar(() => sel = ed.criar((c.dx - 10).roundToDouble(), (c.dy - 10).roundToDouble()), nomesTambem: true);
   }
 
-  double _escala(Size c) => (c.width / telaW < c.height / telaH) ? c.width / telaW : c.height / telaH;
-
-  void _selecionar(Offset p) {
-    try {
-      final id = ed.escolher(p.dx, p.dy);
-      sel = id;
-      prop = id == null ? null : ed.propriedades(id);
-      _arrastando = id != null;
-      if (prop != null) _agarre = Offset(p.dx - prop!.x, p.dy - prop!.y);
-    } on ErroEditor catch (e) {
-      _msg(e.mensagem, erro: true);
-    }
-    _atualizar();
-  }
-
-  void _arrastar(Offset p) {
+  void _apagarSel() {
     final s = sel;
-    if (s == null || !_arrastando) return;
-    _tentar(() => ed.mover(s, p.dx - _agarre.dx, p.dy - _agarre.dy));
+    if (previa || s == null) return;
+    sel = null;
+    _tentar(() => ed.apagar(s), nomesTambem: true);
   }
 
-  Widget _canvas() => LayoutBuilder(builder: (context, c) {
-        final caixa = Size(c.maxWidth, c.maxHeight);
-        return GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onPanStart: previa ? null : (d) => _selecionar(_logico(d.localPosition, caixa)!),
-          onPanUpdate: previa ? null : (d) => _arrastar(_logico(d.localPosition, caixa)!),
-          onPanEnd: (_) => _arrastando = false,
-          onTapDown: previa ? null : (d) => _selecionar(_logico(d.localPosition, caixa)!),
-          child: CustomPaint(
-            size: caixa,
-            painter: _Pintor(quadro, sel, telaW, telaH, previa),
+  void _esc() {
+    if (previa) return;
+    sel = null;
+    _atualizar();
+  }
+
+  // ---------- viewport ----------
+
+  Offset _mundo(Offset tela) => Offset((tela.dx - pan.dx) / zoom, (tela.dy - pan.dy) / zoom);
+
+  void _enquadrar() {
+    if (_caixa.isEmpty) return;
+    zoom = math.max(0.1, math.min((_caixa.width - 48) / telaW, (_caixa.height - 48) / telaH));
+    pan = Offset((_caixa.width - telaW * zoom) / 2, (_caixa.height - telaH * zoom) / 2);
+    if (mounted) setState(() {});
+  }
+
+  void _down(PointerDownEvent e) {
+    _focoVp.requestFocus();
+    if ((e.buttons & (kMiddleMouseButton | kSecondaryMouseButton)) != 0) {
+      _panning = true;
+      return;
+    }
+    if ((e.buttons & kPrimaryButton) != 0 && !previa) {
+      final p = _mundo(e.localPosition);
+      try {
+        final id = ed.escolher(p.dx, p.dy);
+        sel = id;
+        prop = id == null ? null : ed.propriedades(id);
+        _arrastando = id != null;
+        if (prop != null) _agarre = Offset(p.dx - prop!.x, p.dy - prop!.y);
+      } on ErroEditor catch (er) {
+        _msg(er.mensagem, erro: true);
+      }
+      _atualizar();
+    }
+  }
+
+  void _move(PointerMoveEvent e) {
+    cursor = _mundo(e.localPosition);
+    if (_panning) {
+      setState(() => pan += e.delta);
+      return;
+    }
+    final s = sel;
+    if (_arrastando && s != null && !previa) {
+      final w = _mundo(e.localPosition);
+      _tentar(() => ed.mover(s, (w.dx - _agarre.dx).roundToDouble(), (w.dy - _agarre.dy).roundToDouble()));
+    } else {
+      setState(() {});
+    }
+  }
+
+  void _soltar() {
+    _panning = false;
+    _arrastando = false;
+  }
+
+  void _roda(PointerSignalEvent e) {
+    if (e is! PointerScrollEvent) return;
+    final antes = _mundo(e.localPosition);
+    final z = (zoom * math.exp(-e.scrollDelta.dy / 400)).clamp(0.1, 8.0).toDouble();
+    zoom = z;
+    pan = Offset(e.localPosition.dx - antes.dx * z, e.localPosition.dy - antes.dy * z);
+    setState(() {});
+  }
+
+  // ---------- interface ----------
+
+  Widget _barra() => Container(
+        height: 34,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+        child: Row(children: [
+          Text('MOTOR', style: mono(12, Cores.acento, FontWeight.w700)),
+          const SizedBox(width: 6),
+          Text('EDITOR', style: rotulo()),
+          const SizedBox(width: 14),
+          Botao('Novo', onPressed: previa ? null : _novo, dica: 'Ctrl+N'),
+          const SizedBox(width: 4),
+          Botao('Abrir…', onPressed: previa ? null : _abrir, dica: 'Ctrl+O'),
+          const SizedBox(width: 4),
+          Botao('Salvar', onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
+          const SizedBox(width: 4),
+          Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
+          const SizedBox(width: 14),
+          Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
+          const SizedBox(width: 14),
+          Botao('+ Retângulo', onPressed: previa ? null : _criar),
+          const SizedBox(width: 4),
+          Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
+          const Spacer(),
+          if (!previa)
+            Botao('Prévia', onPressed: _iniciarPrevia, dica: 'Roda aqui, no viewport')
+          else ...[
+            Botao(tocando ? 'Pausar' : 'Retomar', ativo: tocando, onPressed: () => setState(() => tocando = !tocando)),
+            const SizedBox(width: 4),
+            Botao('Parar', onPressed: _parar),
+          ],
+          const SizedBox(width: 10),
+          Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
+        ]),
+      );
+
+  Widget _hierarquia() {
+    final q = quadro;
+    final n = (previa ? nomes.length : q?.n ?? 0).clamp(0, q?.n ?? 0);
+    return Container(
+      color: Cores.painel,
+      child: Column(children: [
+        TituloPainel('Hierarquia', direita: Text('$n', style: mono(10, Cores.fraco))),
+        Expanded(
+          child: n == 0
+              ? Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: Text('Cena vazia. Use “+ Retângulo”.', style: mono(11, Cores.fraco)),
+                )
+              : ListView.builder(
+                  itemCount: n,
+                  itemExtent: 22,
+                  itemBuilder: (_, i) {
+                    final id = q!.id(i);
+                    final nome = i < nomes.length ? nomes[i] : '';
+                    final s = id == sel;
+                    return GestureDetector(
+                      onTap: () => _selecionarId(id),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          color: s ? const Color(0xFF332C1D) : Colors.transparent,
+                          border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
+                        ),
+                        padding: const EdgeInsets.only(left: 6, right: 8),
+                        child: Row(children: [
+                          Container(
+                            width: 8,
+                            height: 8,
+                            color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i)),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: mono(11.5, s ? Cores.acento : Cores.texto))),
+                          Text('$id', style: mono(10, Cores.fraco)),
+                        ]),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Widget _viewport() => LayoutBuilder(builder: (context, c) {
+        _caixa = Size(c.maxWidth, c.maxHeight);
+        if (!_enquadrado && !_caixa.isEmpty) {
+          _enquadrado = true;
+          zoom = math.max(0.1, math.min((_caixa.width - 48) / telaW, (_caixa.height - 48) / telaH));
+          pan = Offset((_caixa.width - telaW * zoom) / 2, (_caixa.height - telaH * zoom) / 2);
+        }
+        return CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.delete): _apagarSel,
+            const SingleActivator(LogicalKeyboardKey.escape): _esc,
+            const SingleActivator(LogicalKeyboardKey.home): _enquadrar,
+          },
+          child: Focus(
+            focusNode: _focoVp,
+            autofocus: true,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.precise,
+              child: Listener(
+                behavior: HitTestBehavior.opaque,
+                onPointerDown: _down,
+                onPointerMove: _move,
+                onPointerHover: (e) => setState(() => cursor = _mundo(e.localPosition)),
+                onPointerUp: (_) => _soltar(),
+                onPointerCancel: (_) => _soltar(),
+                onPointerSignal: _roda,
+                child: ClipRect(
+                  child: CustomPaint(
+                    size: _caixa,
+                    painter: PintorViewport(
+                      quadro: quadro,
+                      sel: sel,
+                      zoom: zoom,
+                      pan: pan,
+                      telaW: telaW,
+                      telaH: telaH,
+                      previa: previa,
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ),
         );
       });
 
-  Widget _slider(String nome, double v, double min, double max, void Function(double) f) => Row(children: [
-        SizedBox(width: 24, child: Text(nome)),
-        Expanded(
-          child: Slider(value: v.clamp(min, max).toDouble(), min: min, max: max, onChanged: previa ? null : f),
-        ),
-        SizedBox(width: 44, child: Text(v.round().toString(), textAlign: TextAlign.end)),
-      ]);
+  Widget _secao(String t) => Padding(
+        padding: const EdgeInsets.only(top: 10, bottom: 6),
+        child: Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+      );
 
-  Widget _propriedades() {
+  Widget _inspetor() {
     final p = prop, s = sel;
+    final habil = !previa;
+    Widget corpo;
     if (p == null || s == null) {
-      return const Padding(padding: EdgeInsets.all(8), child: Text('Toque num retângulo para selecionar.'));
+      corpo = Padding(
+        padding: const EdgeInsets.all(10),
+        child: Text(
+          previa ? 'Prévia em execução.\nPare para editar.' : 'Nada selecionado.\nClique num retângulo ou na hierarquia.',
+          style: mono(11, Cores.fraco),
+        ),
+      );
+    } else {
+      final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
+      final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
+      corpo = ListView(padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), children: [
+        _secao('Entidade'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Text('id  $s', style: mono(11, Cores.fraco)),
+        ),
+        CampoTexto(
+          key: ValueKey('nome$s'),
+          rotulo: 'nome',
+          valor: nome,
+          habilitado: habil,
+          onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
+        ),
+        _secao('Transform'),
+        CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
+        CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
+        _secao('Retângulo'),
+        CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
+        CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
+        Row(children: [
+          Expanded(child: CampoNum(key: ValueKey('r$s'), rotulo: 'r', valor: p.r.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, v.round(), p.g, p.b)))),
+          const SizedBox(width: 6),
+          Expanded(child: CampoNum(key: ValueKey('g$s'), rotulo: 'g', valor: p.g.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, v.round(), p.b)))),
+          const SizedBox(width: 6),
+          Expanded(child: CampoNum(key: ValueKey('b$s'), rotulo: 'b', valor: p.b.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, p.g, v.round())))),
+        ]),
+        Container(height: 10, color: Color.fromARGB(255, p.r, p.g, p.b)),
+        _secao('Velocidade'),
+        CampoNum(key: ValueKey('vx$s'), rotulo: 'vx', valor: p.vx, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, v, p.vy))),
+        CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
+      ]);
     }
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text('Retângulo $s  (${p.x.round()}, ${p.y.round()})', style: Theme.of(context).textTheme.titleSmall),
-      _slider('R', p.r.toDouble(), 0, 255, (v) => _tentar(() => ed.cor(s, v.round(), p.g, p.b))),
-      _slider('G', p.g.toDouble(), 0, 255, (v) => _tentar(() => ed.cor(s, p.r, v.round(), p.b))),
-      _slider('B', p.b.toDouble(), 0, 255, (v) => _tentar(() => ed.cor(s, p.r, p.g, v.round()))),
-      _slider('W', p.w, 1, 400, (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
-      _slider('H', p.h, 1, 400, (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
-      _slider('Vx', p.vx, -300, 300, (v) => _tentar(() => ed.velocidade(s, v.roundToDouble(), p.vy))),
-      _slider('Vy', p.vy, -300, 300, (v) => _tentar(() => ed.velocidade(s, p.vx, v.roundToDouble()))),
-    ]);
+    return Container(
+      color: Cores.painel,
+      child: Column(children: [
+        const TituloPainel('Inspetor'),
+        Expanded(child: corpo),
+      ]),
+    );
   }
 
-  Widget _painel() => SingleChildScrollView(
-        padding: const EdgeInsets.all(8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          TextField(
-            controller: caminho,
-            decoration: const InputDecoration(labelText: 'Arquivo cena.json', isDense: true),
+  Widget _barraStatus() => Container(
+        height: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: const BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
+        child: Row(children: [
+          Text(arquivo ?? 'sem arquivo', style: mono(10.5, Cores.fraco)),
+          if (ed.alterado) Text('  ● não salvo', style: mono(10.5, Cores.acento)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Text(
+              status,
+              overflow: TextOverflow.ellipsis,
+              style: mono(10.5, statusErro ? Cores.erro : Cores.texto),
+            ),
           ),
-          const SizedBox(height: 8),
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            FilledButton.tonal(
-              onPressed: previa
-                  ? null
-                  : () {
-                      ed.liberar();
-                      ed = EditorNativo.abrirBiblioteca();
-                      sel = null;
-                      _atualizar();
-                      _msg('Cena nova (vazia).');
-                    },
-              child: const Text('Novo'),
-            ),
-            FilledButton.tonal(
-              onPressed: previa
-                  ? null
-                  : () {
-                      sel = null;
-                      _tentar(() => ed.abrir(caminho.text), ok: 'Aberto.');
-                    },
-              child: const Text('Abrir'),
-            ),
-            FilledButton.tonal(
-              onPressed: previa ? null : () => _tentar(() => ed.salvar(caminho.text), ok: 'Salvo (contrato válido).'),
-              child: const Text('Salvar'),
-            ),
-            FilledButton.tonal(
-              onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'),
-              child: const Text('Validar'),
-            ),
-            FilledButton(
-              onPressed: previa ? null : () => _tentar(() => sel = ed.criar(telaW / 2 - 10, telaH / 2 - 10)),
-              child: const Text('+ Retângulo'),
-            ),
-            FilledButton.tonal(
-              onPressed: (previa || sel == null)
-                  ? null
-                  : () {
-                      final s = sel!;
-                      sel = null;
-                      _tentar(() => ed.apagar(s));
-                    },
-              child: const Text('Apagar'),
-            ),
-          ]),
-          const Divider(),
-          Wrap(spacing: 8, runSpacing: 4, children: [
-            if (!previa)
-              FilledButton.icon(
-                onPressed: _iniciarPrevia,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Prévia'),
-              )
-            else ...[
-              FilledButton.icon(
-                onPressed: () => setState(() => tocando = !tocando),
-                icon: Icon(tocando ? Icons.pause : Icons.play_arrow),
-                label: Text(tocando ? 'Pausar' : 'Retomar'),
-              ),
-              FilledButton.tonalIcon(
-                onPressed: _parar,
-                icon: const Icon(Icons.stop),
-                label: const Text('Parar'),
-              ),
-            ],
-          ]),
-          const Divider(),
-          _propriedades(),
-          const Divider(),
           Text(
-            status,
-            style: TextStyle(color: statusErro ? Theme.of(context).colorScheme.error : null),
+            cursor == null ? '' : 'x ${cursor!.dx.round()}  y ${cursor!.dy.round()}   ',
+            style: mono(10.5, Cores.fraco),
           ),
-          if (ed.alterado) const Text('● alterações não salvas'),
+          Text('${(zoom * 100).round()}%', style: mono(10.5, Cores.fraco)),
         ]),
       );
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: LayoutBuilder(builder: (context, c) {
-          if (c.maxWidth > c.maxHeight * 1.2) {
-            return Row(children: [
-              Expanded(child: _canvas()),
-              SizedBox(width: 340, child: _painel()),
-            ]);
-          }
-          return Column(children: [
-            Expanded(flex: 3, child: _canvas()),
-            Expanded(flex: 4, child: _painel()),
-          ]);
-        }),
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyS, control: true): _salvar,
+        const SingleActivator(LogicalKeyboardKey.keyO, control: true): _abrir,
+        const SingleActivator(LogicalKeyboardKey.keyN, control: true): _novo,
+        const SingleActivator(LogicalKeyboardKey.f5): _play,
+      },
+      child: Scaffold(
+        body: Column(children: [
+          _barra(),
+          Expanded(
+            child: Row(children: [
+              SizedBox(width: 230, child: _hierarquia()),
+              const VerticalDivider(width: 1, color: Cores.linha),
+              Expanded(child: _viewport()),
+              const VerticalDivider(width: 1, color: Cores.linha),
+              SizedBox(width: 270, child: _inspetor()),
+            ]),
+          ),
+          _barraStatus(),
+        ]),
       ),
     );
   }
-}
-
-class _Pintor extends CustomPainter {
-  _Pintor(this.q, this.sel, this.tw, this.th, this.previa);
-  final Quadro? q;
-  final int? sel;
-  final double tw, th;
-  final bool previa;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = (size.width / tw < size.height / th) ? size.width / tw : size.height / th;
-    final ox = (size.width - tw * s) / 2, oy = (size.height - th * s) / 2;
-    canvas.drawRect(Offset.zero & size, Paint()..color = const Color(0xFF101418));
-    canvas.save();
-    canvas.translate(ox, oy);
-    canvas.scale(s);
-    canvas.drawRect(
-      Rect.fromLTWH(0, 0, tw, th),
-      Paint()..color = previa ? const Color(0xFF1B2733) : const Color(0xFF222B35),
-    );
-    final q = this.q;
-    if (q != null) {
-      final p = Paint();
-      final borda = Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2 / s
-        ..color = Colors.white;
-      for (var i = 0; i < q.n; i++) {
-        final r = Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i));
-        p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
-        canvas.drawRect(r, p);
-        if (!previa && q.id(i) == sel) canvas.drawRect(r.inflate(2 / s), borda);
-      }
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(covariant _Pintor o) => true;
 }

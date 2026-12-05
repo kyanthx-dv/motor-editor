@@ -10,7 +10,7 @@ dependencies:
   flutter:
     sdk: flutter
   ffi: ^2.1.0
-  path_provider: ^2.1.0
+  file_selector: ^1.0.3
 
 dev_dependencies:
   flutter_test:
@@ -18,5 +18,3 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
-  assets:
-    - assets/cena.json

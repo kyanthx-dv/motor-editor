@@ -13,9 +13,14 @@ void main() {
     final tmp = Directory.systemTemp.createTempSync('editor_ffi_');
     addTearDown(() => tmp.deleteSync(recursive: true));
 
-    ed.abrir('assets/cena.json');
+    ed.abrir('test/cena-jogo.json');
     final q = ed.itensDocumento();
     expect(q.n, 12);
+    final nomes = ed.nomesDocumento();
+    expect(nomes.length, 12);
+    expect(nomes.first, 'bloco_a');
+    ed.nome(1, 'caixa ção');
+    expect(ed.nomesDocumento().first, 'caixa ção');
     final id = ed.escolher(210, 340);
     expect(id, 1);
     expect(ed.escolher(1, 1), isNull);
@@ -26,6 +31,10 @@ void main() {
     ed.velocidade(1, 5, -5);
     expect(ed.alterado, isTrue);
     ed.validar();
+
+    ed.exportar('${tmp.path}/jogo');
+    expect(File('${tmp.path}/jogo/cena.json').existsSync(), isTrue);
+    expect(Directory('${tmp.path}/jogo/assets').existsSync(), isTrue);
 
     final saida = '${tmp.path}/cena.json';
     ed.salvar(saida);

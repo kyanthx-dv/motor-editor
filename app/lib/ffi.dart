@@ -114,6 +114,12 @@ class EditorNativo {
   late final _itensPrevia = _lib.lookupFunction<
       Int32 Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>),
       int Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>)>('ef_itens_previa');
+  late final _nomeDefinir = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint8>, IntPtr),
+      int Function(_P, int, Pointer<Uint8>, int)>('ef_definir_nome');
+  late final _nomesDoc = _lib.lookupFunction<Int32 Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_nomes_documento');
+  late final _exportar = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_exportar');
   late final _previaIniciar =
       _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_previa_iniciar');
   late final _previaParar =
@@ -210,6 +216,36 @@ class EditorNativo {
 
   Quadro itensDocumento() => _ler(_itensDoc(_h, _outDados, _outN));
   Quadro itensPrevia() => _ler(_itensPrevia(_h, _outDados, _outN));
+
+  void nome(int id, String nome) =>
+      _ok(_comTexto(nome, (p, n) => _nomeDefinir(_h, id, p, n)));
+
+  /// Valida pelo contrato real e grava `<pasta>/cena.json` + `<pasta>/assets/` (o pacote que o player abre).
+  void exportar(String pasta) => _ok(_comTexto(pasta, (p, n) => _exportar(_h, p, n)));
+
+  /// Nomes na ordem de [itensDocumento]. Um único acesso em lote (4 bytes de tamanho + UTF-8 por nome), copiado aqui.
+  List<String> nomesDocumento() {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(_nomesDoc(_h, dados, len));
+      final b = len.value == 0
+          ? Uint8List(0)
+          : Uint8List.fromList(dados.value.asTypedList(len.value));
+      final bd = ByteData.sublistView(b);
+      final r = <String>[];
+      var i = 0;
+      while (i + 4 <= b.length) {
+        final t = bd.getUint32(i, Endian.little);
+        r.add(utf8.decode(b.sublist(i + 4, i + 4 + t), allowMalformed: true));
+        i += 4 + t;
+      }
+      return r;
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
 
   void previaIniciar() => _ok(_previaIniciar(_h));
   void previaParar() => _ok(_previaParar(_h));
