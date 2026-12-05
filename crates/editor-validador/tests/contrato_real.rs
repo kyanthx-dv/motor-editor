@@ -13,7 +13,10 @@ fn doc(t: &str) -> Documento {
 
 #[test]
 fn a_cena_manual_do_repositorio_e_valida() {
-    Documento::abrir(&fixture()).unwrap().validar(&ValidadorRuntime).unwrap();
+    Documento::abrir(&fixture())
+        .unwrap()
+        .validar(&ValidadorRuntime)
+        .unwrap();
 }
 
 #[test]
@@ -37,7 +40,10 @@ fn edicoes_do_editor_continuam_validas() {
     d.apagar(5).unwrap();
     d.validar(&ValidadorRuntime).unwrap();
     // e o texto salvo, reaberto, também
-    Documento::de_texto(&d.para_texto()).unwrap().validar(&ValidadorRuntime).unwrap();
+    Documento::de_texto(&d.para_texto())
+        .unwrap()
+        .validar(&ValidadorRuntime)
+        .unwrap();
 }
 
 #[test]
