@@ -104,7 +104,7 @@ jobs:
           retention-days: 1
 
   app:
-    # Interface Flutter: análise estática + testes Dart contra a biblioteca Rust real.
+    # Interface Flutter desktop: análise estática + testes Dart (FFI e tela) contra a biblioteca Rust real.
     needs: ffi
     runs-on: ubuntu-latest
     steps:
@@ -123,20 +123,20 @@ jobs:
           set -euo pipefail
           P="$RUNNER_TEMP/app"
           mkdir -p "$P" && cd "$P"
-          flutter create --platforms=android --org dev.motor --project-name motor_editor_app .
+          flutter create --platforms=windows --org dev.motor --project-name motor_editor_app .
           rm -rf lib test
           cp -r "$GITHUB_WORKSPACE/app/lib" lib
           cp -r "$GITHUB_WORKSPACE/app/test" test
-          cp -r "$GITHUB_WORKSPACE/app/assets" assets
           cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
           printf 'linter:\n  rules:\n' > analysis_options.yaml
           flutter pub get
           flutter analyze --no-fatal-infos
           EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test
 
-  apk:
-    # APK de teste (arm64) para o Redmi: libeditor_ffi.so + interface Flutter.
-    runs-on: ubuntu-latest
+  windows:
+    # Editor para Windows: editor_ffi.dll + interface Flutter + player.exe (o Play abre o jogo nele, em outra janela).
+    # Também prova o caminho do Play: o pacote exportado pelo editor roda no player (sem tela, driver dummy).
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
@@ -147,45 +147,54 @@ jobs:
           path: motor-runtime
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: crates/editor-ffi
-      - name: Compilar libeditor_ffi.so (arm64, NDK do runner, API 24)
+          workspaces: |
+            crates/editor-ffi
+            motor-runtime/examples/player_nativo
+      - name: Compilar editor_ffi.dll e testar exportando o pacote
+        shell: bash
         run: |
-          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
-          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
-          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
-          cargo build --release --target aarch64-linux-android --manifest-path crates/editor-ffi/Cargo.toml
-          "$BIN/llvm-nm" -D --defined-only crates/editor-ffi/target/aarch64-linux-android/release/libeditor_ffi.so | grep -E " ef_(novo|abrir|itens_previa)"
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+          cargo build --release --manifest-path crates/editor-ffi/Cargo.toml
+          ls -l crates/editor-ffi/target/release/editor_ffi.dll
+          EDITOR_EXPORT_DIR="$GITHUB_WORKSPACE/exportado/jogo" cargo test --manifest-path crates/editor-ffi/Cargo.toml
+      - name: Compilar player.exe (SDL2 embutido)
+        shell: bash
+        env:
+          CMAKE_POLICY_VERSION_MINIMUM: "3.5"
+        run: cargo build --release --manifest-path motor-runtime/examples/player_nativo/Cargo.toml --features bundled
+      - name: O pacote exportado pelo editor roda no player
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/jogo --auto-sair 2 | tee saida.txt
+          grep -q "12 entidades, 12 desenháveis" saida.txt
+          grep -q "saiu normalmente" saida.txt
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
-      - name: Montar o projeto Flutter e gerar o APK (release, arm64)
+      - name: Gerar o editor (release) e montar a pasta
         shell: bash
         run: |
           set -euo pipefail
           P="$RUNNER_TEMP/app"
           mkdir -p "$P" && cd "$P"
-          flutter create --platforms=android --org dev.motor --project-name motor_editor_app .
+          flutter create --platforms=windows --org dev.motor --project-name motor_editor_app .
           rm -rf lib test
           cp -r "$GITHUB_WORKSPACE/app/lib" lib
-          cp -r "$GITHUB_WORKSPACE/app/assets" assets
           cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
           printf 'linter:\n  rules:\n' > analysis_options.yaml
-          mkdir -p android/app/src/main/jniLibs/arm64-v8a
-          cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/aarch64-linux-android/release/libeditor_ffi.so" android/app/src/main/jniLibs/arm64-v8a/
           flutter pub get
-          flutter build apk --release --target-platform android-arm64
-          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep libeditor_ffi
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/motor-editor.apk"
+          flutter build windows --release
+          R=build/windows/x64/runner/Release
+          cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/release/editor_ffi.dll" "$R/"
+          cp "$GITHUB_WORKSPACE/motor-runtime/examples/player_nativo/target/release/player.exe" "$R/"
+          ls -l "$R"
+          mkdir -p "$GITHUB_WORKSPACE/saida"
+          cp -r "$R" "$GITHUB_WORKSPACE/saida/motor-editor"
       - uses: actions/upload-artifact@v4
         with:
-          name: motor-editor-apk
-          path: motor-editor.apk
+          name: motor-editor-windows
+          path: saida

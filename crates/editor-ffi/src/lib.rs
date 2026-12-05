@@ -18,6 +18,11 @@
 //!   leitura de erro/estado `ef_erro_*`, `ef_previa_ativa`, `ef_alterado`) ou até `ef_liberar`. Depois, obtenha de novo.
 //! - `id` é exato em float até 2^24 (16.777.216); o editor não passa disso.
 //!
+//! # Nomes (acesso em lote)
+//! `ef_nomes_documento` preenche um buffer de bytes **do handle**: para cada item de `ef_itens_documento` (mesma ordem),
+//! 4 bytes little-endian com o tamanho do nome em bytes, seguidos do nome em UTF-8. Mesma propriedade e validade do
+//! buffer de retângulos.
+//!
 //! # Prévia
 //! `ef_previa_iniciar` congela uma cópia da cena e roda o runtime real. Qualquer edição do documento encerra a prévia
 //! (a cena em edição nunca é alterada pela prévia). `ef_previa_avancar` recebe segundos reais; o acumulador de passos
@@ -55,6 +60,7 @@ pub struct Editor {
     acc: f64,
     erro: String,
     itens: Vec<f32>,
+    nomes: Vec<u8>,
     quebrado: bool,
 }
 
@@ -143,6 +149,7 @@ pub extern "C" fn ef_novo() -> *mut Editor {
             acc: 0.0,
             erro: String::new(),
             itens: Vec::new(),
+            nomes: Vec::new(),
             quebrado: false,
         }))
     })
@@ -516,5 +523,60 @@ pub unsafe extern "C" fn ef_previa_avancar(
             *out_passos = passos;
         }
         Ok(())
+    })
+}
+
+/// Muda o nome da entidade.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis (ou `n == 0`).
+#[no_mangle]
+pub unsafe extern "C" fn ef_definir_nome(e: *mut Editor, id: u64, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "nome inválido".to_string()))?;
+        editar(ed, |d| d.definir_nome(id, t))
+    })
+}
+
+/// Nomes das entidades do documento, na ordem de `ef_itens_documento` (ver "Nomes").
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_nomes_documento(
+    e: *mut Editor,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        ed.nomes.clear();
+        for v in ed.doc.lista() {
+            ed.nomes
+                .extend_from_slice(&(v.nome.len() as u32).to_le_bytes());
+            ed.nomes.extend_from_slice(v.nome.as_bytes());
+        }
+        *out_dados = ed.nomes.as_ptr();
+        *out_len = ed.nomes.len();
+        Ok(())
+    })
+}
+
+/// Valida pelo contrato real e grava `<pasta>/cena.json` e `<pasta>/assets/` (o pacote que o player abre).
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
+        if t.is_empty() {
+            return Err((EF_ARGUMENTO, "pasta inválida".to_string()));
+        }
+        recusa(ed.doc.exportar(&PathBuf::from(t), &ValidadorRuntime))
     })
 }

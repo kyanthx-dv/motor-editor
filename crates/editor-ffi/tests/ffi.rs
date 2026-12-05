@@ -200,3 +200,68 @@ fn constantes_da_abi() {
     assert_eq!(unsafe { ef_tela(&mut w, &mut h) }, EF_OK);
     assert_eq!((w, h), (800.0, 450.0));
 }
+
+#[test]
+fn nomes_em_lote_e_renomear() {
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    let ler = |e: *mut Editor| -> Vec<String> {
+        let mut p: *const u8 = std::ptr::null();
+        let mut n = 0usize;
+        assert_eq!(unsafe { ef_nomes_documento(e, &mut p, &mut n) }, EF_OK);
+        let b = unsafe { std::slice::from_raw_parts(p, n) };
+        let mut v = vec![];
+        let mut i = 0;
+        while i < b.len() {
+            let t = u32::from_le_bytes(b[i..i + 4].try_into().unwrap()) as usize;
+            v.push(String::from_utf8(b[i + 4..i + 4 + t].to_vec()).unwrap());
+            i += 4 + t;
+        }
+        v
+    };
+    let antes = ler(e);
+    assert_eq!(antes.len(), 12);
+    assert_eq!(antes[0], "bloco_a");
+    let novo = "caixa ção";
+    assert_eq!(
+        unsafe { ef_definir_nome(e, 1, novo.as_ptr(), novo.len()) },
+        EF_OK
+    );
+    assert_eq!(ler(e)[0], novo);
+    assert_eq!(
+        unsafe { ef_definir_nome(e, 1, std::ptr::null(), 0) },
+        EF_RECUSADO
+    ); // vazio
+    unsafe { ef_liberar(e) };
+}
+
+#[test]
+fn exportar_grava_o_pacote_e_recusa_pasta_vazia() {
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    let dir = tempfile::tempdir().unwrap();
+    let pasta = dir.path().join("jogo").to_string_lossy().into_owned();
+    assert_eq!(
+        unsafe { ef_exportar(e, pasta.as_ptr(), pasta.len()) },
+        EF_OK
+    );
+    assert!(dir.path().join("jogo/cena.json").is_file());
+    assert!(dir.path().join("jogo/assets").is_dir());
+    assert_eq!(unsafe { ef_exportar(e, std::ptr::null(), 0) }, EF_ARGUMENTO);
+    unsafe { ef_liberar(e) };
+}
+
+/// Só roda quando a CI pede (EDITOR_EXPORT_DIR): exporta a cena de exemplo para o player abrir em seguida.
+#[test]
+fn exporta_para_o_player_quando_pedido() {
+    let Ok(pasta) = std::env::var("EDITOR_EXPORT_DIR") else {
+        return;
+    };
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    assert_eq!(
+        unsafe { ef_exportar(e, pasta.as_ptr(), pasta.len()) },
+        EF_OK
+    );
+    unsafe { ef_liberar(e) };
+}
