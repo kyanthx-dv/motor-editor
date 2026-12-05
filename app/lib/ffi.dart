@@ -1,0 +1,234 @@
+// Ligação Dart <-> editor Rust (crates/editor-ffi). Só tipos C simples cruzam a fronteira; nenhuma regra do editor,
+// do contrato ou da simulação é reimplementada aqui. Ver a documentação no topo de crates/editor-ffi/src/lib.rs.
+import 'dart:convert';
+import 'dart:ffi';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:ffi/ffi.dart';
+
+const int efOk = 0;
+const int efArgumento = 1;
+const int efRecusado = 2;
+const int efPanico = 3;
+const int efSemPrevia = 4;
+const int efNaoEncontrado = 5;
+
+/// Erro com a mensagem legível vinda do Rust.
+class ErroEditor implements Exception {
+  ErroEditor(this.codigo, this.mensagem);
+  final int codigo;
+  final String mensagem;
+  @override
+  String toString() => mensagem;
+}
+
+/// Um retângulo do buffer em lote. `[id, x, y, w, h, r, g, b]`.
+class Quadro {
+  Quadro(this.dados, this.stride);
+  final Float32List dados;
+  final int stride;
+  int get n => dados.length ~/ stride;
+  int id(int i) => dados[i * stride].round();
+  double x(int i) => dados[i * stride + 1];
+  double y(int i) => dados[i * stride + 2];
+  double w(int i) => dados[i * stride + 3];
+  double h(int i) => dados[i * stride + 4];
+  int r(int i) => dados[i * stride + 5].round();
+  int g(int i) => dados[i * stride + 6].round();
+  int b(int i) => dados[i * stride + 7].round();
+}
+
+class Propriedades {
+  Propriedades(this.x, this.y, this.w, this.h, this.r, this.g, this.b, this.vx, this.vy);
+  final double x, y, w, h, vx, vy;
+  final int r, g, b;
+}
+
+typedef _P = Pointer<Void>;
+
+/// Um editor Rust (handle opaco). Uma thread só. Chame `liberar` uma vez.
+class EditorNativo {
+  EditorNativo._(this._lib) {
+    final novo = _lib.lookupFunction<_P Function(), _P Function()>('ef_novo');
+    _h = novo();
+    if (_h == nullptr) throw ErroEditor(efPanico, 'não foi possível criar o editor');
+    _stride = _lib.lookupFunction<Uint32 Function(), int Function()>('ef_itens_stride')();
+    _outDados = calloc<Pointer<Float>>();
+    _outN = calloc<IntPtr>();
+    _out64 = calloc<Uint64>();
+    _outProp = calloc<Double>(9);
+    _outPassos = calloc<Uint32>();
+  }
+
+  /// [caminho] só é usado em testes; no app a biblioteca é achada pelo nome.
+  static EditorNativo abrirBiblioteca({String? caminho}) {
+    final nome = caminho ??
+        (Platform.isWindows
+            ? 'editor_ffi.dll'
+            : Platform.isMacOS
+                ? 'libeditor_ffi.dylib'
+                : 'libeditor_ffi.so');
+    return EditorNativo._(DynamicLibrary.open(nome));
+  }
+
+  final DynamicLibrary _lib;
+  late _P _h;
+  late int _stride;
+  late Pointer<Pointer<Float>> _outDados;
+  late Pointer<IntPtr> _outN;
+  late Pointer<Uint64> _out64;
+  late Pointer<Double> _outProp;
+  late Pointer<Uint32> _outPassos;
+  bool _liberado = false;
+
+  late final _liberar = _lib.lookupFunction<Void Function(_P), void Function(_P)>('ef_liberar');
+  late final _erroLen = _lib.lookupFunction<IntPtr Function(_P), int Function(_P)>('ef_erro_len');
+  late final _erroCopiar = _lib.lookupFunction<IntPtr Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_erro_copiar');
+  late final _abrir = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_abrir');
+  late final _salvar = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_salvar');
+  late final _validar = _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_validar');
+  late final _alterado = _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_alterado');
+  late final _criar = _lib.lookupFunction<Int32 Function(_P, Double, Double, Pointer<Uint64>),
+      int Function(_P, double, double, Pointer<Uint64>)>('ef_criar');
+  late final _apagar =
+      _lib.lookupFunction<Int32 Function(_P, Uint64), int Function(_P, int)>('ef_apagar');
+  late final _mover = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
+      int Function(_P, int, double, double)>('ef_mover');
+  late final _cor = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint8, Uint8, Uint8),
+      int Function(_P, int, int, int, int)>('ef_definir_cor');
+  late final _tamanho = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint32, Uint32),
+      int Function(_P, int, int, int)>('ef_definir_tamanho');
+  late final _velocidade = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
+      int Function(_P, int, double, double)>('ef_definir_velocidade');
+  late final _escolher = _lib.lookupFunction<Int32 Function(_P, Double, Double, Pointer<Uint64>),
+      int Function(_P, double, double, Pointer<Uint64>)>('ef_escolher');
+  late final _prop = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Double>, IntPtr),
+      int Function(_P, int, Pointer<Double>, int)>('ef_propriedades');
+  late final _itensDoc = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>)>('ef_itens_documento');
+  late final _itensPrevia = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Float>>, Pointer<IntPtr>)>('ef_itens_previa');
+  late final _previaIniciar =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_previa_iniciar');
+  late final _previaParar =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_previa_parar');
+  late final _previaAtiva =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_previa_ativa');
+  late final _previaAvancar = _lib.lookupFunction<Int32 Function(_P, Double, Pointer<Uint32>),
+      int Function(_P, double, Pointer<Uint32>)>('ef_previa_avancar');
+  late final _tela = _lib.lookupFunction<Int32 Function(Pointer<Float>, Pointer<Float>),
+      int Function(Pointer<Float>, Pointer<Float>)>('ef_tela');
+
+  String _mensagem(int codigo) {
+    final n = _erroLen(_h);
+    if (n == 0) return 'erro $codigo';
+    final buf = calloc<Uint8>(n);
+    try {
+      final total = _erroCopiar(_h, buf, n);
+      if (total > n) return 'erro $codigo';
+      return utf8.decode(buf.asTypedList(total), allowMalformed: true);
+    } finally {
+      calloc.free(buf);
+    }
+  }
+
+  void _ok(int codigo) {
+    if (codigo != efOk) throw ErroEditor(codigo, _mensagem(codigo));
+  }
+
+  int _comTexto(String t, int Function(Pointer<Uint8>, int) f) {
+    final bytes = utf8.encode(t);
+    final p = calloc<Uint8>(bytes.isEmpty ? 1 : bytes.length);
+    try {
+      if (bytes.isNotEmpty) p.asTypedList(bytes.length).setAll(0, bytes);
+      return f(p, bytes.length);
+    } finally {
+      calloc.free(p);
+    }
+  }
+
+  /// Tamanho lógico da tela da prévia (vem do Rust).
+  (double, double) tela() {
+    final w = calloc<Float>();
+    final h = calloc<Float>();
+    try {
+      _ok(_tela(w, h));
+      return (w.value, h.value);
+    } finally {
+      calloc.free(w);
+      calloc.free(h);
+    }
+  }
+
+  void abrir(String caminho) => _ok(_comTexto(caminho, (p, n) => _abrir(_h, p, n)));
+
+  /// Sem [caminho], salva onde a cena foi aberta/salva por último.
+  void salvar([String? caminho]) =>
+      _ok(_comTexto(caminho ?? '', (p, n) => _salvar(_h, p, n)));
+
+  void validar() => _ok(_validar(_h));
+  bool get alterado => _alterado(_h) == 1;
+
+  int criar(double x, double y) {
+    _ok(_criar(_h, x, y, _out64));
+    return _out64.value;
+  }
+
+  void apagar(int id) => _ok(_apagar(_h, id));
+  void mover(int id, double x, double y) => _ok(_mover(_h, id, x, y));
+  void cor(int id, int r, int g, int b) => _ok(_cor(_h, id, r, g, b));
+  void tamanho(int id, int w, int h) => _ok(_tamanho(_h, id, w, h));
+  void velocidade(int id, double vx, double vy) => _ok(_velocidade(_h, id, vx, vy));
+
+  /// Id do retângulo mais acima no ponto, ou null.
+  int? escolher(double x, double y) {
+    final r = _escolher(_h, x, y, _out64);
+    if (r == efNaoEncontrado) return null;
+    _ok(r);
+    return _out64.value;
+  }
+
+  Propriedades propriedades(int id) {
+    _ok(_prop(_h, id, _outProp, 9));
+    final v = _outProp.asTypedList(9);
+    return Propriedades(v[0], v[1], v[2], v[3], v[4].round(), v[5].round(), v[6].round(), v[7], v[8]);
+  }
+
+  /// Um único acesso em lote. O buffer do Rust só vale até a próxima chamada; por isso é copiado aqui, uma vez por quadro.
+  Quadro _ler(int codigo) {
+    _ok(codigo);
+    final n = _outN.value;
+    if (n == 0) return Quadro(Float32List(0), _stride);
+    return Quadro(Float32List.fromList(_outDados.value.asTypedList(n * _stride)), _stride);
+  }
+
+  Quadro itensDocumento() => _ler(_itensDoc(_h, _outDados, _outN));
+  Quadro itensPrevia() => _ler(_itensPrevia(_h, _outDados, _outN));
+
+  void previaIniciar() => _ok(_previaIniciar(_h));
+  void previaParar() => _ok(_previaParar(_h));
+  bool get previaAtiva => _previaAtiva(_h) == 1;
+
+  /// Avança a prévia [segundos] de tempo real; o Rust decide quantos passos fixos dar. Devolve os passos dados.
+  int previaAvancar(double segundos) {
+    _ok(_previaAvancar(_h, segundos, _outPassos));
+    return _outPassos.value;
+  }
+
+  void liberar() {
+    if (_liberado) return;
+    _liberado = true;
+    _liberar(_h);
+    calloc.free(_outDados);
+    calloc.free(_outN);
+    calloc.free(_out64);
+    calloc.free(_outProp);
+    calloc.free(_outPassos);
+  }
+}

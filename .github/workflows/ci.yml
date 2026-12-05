@@ -71,3 +71,121 @@ jobs:
       - run: rustfmt --edition 2021 --check crates/editor-previa/src/lib.rs crates/editor-previa/tests/previa.rs
       - run: cargo clippy --manifest-path crates/editor-previa/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path crates/editor-previa/Cargo.toml
+
+  ffi:
+    # ABI C do editor (editor-ffi) sobre editor-core + editor-previa + validação real. Mesmo checkout fixo e token somente leitura.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor-runtime
+          ref: ${{ env.MOTOR_RUNTIME_REF }}
+          token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
+          path: motor-runtime
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/editor-ffi
+      - run: rustfmt --edition 2021 --check crates/editor-ffi/src/lib.rs crates/editor-ffi/tests/ffi.rs
+      - run: cargo clippy --manifest-path crates/editor-ffi/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path crates/editor-ffi/Cargo.toml
+      - name: Biblioteca para o teste Dart
+        run: |
+          cargo build --release --manifest-path crates/editor-ffi/Cargo.toml
+          nm -D --defined-only crates/editor-ffi/target/release/libeditor_ffi.so | grep -c " ef_"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: libeditor-ffi-linux
+          path: crates/editor-ffi/target/release/libeditor_ffi.so
+          retention-days: 1
+
+  app:
+    # Interface Flutter: análise estática + testes Dart contra a biblioteca Rust real.
+    needs: ffi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: libeditor-ffi-linux
+          path: ${{ runner.temp }}/lib
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Montar o projeto Flutter, analisar e testar
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/app"
+          mkdir -p "$P" && cd "$P"
+          flutter create --platforms=android --org dev.motor --project-name motor_editor_app .
+          rm -rf lib test
+          cp -r "$GITHUB_WORKSPACE/app/lib" lib
+          cp -r "$GITHUB_WORKSPACE/app/test" test
+          cp -r "$GITHUB_WORKSPACE/app/assets" assets
+          cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
+          printf 'linter:\n  rules:\n' > analysis_options.yaml
+          flutter pub get
+          flutter analyze --no-fatal-infos
+          EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test
+
+  apk:
+    # APK de teste (arm64) para o Redmi: libeditor_ffi.so + interface Flutter.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor-runtime
+          ref: ${{ env.MOTOR_RUNTIME_REF }}
+          token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
+          path: motor-runtime
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/editor-ffi
+      - name: Compilar libeditor_ffi.so (arm64, NDK do runner, API 24)
+        run: |
+          NDK="${ANDROID_NDK_LATEST_HOME:-${ANDROID_NDK_HOME:-$ANDROID_NDK_ROOT}}"
+          BIN="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$BIN/aarch64-linux-android24-clang"
+          cargo build --release --target aarch64-linux-android --manifest-path crates/editor-ffi/Cargo.toml
+          "$BIN/llvm-nm" -D --defined-only crates/editor-ffi/target/aarch64-linux-android/release/libeditor_ffi.so | grep -E " ef_(novo|abrir|itens_previa)"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Montar o projeto Flutter e gerar o APK (release, arm64)
+        shell: bash
+        run: |
+          set -euo pipefail
+          P="$RUNNER_TEMP/app"
+          mkdir -p "$P" && cd "$P"
+          flutter create --platforms=android --org dev.motor --project-name motor_editor_app .
+          rm -rf lib test
+          cp -r "$GITHUB_WORKSPACE/app/lib" lib
+          cp -r "$GITHUB_WORKSPACE/app/assets" assets
+          cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
+          printf 'linter:\n  rules:\n' > analysis_options.yaml
+          mkdir -p android/app/src/main/jniLibs/arm64-v8a
+          cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/aarch64-linux-android/release/libeditor_ffi.so" android/app/src/main/jniLibs/arm64-v8a/
+          flutter pub get
+          flutter build apk --release --target-platform android-arm64
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep libeditor_ffi
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/motor-editor.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: motor-editor-apk
+          path: motor-editor.apk

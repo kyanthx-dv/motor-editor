@@ -2,3 +2,4 @@
 /motor-runtime
 crates/editor-validador/target
 crates/editor-previa/target
+crates/editor-ffi/target
