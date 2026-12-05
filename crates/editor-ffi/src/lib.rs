@@ -1,0 +1,520 @@
+//! ABI C do editor. Todo o estado e toda a lógica (documento, validação, simulação da prévia) ficam em Rust; quem chama
+//! (Flutter) só desenha e manda gestos.
+//!
+//! # Regras
+//! - `Editor` é um handle opaco: criado por `ef_novo`, liberado por `ef_liberar` (uma vez; `NULL` é aceito). Uma thread só.
+//! - Só tipos C simples cruzam a fronteira. Texto entra como `ponteiro + tamanho` em UTF-8 (sem depender de `\0`).
+//! - Toda função devolve um código (`EF_*`). Em erro, a mensagem legível fica no handle: `ef_erro_len` e
+//!   `ef_erro_copiar` (copia para um buffer de quem chama; se `cap` for menor que o tamanho, nada é copiado e o retorno
+//!   é o tamanho necessário). A mensagem vale até a próxima chamada que falhe; uma chamada que dá certo a limpa.
+//! - Panics nunca atravessam a fronteira: viram `EF_PANICO` e o handle fica quebrado (todas as chamadas seguintes
+//!   devolvem `EF_PANICO`; só `ef_liberar` continua válida).
+//!
+//! # Buffer de retângulos (acesso em lote)
+//! `ef_itens_documento` e `ef_itens_previa` preenchem um buffer **do handle** com `n` itens de `ef_itens_stride()`
+//! floats: `[id, x, y, w, h, r, g, b]`, na ordem de desenho. Um único ponteiro por quadro, sem JSON.
+//! - Propriedade: o buffer é do handle; quem chama só lê, nunca grava nem libera.
+//! - Validade: ponteiro e `n` valem até a próxima chamada de qualquer função **que receba este handle** (menos as de
+//!   leitura de erro/estado `ef_erro_*`, `ef_previa_ativa`, `ef_alterado`) ou até `ef_liberar`. Depois, obtenha de novo.
+//! - `id` é exato em float até 2^24 (16.777.216); o editor não passa disso.
+//!
+//! # Prévia
+//! `ef_previa_iniciar` congela uma cópia da cena e roda o runtime real. Qualquer edição do documento encerra a prévia
+//! (a cena em edição nunca é alterada pela prévia). `ef_previa_avancar` recebe segundos reais; o acumulador de passos
+//! fixos (60 Hz, no máximo 4 passos por chamada, atraso real máximo de 0,25 s) fica aqui em Rust.
+use editor_core::Documento;
+use editor_previa::{Previa, DT};
+use editor_validador::ValidadorRuntime;
+use std::os::raw::c_int;
+use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::path::PathBuf;
+
+pub const ABI_VERSAO: u32 = 1;
+pub const ITEM_FLOATS: u32 = 8;
+/// Tela lógica da prévia (a mesma do runtime-ffi).
+pub const TELA_W: f32 = 800.0;
+pub const TELA_H: f32 = 450.0;
+
+pub const EF_OK: c_int = 0;
+pub const EF_ARGUMENTO: c_int = 1;
+/// Operação recusada (arquivo, contrato, edição inválida...). Mensagem em `ef_erro_*`.
+pub const EF_RECUSADO: c_int = 2;
+pub const EF_PANICO: c_int = 3;
+/// Não há prévia ativa.
+pub const EF_SEM_PREVIA: c_int = 4;
+/// Nada encontrado nesse ponto.
+pub const EF_NAO_ENCONTRADO: c_int = 5;
+
+const MAX_PASSOS: u32 = 4;
+const MAX_ATRASO: f64 = 0.25;
+
+pub struct Editor {
+    doc: Documento,
+    caminho: Option<PathBuf>,
+    previa: Option<Previa>,
+    acc: f64,
+    erro: String,
+    itens: Vec<f32>,
+    quebrado: bool,
+}
+
+fn texto<'a>(p: *const u8, n: usize) -> Option<&'a str> {
+    if n == 0 {
+        return Some("");
+    }
+    if p.is_null() {
+        return None;
+    }
+    std::str::from_utf8(unsafe { std::slice::from_raw_parts(p, n) }).ok()
+}
+
+/// Executa `f` com o handle, com proteção contra panic e controle da mensagem de erro.
+fn com<F>(e: *mut Editor, f: F) -> c_int
+where
+    F: FnOnce(&mut Editor) -> Result<(), (c_int, String)>,
+{
+    let Some(ed) = (unsafe { e.as_mut() }) else {
+        return EF_ARGUMENTO;
+    };
+    if ed.quebrado {
+        return EF_PANICO;
+    }
+    ed.erro.clear();
+    match catch_unwind(AssertUnwindSafe(|| f(ed))) {
+        Ok(Ok(())) => EF_OK,
+        Ok(Err((c, m))) => {
+            ed.erro = m;
+            c
+        }
+        Err(_) => {
+            ed.quebrado = true;
+            ed.erro = "falha interna do editor (panic)".into();
+            EF_PANICO
+        }
+    }
+}
+
+fn recusa<T>(r: Result<T, String>) -> Result<T, (c_int, String)> {
+    r.map_err(|m| (EF_RECUSADO, m))
+}
+
+/// Edita o documento: encerra a prévia antes (a prévia é uma cópia congelada).
+fn editar<T>(
+    ed: &mut Editor,
+    f: impl FnOnce(&mut Documento) -> Result<T, String>,
+) -> Result<T, (c_int, String)> {
+    ed.previa = None;
+    ed.acc = 0.0;
+    recusa(f(&mut ed.doc))
+}
+
+#[no_mangle]
+pub extern "C" fn ef_abi_versao() -> u32 {
+    ABI_VERSAO
+}
+
+#[no_mangle]
+pub extern "C" fn ef_itens_stride() -> u32 {
+    ITEM_FLOATS
+}
+
+/// Tamanho lógico da tela da prévia.
+///
+/// # Safety
+/// `w` e `h` apontam para floats graváveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_tela(w: *mut f32, h: *mut f32) -> c_int {
+    if w.is_null() || h.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *w = TELA_W;
+    *h = TELA_H;
+    EF_OK
+}
+
+/// Cria um editor com a cena vazia.
+#[no_mangle]
+pub extern "C" fn ef_novo() -> *mut Editor {
+    catch_unwind(|| {
+        Box::into_raw(Box::new(Editor {
+            doc: Documento::novo(),
+            caminho: None,
+            previa: None,
+            acc: 0.0,
+            erro: String::new(),
+            itens: Vec::new(),
+            quebrado: false,
+        }))
+    })
+    .unwrap_or(std::ptr::null_mut())
+}
+
+/// Libera o editor (e a prévia). `NULL` é aceito. Não use o handle depois.
+///
+/// # Safety
+/// `e` veio de `ef_novo` e ainda não foi liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_liberar(e: *mut Editor) {
+    if !e.is_null() {
+        let _ = catch_unwind(AssertUnwindSafe(|| drop(Box::from_raw(e))));
+    }
+}
+
+/// Tamanho da última mensagem de erro, em bytes (0 se não há).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_erro_len(e: *mut Editor) -> usize {
+    e.as_ref().map_or(0, |ed| ed.erro.len())
+}
+
+/// Copia a última mensagem de erro (UTF-8, sem `\0`) para `dst` (capacidade `cap`). Devolve o tamanho total; se for
+/// maior que `cap`, nada foi copiado.
+///
+/// # Safety
+/// `e` válido; `dst` aponta para `cap` bytes graváveis (ou `cap == 0`).
+#[no_mangle]
+pub unsafe extern "C" fn ef_erro_copiar(e: *mut Editor, dst: *mut u8, cap: usize) -> usize {
+    let Some(ed) = e.as_ref() else {
+        return 0;
+    };
+    let n = ed.erro.len();
+    if n <= cap && n > 0 && !dst.is_null() {
+        std::ptr::copy_nonoverlapping(ed.erro.as_ptr(), dst, n);
+    }
+    n
+}
+
+/// Abre um `cena.json` (substitui o documento e encerra a prévia).
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_abrir(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
+        let caminho = PathBuf::from(t);
+        let d = recusa(Documento::abrir(&caminho))?;
+        ed.doc = d;
+        ed.caminho = Some(caminho);
+        ed.previa = None;
+        ed.acc = 0.0;
+        Ok(())
+    })
+}
+
+/// Valida pelo contrato real do runtime.
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_validar(e: *mut Editor) -> c_int {
+    com(e, |ed| recusa(ed.doc.validar(&ValidadorRuntime)))
+}
+
+/// Salva. Com `n == 0` usa o caminho de onde a cena foi aberta/salva por último. O documento só é salvo se o contrato
+/// real o aceitar.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis (ou `n == 0`).
+#[no_mangle]
+pub unsafe extern "C" fn ef_salvar(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let caminho = if n == 0 {
+            ed.caminho
+                .clone()
+                .ok_or((EF_ARGUMENTO, "sem caminho: informe onde salvar".to_string()))?
+        } else {
+            PathBuf::from(texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?)
+        };
+        recusa(ed.doc.validar(&ValidadorRuntime))?;
+        recusa(ed.doc.salvar(&caminho))?;
+        ed.caminho = Some(caminho);
+        Ok(())
+    })
+}
+
+/// 1 se há alterações não salvas, 0 se não, ou um código de erro negativo (`-EF_*`).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_alterado(e: *mut Editor) -> c_int {
+    match e.as_ref() {
+        None => -EF_ARGUMENTO,
+        Some(ed) if ed.quebrado => -EF_PANICO,
+        Some(ed) => ed.doc.alterado() as c_int,
+    }
+}
+
+/// Cria um retângulo com valores padrão em `(x, y)`; devolve o id em `*out_id`.
+///
+/// # Safety
+/// `e` válido; `out_id` aponta para um `u64` gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_criar(e: *mut Editor, x: f64, y: f64, out_id: *mut u64) -> c_int {
+    if out_id.is_null() {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        let id = editar(ed, |d| d.criar_retangulo("retangulo", x, y))?;
+        *out_id = id;
+        Ok(())
+    })
+}
+
+/// Apaga a entidade (e os dependentes `Pai`).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_apagar(e: *mut Editor, id: u64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.apagar(id)).map(|_| ()))
+}
+
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_mover(e: *mut Editor, id: u64, x: f64, y: f64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.mover(id, x, y)))
+}
+
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_definir_cor(e: *mut Editor, id: u64, r: u8, g: u8, b: u8) -> c_int {
+    com(e, |ed| editar(ed, |d| d.definir_cor(id, [r, g, b])))
+}
+
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_definir_tamanho(e: *mut Editor, id: u64, w: u32, h: u32) -> c_int {
+    com(e, |ed| editar(ed, |d| d.definir_tamanho(id, w, h)))
+}
+
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_definir_velocidade(e: *mut Editor, id: u64, vx: f64, vy: f64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.definir_velocidade(id, vx, vy)))
+}
+
+/// Retângulo mais acima (último no desenho) que contém o ponto `(x, y)` da tela lógica. `EF_NAO_ENCONTRADO` se nenhum.
+///
+/// # Safety
+/// `e` válido; `out_id` aponta para um `u64` gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_escolher(e: *mut Editor, x: f64, y: f64, out_id: *mut u64) -> c_int {
+    if out_id.is_null() {
+        return EF_ARGUMENTO;
+    }
+    let mut achou = false;
+    let r = com(e, |ed| {
+        if let Some(v) = ed
+            .doc
+            .lista()
+            .iter()
+            .rev()
+            .find(|v| x >= v.x && x < v.x + v.w as f64 && y >= v.y && y < v.y + v.h as f64)
+        {
+            *out_id = v.id;
+            achou = true;
+        }
+        Ok(())
+    });
+    if r == EF_OK && !achou {
+        return EF_NAO_ENCONTRADO;
+    }
+    r
+}
+
+/// Propriedades de uma entidade em `out[0..9]` (doubles): `[x, y, w, h, r, g, b, vx, vy]`. `cap` precisa ser >= 9.
+///
+/// # Safety
+/// `e` válido; `out` aponta para `cap` doubles graváveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_propriedades(
+    e: *mut Editor,
+    id: u64,
+    out: *mut f64,
+    cap: usize,
+) -> c_int {
+    if out.is_null() || cap < 9 {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        let v = ed.doc.vista(id).ok_or((
+            EF_RECUSADO,
+            format!("entidade {id} não existe ou não tem Transform"),
+        ))?;
+        let a = [
+            v.x,
+            v.y,
+            v.w as f64,
+            v.h as f64,
+            v.cor[0] as f64,
+            v.cor[1] as f64,
+            v.cor[2] as f64,
+            v.vx,
+            v.vy,
+        ];
+        std::ptr::copy_nonoverlapping(a.as_ptr(), out, 9);
+        Ok(())
+    })
+}
+
+unsafe fn entregar(ed: &mut Editor, dados: *mut *const f32, n: *mut usize) {
+    *dados = ed.itens.as_ptr();
+    *n = ed.itens.len() / ITEM_FLOATS as usize;
+}
+
+/// Itens do documento em edição (ver "Buffer de retângulos").
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_n` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_itens_documento(
+    e: *mut Editor,
+    out_dados: *mut *const f32,
+    out_n: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_n.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_n = 0;
+    com(e, |ed| {
+        ed.itens.clear();
+        for v in ed.doc.lista() {
+            ed.itens.extend_from_slice(&[
+                v.id as f32,
+                v.x as f32,
+                v.y as f32,
+                v.w as f32,
+                v.h as f32,
+                v.cor[0] as f32,
+                v.cor[1] as f32,
+                v.cor[2] as f32,
+            ]);
+        }
+        entregar(ed, out_dados, out_n);
+        Ok(())
+    })
+}
+
+/// Itens do quadro atual da prévia (ver "Buffer de retângulos"). `EF_SEM_PREVIA` se não há prévia ativa.
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_n` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_itens_previa(
+    e: *mut Editor,
+    out_dados: *mut *const f32,
+    out_n: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_n.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_n = 0;
+    com(e, |ed| {
+        let p = ed
+            .previa
+            .as_mut()
+            .ok_or((EF_SEM_PREVIA, "a prévia não está ativa".to_string()))?;
+        let q = recusa(p.quadro())?;
+        ed.itens.clear();
+        for i in q {
+            ed.itens.extend_from_slice(&[
+                i.id as f32,
+                i.x,
+                i.y,
+                i.w as f32,
+                i.h as f32,
+                i.cor[0] as f32,
+                i.cor[1] as f32,
+                i.cor[2] as f32,
+            ]);
+        }
+        entregar(ed, out_dados, out_n);
+        Ok(())
+    })
+}
+
+/// Inicia a prévia a partir do estado atual do documento (valida antes, pelo contrato real).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_previa_iniciar(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        recusa(ed.doc.validar(&ValidadorRuntime))?;
+        ed.previa = Some(recusa(Previa::nova(&ed.doc))?);
+        ed.acc = 0.0;
+        Ok(())
+    })
+}
+
+/// Encerra a prévia (sem erro se não havia).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_previa_parar(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        ed.previa = None;
+        ed.acc = 0.0;
+        Ok(())
+    })
+}
+
+/// 1 se a prévia está ativa, 0 se não, ou `-EF_*`.
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_previa_ativa(e: *mut Editor) -> c_int {
+    match e.as_ref() {
+        None => -EF_ARGUMENTO,
+        Some(ed) if ed.quebrado => -EF_PANICO,
+        Some(ed) => ed.previa.is_some() as c_int,
+    }
+}
+
+/// Avança a prévia `segundos` de tempo real (passos fixos de 1/60 s; no máximo 4 por chamada). Pausar é simplesmente
+/// não chamar. `*out_passos` recebe quantos passos foram dados.
+///
+/// # Safety
+/// `e` válido; `out_passos` aponta para um `u32` gravável (ou é `NULL`).
+#[no_mangle]
+pub unsafe extern "C" fn ef_previa_avancar(
+    e: *mut Editor,
+    segundos: f64,
+    out_passos: *mut u32,
+) -> c_int {
+    com(e, |ed| {
+        let p = ed
+            .previa
+            .as_mut()
+            .ok_or((EF_SEM_PREVIA, "a prévia não está ativa".to_string()))?;
+        if !segundos.is_finite() || segundos < 0.0 {
+            return Err((EF_ARGUMENTO, "tempo inválido".to_string()));
+        }
+        ed.acc += segundos.min(MAX_ATRASO);
+        let mut passos = 0u32;
+        while ed.acc >= DT && passos < MAX_PASSOS {
+            ed.acc -= DT;
+            passos += 1;
+        }
+        if passos == MAX_PASSOS {
+            ed.acc = ed.acc.min(DT); // descarta o atraso que passou do limite
+        }
+        recusa(p.avancar(passos))?;
+        if !out_passos.is_null() {
+            *out_passos = passos;
+        }
+        Ok(())
+    })
+}

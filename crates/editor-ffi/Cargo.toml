@@ -1,0 +1,20 @@
+[package]
+name = "editor-ffi"
+description = "ABI C do editor: handle opaco sobre editor-core + editor-previa + validação real. Para a interface Flutter (dart:ffi)."
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Workspace próprio (depende do motor-runtime privado via editor-validador/editor-previa).
+[workspace]
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+editor-core = { path = "../editor-core" }
+editor-previa = { path = "../editor-previa" }
+editor-validador = { path = "../editor-validador" }
+
+[dev-dependencies]
+tempfile = "3"

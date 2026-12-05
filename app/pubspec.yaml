@@ -1,0 +1,22 @@
+name: motor_editor_app
+description: Interface mínima do editor de cenas. Só apresentação e gestos; estado, validação e prévia ficam em Rust (editor-ffi).
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  ffi: ^2.1.0
+  path_provider: ^2.1.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/cena.json
