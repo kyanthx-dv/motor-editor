@@ -1,0 +1,18 @@
+[package]
+name = "editor-validador"
+description = "Validação real do contrato para o editor: usa o runtime-core do motor-runtime (privado), sem reimplementar regras."
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Workspace próprio de propósito: depende do motor-runtime (repositório privado, checkout na CI com token de leitura em
+# `motor-runtime/` na raiz deste repositório). Assim o `editor-core` continua compilando e testando sem esse repositório.
+[workspace]
+
+[dependencies]
+editor-core = { path = "../editor-core" }
+runtime-core = { path = "../../motor-runtime/crates/runtime-core" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
