@@ -1,1 +1,3 @@
 /target
+/motor-runtime
+crates/editor-validador/target

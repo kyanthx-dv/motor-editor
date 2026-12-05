@@ -10,9 +10,12 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
+  MOTOR_RUNTIME_REF: 25d0af950609c1411d1098f1b8e87958abb71f53
 
 jobs:
   editor-core:
+    # Não depende do motor-runtime: compila e testa sozinho.
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -23,3 +26,26 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+
+  validador-real:
+    # Validação com o runtime-core de verdade. Lê o motor-runtime (privado) com o segredo MOTOR_RUNTIME_TOKEN
+    # (fine-grained, só leitura de Contents nesse repositório). O token só é usado pelo checkout e não fica no disco.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor-runtime
+          ref: ${{ env.MOTOR_RUNTIME_REF }}
+          token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
+          path: motor-runtime
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/editor-validador
+      - run: cargo fmt --manifest-path crates/editor-validador/Cargo.toml --check
+      - run: cargo clippy --manifest-path crates/editor-validador/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path crates/editor-validador/Cargo.toml

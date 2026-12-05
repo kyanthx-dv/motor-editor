@@ -5,8 +5,9 @@ do contrato do runtime Rust (`motor-runtime`), e exporta `cena.json` + `assets/`
 
 ## Regras
 - O editor edita **dados**; não duplica a lógica do runtime (sem simulação, física ou regras do contrato).
-- A validação do contrato é do runtime: `ValidadorContrato` é o gancho. A implementação com `runtime-core` entra quando este
-  repositório puder depender do `motor-runtime` (repositório privado: precisa de um token de leitura na CI).
+- A validação do contrato é do runtime: `ValidadorContrato` é o gancho e `crates/editor-validador` é a implementação real (usa `runtime-core`, a mesma função que o runtime usa para carregar uma cena).
+  O `editor-validador` fica fora do workspace principal e a CI lê o `motor-runtime` (privado) com o segredo `MOTOR_RUNTIME_TOKEN`
+  (fine-grained, só leitura de Contents nesse repositório, em versão fixa `MOTOR_RUNTIME_REF`). Localmente: clonar o `motor-runtime` em `./motor-runtime`.
 - Só toca em `id`, `nome`, `Transform`, `Velocity` e `Retangulo`; o resto da cena volta idêntico ao salvar.
 - `tests/fixtures/cena-jogo.json` é uma cópia da cena manual de `motor-runtime/examples/player_nativo/jogo/`.
 
