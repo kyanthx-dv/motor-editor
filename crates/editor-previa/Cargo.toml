@@ -1,0 +1,16 @@
+[package]
+name = "editor-previa"
+description = "Prévia da cena do editor: roda o runtime de verdade pela ABI (runtime-ffi) e devolve o que desenhar. Sem lógica de simulação própria."
+version = "0.0.1"
+edition = "2021"
+publish = false
+
+# Workspace próprio, como o editor-validador: depende do motor-runtime (privado, checkout na CI em `motor-runtime/`).
+[workspace]
+
+[dependencies]
+editor-core = { path = "../editor-core" }
+runtime-ffi = { path = "../../motor-runtime/crates/runtime-ffi" }
+serde_json = "1"
+
+

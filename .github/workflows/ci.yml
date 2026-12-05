@@ -49,3 +49,25 @@ jobs:
       - run: cargo fmt --manifest-path crates/editor-validador/Cargo.toml --check
       - run: cargo clippy --manifest-path crates/editor-validador/Cargo.toml --all-targets -- -D warnings
       - run: cargo test --manifest-path crates/editor-validador/Cargo.toml
+
+  previa:
+    # Prévia pela ABI do runtime (runtime-ffi). Mesmo checkout fixo e mesmo token somente leitura do job anterior.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: kyanthx-dv/motor-runtime
+          ref: ${{ env.MOTOR_RUNTIME_REF }}
+          token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
+          path: motor-runtime
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: crates/editor-previa
+      - run: rustfmt --edition 2021 --check crates/editor-previa/src/lib.rs crates/editor-previa/tests/previa.rs
+      - run: cargo clippy --manifest-path crates/editor-previa/Cargo.toml --all-targets -- -D warnings
+      - run: cargo test --manifest-path crates/editor-previa/Cargo.toml
