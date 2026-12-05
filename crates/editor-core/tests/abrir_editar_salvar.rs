@@ -1,0 +1,179 @@
+//! Primeiro teste do editor: abrir uma cena do contrato, editar, salvar e reabrir.
+use editor_core::{Documento, ValidadorContrato, Vista};
+use serde_json::Value;
+use std::path::PathBuf;
+
+fn fixture() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/cena-jogo.json")
+}
+
+fn entidade(d: &Documento, id: u64) -> Value {
+    d.json()["entidades"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["id"] == id)
+        .cloned()
+        .unwrap()
+}
+
+#[test]
+fn abrir_editar_salvar_e_reabrir() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    assert_eq!(d.len(), 12);
+    assert!(!d.alterado());
+
+    // editar: nome, cor, tamanho, velocidade e posição do herói (id 11, tem a espada como dependente, id 12)
+    d.definir_nome(11, "heroi_novo").unwrap();
+    d.definir_cor(11, [10, 20, 30]).unwrap();
+    d.definir_tamanho(11, 24, 30).unwrap();
+    d.definir_velocidade(11, 5.0, -2.0).unwrap();
+    d.mover(11, 150.0, 260.0).unwrap();
+    let novo = d.criar_retangulo("caixa", 40.0, 50.0).unwrap();
+    assert_eq!(novo, 13);
+    assert!(d.alterado());
+
+    let dir = tempfile::tempdir().unwrap();
+    let arq = dir.path().join("cena.json");
+    d.salvar(&arq).unwrap();
+    assert!(!d.alterado());
+    assert!(!dir.path().join("cena.json.tmp").exists());
+
+    let r = Documento::abrir(&arq).unwrap();
+    assert_eq!(r.len(), 13);
+    assert_eq!(
+        r.vista(11).unwrap(),
+        Vista {
+            id: 11,
+            nome: "heroi_novo".into(),
+            x: 150.0,
+            y: 260.0,
+            w: 24,
+            h: 30,
+            cor: [10, 20, 30],
+            vx: 5.0,
+            vy: -2.0
+        }
+    );
+    // o dependente (espada, Pai = 11) andou o mesmo deslocamento: de (118,250) para (168,260)
+    let esp = r.vista(12).unwrap();
+    assert_eq!((esp.x, esp.y), (168.0, 260.0));
+    assert_eq!(r.vista(13).unwrap().nome, "caixa");
+    // salvar e reabrir não muda nada (idempotente)
+    assert_eq!(r.para_texto(), d.para_texto());
+}
+
+#[test]
+fn campos_que_o_editor_nao_conhece_voltam_identicos() {
+    let original = Documento::abrir(&fixture()).unwrap();
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    d.definir_cor(1, [1, 2, 3]).unwrap(); // mexe só no bloco_a
+    for id in [5u64, 11, 12] {
+        // Etiquetas (moeda), Attr (herói), Pai (espada) e `estado` não são tocados
+        assert_eq!(entidade(&d, id), entidade(&original, id), "entidade {id}");
+    }
+    assert_eq!(d.json()["estado"], original.json()["estado"]);
+    assert_eq!(d.json()["formato"], original.json()["formato"]);
+    assert_ne!(entidade(&d, 1), entidade(&original, 1));
+}
+
+#[test]
+fn salvar_sem_editar_mantem_o_conteudo_do_arquivo() {
+    let original: Value =
+        serde_json::from_str(&std::fs::read_to_string(fixture()).unwrap()).unwrap();
+    let d = Documento::abrir(&fixture()).unwrap();
+    let de_volta: Value = serde_json::from_str(&d.para_texto()).unwrap();
+    assert_eq!(de_volta, original);
+}
+
+#[test]
+fn apagar_leva_os_dependentes_junto() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    let apagados = d.apagar(11).unwrap();
+    assert_eq!(apagados, vec![11, 12]); // herói e a espada
+    assert_eq!(d.len(), 10);
+    assert!(d.vista(11).is_none() && d.vista(12).is_none());
+    assert!(d.apagar(11).is_err());
+}
+
+#[test]
+fn ids_novos_nao_repetem() {
+    let mut d = Documento::novo();
+    let a = d.criar_retangulo("a", 0.0, 0.0).unwrap();
+    let b = d.criar_retangulo("b", 1.0, 1.0).unwrap();
+    d.apagar(a).unwrap();
+    let c = d.criar_retangulo("c", 2.0, 2.0).unwrap();
+    assert_eq!((a, b, c), (1, 2, 3));
+}
+
+#[test]
+fn entrada_invalida_e_recusada_sem_mudar_nada() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    let antes = d.para_texto();
+    assert!(d.definir_tamanho(1, 0, 10).is_err());
+    assert!(d.definir_tamanho(1, 10, 1001).is_err());
+    assert!(d.definir_velocidade(1, f64::NAN, 0.0).is_err());
+    assert!(d.mover(1, f64::INFINITY, 0.0).is_err());
+    assert!(d.mover(12, 1.0, 1.0).unwrap_err().contains("tem Pai"));
+    assert!(d.mover(999, 1.0, 1.0).unwrap_err().contains("não existe"));
+    assert!(d.definir_nome(1, "").is_err());
+    assert!(d.criar_retangulo(&"x".repeat(65), 0.0, 0.0).is_err());
+    assert_eq!(d.para_texto(), antes);
+    assert!(!d.alterado());
+}
+
+#[test]
+fn json_ruim_ao_abrir_da_erro_legivel() {
+    let Err(e) = Documento::de_texto("{\n \"entidades\": [,]\n}") else {
+        panic!("devia falhar");
+    };
+    assert!(e.contains("linha 2"), "{e}");
+    let Err(e) = Documento::de_texto("{\"entidades\": 3}") else {
+        panic!("devia falhar");
+    };
+    assert!(e.contains("entidades"), "{e}");
+    let Err(e) = Documento::abrir(std::path::Path::new("/nao/existe/cena.json")) else {
+        panic!("devia falhar");
+    };
+    assert!(e.contains("não foi possível ler"), "{e}");
+}
+
+/// Validador de mentira só para provar o gancho: a regra de verdade é do runtime.
+struct Recusa;
+impl ValidadorContrato for Recusa {
+    fn validar(&self, _: &Value) -> Result<(), String> {
+        Err("save_invalido: recusado pelo validador".into())
+    }
+}
+struct Aceita;
+impl ValidadorContrato for Aceita {
+    fn validar(&self, c: &Value) -> Result<(), String> {
+        assert!(c["entidades"].is_array());
+        Ok(())
+    }
+}
+
+#[test]
+fn exportar_grava_cena_e_assets_vazia_so_se_o_contrato_aceitar() {
+    let d = Documento::abrir(&fixture()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let pacote = dir.path().join("meu_jogo");
+
+    assert!(d
+        .exportar(&pacote, &Recusa)
+        .unwrap_err()
+        .contains("save_invalido"));
+    assert!(!pacote.exists(), "validador recusou: nada pode ser escrito");
+
+    d.exportar(&pacote, &Aceita).unwrap();
+    assert!(pacote.join("cena.json").is_file());
+    assert!(pacote.join("assets").is_dir());
+    assert_eq!(std::fs::read_dir(pacote.join("assets")).unwrap().count(), 1); // só o .gitkeep
+                                                                              // o que foi exportado reabre igual
+    assert_eq!(
+        Documento::abrir(&pacote.join("cena.json"))
+            .unwrap()
+            .para_texto(),
+        d.para_texto()
+    );
+}

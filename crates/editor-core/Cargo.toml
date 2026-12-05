@@ -1,0 +1,13 @@
+[package]
+name = "editor-core"
+description = "Modelo de documento do editor: abre, edita e salva cena.json (contrato do runtime Rust). Sem interface e sem lógica do runtime."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+# preserve_order: salvar não embaralha a ordem dos campos (a ordem das entidades e dos componentes faz parte do contrato).
+serde_json = { version = "1", features = ["preserve_order"] }
+
+[dev-dependencies]
+tempfile = "3"

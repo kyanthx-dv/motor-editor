@@ -1,0 +1,364 @@
+use serde_json::{json, Map, Value};
+use std::path::Path;
+
+/// Quem decide se o JSON respeita o contrato. O editor não reimplementa essas regras.
+pub trait ValidadorContrato {
+    /// `Ok(())` se a cena (`{ formato, estado, entidades }`) é aceita; senão, uma mensagem legível.
+    fn validar(&self, cena: &Value) -> Result<(), String>;
+}
+
+/// Visão de leitura de uma entidade com `Transform` (o que a interface precisa mostrar).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Vista {
+    pub id: u64,
+    pub nome: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: u32,
+    pub h: u32,
+    pub cor: [u8; 3],
+    pub vx: f64,
+    pub vy: f64,
+}
+
+const LADO_PADRAO: u32 = 20;
+const LADO_MAX: u32 = 1000;
+const COR_PADRAO: [u8; 3] = [64, 196, 255];
+const NOME_MAX: usize = 64;
+
+/// A cena em edição. `alterado` vale desde a última abertura/salvamento.
+pub struct Documento {
+    raiz: Value,
+    alterado: bool,
+}
+
+type R<T> = Result<T, String>;
+
+impl Documento {
+    /// Cena vazia no formato atual.
+    pub fn novo() -> Self {
+        Self {
+            raiz: json!({ "formato": 1, "estado": {}, "entidades": [] }),
+            alterado: false,
+        }
+    }
+
+    /// Lê um `cena.json`. Só confere a estrutura mínima para poder editar; o contrato é do `ValidadorContrato`.
+    pub fn de_texto(texto: &str) -> R<Self> {
+        let raiz: Value = serde_json::from_str(texto).map_err(|e| {
+            format!(
+                "JSON inválido na linha {}, coluna {} ({e})",
+                e.line(),
+                e.column()
+            )
+        })?;
+        match raiz.get("entidades") {
+            Some(Value::Array(l)) if l.iter().all(Value::is_object) && raiz.is_object() => {}
+            _ => {
+                return Err(
+                    "a raiz precisa ser um objeto com \"entidades\": lista de objetos".into(),
+                )
+            }
+        }
+        Ok(Self {
+            raiz,
+            alterado: false,
+        })
+    }
+
+    pub fn abrir(caminho: &Path) -> R<Self> {
+        let t = std::fs::read_to_string(caminho)
+            .map_err(|e| format!("não foi possível ler {}: {e}", caminho.display()))?;
+        Self::de_texto(&t).map_err(|e| format!("{}: {e}", caminho.display()))
+    }
+
+    /// JSON com 2 espaços de indentação e quebra de linha final.
+    pub fn para_texto(&self) -> String {
+        let mut t = serde_json::to_string_pretty(&self.raiz).expect("Value sempre serializa");
+        t.push('\n');
+        t
+    }
+
+    /// Grava de forma segura (arquivo temporário e troca), para nunca deixar um `cena.json` pela metade.
+    pub fn salvar(&mut self, caminho: &Path) -> R<()> {
+        let tmp = caminho.with_extension("json.tmp");
+        std::fs::write(&tmp, self.para_texto())
+            .map_err(|e| format!("não foi possível gravar {}: {e}", tmp.display()))?;
+        std::fs::rename(&tmp, caminho)
+            .map_err(|e| format!("não foi possível gravar {}: {e}", caminho.display()))?;
+        self.alterado = false;
+        Ok(())
+    }
+
+    pub fn alterado(&self) -> bool {
+        self.alterado
+    }
+
+    pub fn json(&self) -> &Value {
+        &self.raiz
+    }
+
+    pub fn validar(&self, v: &dyn ValidadorContrato) -> R<()> {
+        v.validar(&self.raiz)
+    }
+
+    /// Valida e só então escreve `<pasta>/cena.json` e `<pasta>/assets/` (vazia, com `.gitkeep`).
+    pub fn exportar(&self, pasta: &Path, v: &dyn ValidadorContrato) -> R<()> {
+        self.validar(v)?;
+        let assets = pasta.join("assets");
+        std::fs::create_dir_all(&assets)
+            .map_err(|e| format!("não foi possível criar {}: {e}", assets.display()))?;
+        let keep = assets.join(".gitkeep");
+        if !keep.exists() {
+            std::fs::write(&keep, "")
+                .map_err(|e| format!("não foi possível criar {}: {e}", keep.display()))?;
+        }
+        let cena = pasta.join("cena.json");
+        std::fs::write(&cena, self.para_texto())
+            .map_err(|e| format!("não foi possível gravar {}: {e}", cena.display()))
+    }
+
+    // ---- leitura ----
+
+    fn ents(&self) -> &Vec<Value> {
+        self.raiz["entidades"]
+            .as_array()
+            .expect("conferido na abertura")
+    }
+
+    fn ents_mut(&mut self) -> &mut Vec<Value> {
+        self.raiz["entidades"]
+            .as_array_mut()
+            .expect("conferido na abertura")
+    }
+
+    fn id_de(e: &Value) -> Option<u64> {
+        e.get("id").and_then(Value::as_u64)
+    }
+
+    fn pai_de(e: &Value) -> Option<u64> {
+        e.get("Pai")
+            .and_then(|p| p.get("id"))
+            .and_then(Value::as_u64)
+    }
+
+    pub fn len(&self) -> usize {
+        self.ents().len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.ents().is_empty()
+    }
+
+    /// Entidades com `Transform`, na ordem do arquivo (a ordem é a de desenho).
+    pub fn lista(&self) -> Vec<Vista> {
+        self.ents().iter().filter_map(vista_de).collect()
+    }
+
+    pub fn vista(&self, id: u64) -> Option<Vista> {
+        self.ents()
+            .iter()
+            .find(|e| Self::id_de(e) == Some(id))
+            .and_then(vista_de)
+    }
+
+    // ---- edição ----
+
+    fn ent_mut(&mut self, id: u64) -> R<&mut Map<String, Value>> {
+        self.ents_mut()
+            .iter_mut()
+            .find(|e| Self::id_de(e) == Some(id))
+            .and_then(Value::as_object_mut)
+            .ok_or_else(|| format!("entidade {id} não existe"))
+    }
+
+    fn proximo_id(&self) -> u64 {
+        self.ents()
+            .iter()
+            .filter_map(Self::id_de)
+            .max()
+            .map_or(1, |m| m + 1)
+    }
+
+    /// Cria um retângulo (20x20, azul) em `(x, y)` e devolve o id novo (maior id + 1).
+    pub fn criar_retangulo(&mut self, nome: &str, x: f64, y: f64) -> R<u64> {
+        nome_valido(nome)?;
+        finito("x", x)?;
+        finito("y", y)?;
+        let id = self.proximo_id();
+        self.ents_mut().push(json!({
+            "id": id,
+            "nome": nome,
+            "Transform": { "x": x, "y": y },
+            "Retangulo": { "w": LADO_PADRAO, "h": LADO_PADRAO, "cor": COR_PADRAO },
+        }));
+        self.alterado = true;
+        Ok(id)
+    }
+
+    /// Apaga a entidade e, em cascata, as que dependem dela (`Pai.id`). Devolve os ids apagados.
+    pub fn apagar(&mut self, id: u64) -> R<Vec<u64>> {
+        if !self.ents().iter().any(|e| Self::id_de(e) == Some(id)) {
+            return Err(format!("entidade {id} não existe"));
+        }
+        let apagar = self.com_descendentes(id);
+        self.ents_mut()
+            .retain(|e| !Self::id_de(e).is_some_and(|i| apagar.contains(&i)));
+        self.alterado = true;
+        Ok(apagar)
+    }
+
+    fn com_descendentes(&self, id: u64) -> Vec<u64> {
+        let mut r = vec![id];
+        let mut i = 0;
+        while i < r.len() {
+            let atual = r[i];
+            for e in self.ents() {
+                if let (Some(f), Some(p)) = (Self::id_de(e), Self::pai_de(e)) {
+                    if p == atual && !r.contains(&f) {
+                        r.push(f);
+                    }
+                }
+            }
+            i += 1;
+        }
+        r
+    }
+
+    /// Move a entidade para `(x, y)`; os dependentes (`Pai`) andam o mesmo deslocamento, para o arquivo continuar coerente.
+    /// Uma entidade que tem `Pai` não se move sozinha (o runtime a recalcula a partir do pai): mova o pai.
+    pub fn mover(&mut self, id: u64, x: f64, y: f64) -> R<()> {
+        finito("x", x)?;
+        finito("y", y)?;
+        let (ox, oy) = {
+            let e = self.ent_mut(id)?;
+            if e.contains_key("Pai") {
+                return Err(format!("a entidade {id} tem Pai: mova o pai"));
+            }
+            let t = e
+                .get("Transform")
+                .and_then(Value::as_object)
+                .ok_or_else(|| format!("a entidade {id} não tem Transform"))?;
+            (num(t, "x"), num(t, "y"))
+        };
+        let (dx, dy) = (x - ox, y - oy);
+        for d in self.com_descendentes(id) {
+            let e = self.ent_mut(d)?;
+            if let Some(Value::Object(t)) = e.get_mut("Transform") {
+                let (nx, ny) = if d == id {
+                    (x, y)
+                } else {
+                    (num(t, "x") + dx, num(t, "y") + dy)
+                };
+                t.insert("x".into(), json!(nx));
+                t.insert("y".into(), json!(ny));
+            }
+        }
+        self.alterado = true;
+        Ok(())
+    }
+
+    pub fn definir_nome(&mut self, id: u64, nome: &str) -> R<()> {
+        nome_valido(nome)?;
+        self.ent_mut(id)?.insert("nome".into(), json!(nome));
+        self.alterado = true;
+        Ok(())
+    }
+
+    pub fn definir_cor(&mut self, id: u64, cor: [u8; 3]) -> R<()> {
+        self.retangulo_mut(id)?.insert("cor".into(), json!(cor));
+        self.alterado = true;
+        Ok(())
+    }
+
+    pub fn definir_tamanho(&mut self, id: u64, w: u32, h: u32) -> R<()> {
+        for (k, v) in [("w", w), ("h", h)] {
+            if !(1..=LADO_MAX).contains(&v) {
+                return Err(format!("{k} precisa ser um inteiro de 1 a {LADO_MAX}"));
+            }
+        }
+        let r = self.retangulo_mut(id)?;
+        r.insert("w".into(), json!(w));
+        r.insert("h".into(), json!(h));
+        self.alterado = true;
+        Ok(())
+    }
+
+    /// Define `Velocity` (cria o componente se não existir).
+    pub fn definir_velocidade(&mut self, id: u64, vx: f64, vy: f64) -> R<()> {
+        finito("vx", vx)?;
+        finito("vy", vy)?;
+        let e = self.ent_mut(id)?;
+        e.insert("Velocity".into(), json!({ "vx": vx, "vy": vy }));
+        self.alterado = true;
+        Ok(())
+    }
+
+    /// `Retangulo` da entidade; cria o componente (padrão) se a entidade ainda não tiver.
+    fn retangulo_mut(&mut self, id: u64) -> R<&mut Map<String, Value>> {
+        let e = self.ent_mut(id)?;
+        if !e.contains_key("Transform") {
+            return Err(format!("a entidade {id} não tem Transform"));
+        }
+        let r = e
+            .entry("Retangulo")
+            .or_insert_with(|| json!({ "w": LADO_PADRAO, "h": LADO_PADRAO, "cor": COR_PADRAO }));
+        r.as_object_mut()
+            .ok_or_else(|| format!("entidade {id}: Retangulo precisa ser um objeto"))
+    }
+}
+
+fn num(m: &Map<String, Value>, k: &str) -> f64 {
+    m.get(k).and_then(Value::as_f64).unwrap_or(0.0)
+}
+
+fn finito(campo: &str, v: f64) -> R<()> {
+    if v.is_finite() {
+        Ok(())
+    } else {
+        Err(format!("{campo} precisa ser um número finito"))
+    }
+}
+
+fn nome_valido(n: &str) -> R<()> {
+    if n.is_empty() || n.chars().count() > NOME_MAX {
+        Err(format!("o nome precisa ter de 1 a {NOME_MAX} caracteres"))
+    } else {
+        Ok(())
+    }
+}
+
+fn vista_de(e: &Value) -> Option<Vista> {
+    let t = e.get("Transform")?.as_object()?;
+    let r = e.get("Retangulo").and_then(Value::as_object);
+    let v = e.get("Velocity").and_then(Value::as_object);
+    let lado = |k: &str| {
+        r.and_then(|r| r.get(k))
+            .and_then(Value::as_u64)
+            .map_or(6, |n| n as u32)
+    };
+    let cor = r
+        .and_then(|r| r.get("cor"))
+        .and_then(Value::as_array)
+        .filter(|a| a.len() == 3)
+        .map(|a| {
+            let c = |i: usize| a[i].as_u64().unwrap_or(200).min(255) as u8;
+            [c(0), c(1), c(2)]
+        })
+        .unwrap_or([200, 200, 200]);
+    Some(Vista {
+        id: e.get("id")?.as_u64()?,
+        nome: e
+            .get("nome")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        x: num(t, "x"),
+        y: num(t, "y"),
+        w: lado("w"),
+        h: lado("h"),
+        cor,
+        vx: v.map_or(0.0, |v| num(v, "vx")),
+        vy: v.map_or(0.0, |v| num(v, "vy")),
+    })
+}
