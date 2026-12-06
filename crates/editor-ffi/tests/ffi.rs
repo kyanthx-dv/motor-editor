@@ -552,3 +552,249 @@ fn projeto_erros_tem_codigo_e_nao_mudam_o_estado() {
         ef_liberar(e);
     }
 }
+
+/// Cenas do projeto: (nome, inicial, aberta).
+fn cenas(e: *mut Editor) -> Vec<(String, bool, bool)> {
+    let mut p: *const u8 = std::ptr::null();
+    let mut n = 0usize;
+    assert_eq!(unsafe { ef_cenas_listar(e, &mut p, &mut n) }, EF_OK);
+    let b = if n == 0 {
+        vec![]
+    } else {
+        unsafe { std::slice::from_raw_parts(p, n) }.to_vec()
+    };
+    let (mut i, mut v) = (0, vec![]);
+    while i < b.len() {
+        let flags = b[i];
+        let t = u32::from_le_bytes(b[i + 1..i + 5].try_into().unwrap()) as usize;
+        let nome = String::from_utf8(b[i + 5..i + 5 + t].to_vec()).unwrap();
+        i += 5 + t;
+        v.push((nome, flags & 1 != 0, flags & 2 != 0));
+    }
+    v
+}
+
+fn aberta(e: *mut Editor) -> String {
+    texto_do_handle(e, 4).1
+}
+
+unsafe fn cena_abrir(e: *mut Editor, n: &str, forcar: c_int) -> c_int {
+    ef_cena_abrir(e, n.as_ptr(), n.len(), forcar)
+}
+unsafe fn cena_criar(e: *mut Editor, n: &str, forcar: c_int) -> c_int {
+    ef_cena_criar(e, n.as_ptr(), n.len(), forcar)
+}
+unsafe fn cena_renomear(e: *mut Editor, de: &str, para: &str, forcar: c_int) -> c_int {
+    ef_cena_renomear(e, de.as_ptr(), de.len(), para.as_ptr(), para.len(), forcar)
+}
+unsafe fn cena_excluir(e: *mut Editor, n: &str) -> c_int {
+    ef_cena_excluir(e, n.as_ptr(), n.len())
+}
+unsafe fn cena_inicial(e: *mut Editor, n: &str) -> c_int {
+    ef_cena_definir_inicial(e, n.as_ptr(), n.len())
+}
+
+#[test]
+fn cenas_trocar_com_alteracoes_pendentes_pela_abi() {
+    let dir = tempfile::tempdir().unwrap();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    unsafe {
+        // sem projeto, tudo de cenas é recusado
+        assert_eq!(cena_abrir(e, "x", 0), EF_RECUSADO);
+        assert_eq!(cena_criar(e, "x", 0), EF_RECUSADO);
+        assert_eq!(
+            ef_cenas_listar(e, &mut std::ptr::null(), &mut 0),
+            EF_RECUSADO
+        );
+        let nome = "Jogo";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        assert_eq!(cenas(e), [("principal".to_string(), true, true)]);
+        assert_eq!(aberta(e), "principal");
+
+        // criar cena: vazia e já aberta
+        assert_eq!(cena_criar(e, "menu", 0), EF_OK);
+        assert_eq!(aberta(e), "menu");
+        assert!(itens(e, false).1.is_empty());
+        assert_eq!(
+            cenas(e),
+            [
+                ("menu".to_string(), false, true),
+                ("principal".to_string(), true, false)
+            ]
+        );
+        assert!(texto_do_handle(e, 3).1.ends_with("menu.json"));
+        // criar de novo / nome ruim: recusado, nada muda
+        assert_eq!(cena_criar(e, "menu", 0), EF_RECUSADO);
+        assert_eq!(cena_criar(e, "../fora", 0), EF_RECUSADO);
+        assert_eq!(cena_criar(e, "a/b", 0), EF_RECUSADO);
+        assert_eq!(cena_criar(e, "", 0), EF_RECUSADO);
+        assert_eq!(cenas(e).len(), 2);
+        assert_eq!(aberta(e), "menu");
+
+        // alteração pendente impede trocar, criar e renomear a aberta; nada é perdido nem criado
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(cena_abrir(e, "principal", 0), EF_RECUSADO);
+        assert!(erro(e).contains("não salvas"));
+        assert_eq!(cena_criar(e, "fase-01", 0), EF_RECUSADO);
+        assert_eq!(cenas(e).len(), 2, "recusou antes de criar o arquivo");
+        assert_eq!(cena_renomear(e, "menu", "menu2", 0), EF_RECUSADO);
+        assert_eq!(aberta(e), "menu");
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        // renomear OUTRA cena não perde nada e mantém o não salvo
+        assert_eq!(cena_renomear(e, "principal", "inicio", 0), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(texto_do_handle(e, 2).1, "inicio");
+
+        // salvar e então trocar: o estado de não salvo acompanha a cena aberta
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
+        assert_eq!(cena_abrir(e, "inicio", 0), EF_OK);
+        assert_eq!(aberta(e), "inicio");
+        assert_eq!(ef_alterado(e), 0);
+        assert!(itens(e, false).1.is_empty());
+        assert_eq!(cena_abrir(e, "menu", 0), EF_OK);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        assert_eq!(ef_alterado(e), 0);
+
+        // forçar descarta de propósito
+        assert_eq!(ef_mover(e, id, 99.0, 99.0), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(cena_abrir(e, "inicio", 1), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(cena_abrir(e, "menu", 0), EF_OK);
+        let (_, it) = itens(e, false);
+        assert_eq!(
+            (it[1], it[2]),
+            (0.0, 10.0),
+            "o disco tem a posição salva (centro 10,20)"
+        );
+        // abrir cena que não existe não derruba a aberta
+        assert_eq!(cena_abrir(e, "nada", 0), EF_RECUSADO);
+        assert_eq!(cena_abrir(e, "../projeto", 0), EF_RECUSADO);
+        assert_eq!(aberta(e), "menu");
+        ef_liberar(e);
+    }
+}
+
+#[test]
+fn cenas_renomear_inicial_excluir_protegido_e_inicial_pela_abi() {
+    let dir = tempfile::tempdir().unwrap();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    unsafe {
+        let nome = "Jogo";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        let raiz = std::path::PathBuf::from(texto_do_handle(e, 1).1);
+
+        // excluir: a inicial e a aberta são protegidas
+        assert_eq!(cena_excluir(e, "principal"), EF_RECUSADO);
+        assert_eq!(cena_criar(e, "fase-01", 0), EF_OK);
+        assert_eq!(cena_excluir(e, "fase-01"), EF_RECUSADO, "está aberta");
+        assert_eq!(cena_excluir(e, "principal"), EF_RECUSADO, "é a inicial");
+        assert_eq!(cena_excluir(e, "../projeto"), EF_RECUSADO);
+        assert_eq!(cenas(e).len(), 2);
+        assert!(raiz.join("cenas/principal.json").is_file());
+
+        // renomear a inicial (não aberta): projeto.json acompanha
+        assert_eq!(cena_renomear(e, "principal", "menu", 0), EF_OK);
+        assert_eq!(texto_do_handle(e, 2).1, "menu");
+        assert!(std::fs::read_to_string(raiz.join("projeto.json"))
+            .unwrap()
+            .contains("\"cena_inicial\": \"menu\""));
+        assert_eq!(
+            cena_renomear(e, "menu", "fase-01", 0),
+            EF_RECUSADO,
+            "duplicada"
+        );
+        assert_eq!(cena_renomear(e, "menu", "a/b", 0), EF_RECUSADO);
+        assert_eq!(texto_do_handle(e, 2).1, "menu");
+
+        // renomear a aberta (limpa): continua aberta com o novo nome
+        assert_eq!(cena_renomear(e, "fase-01", "fase-um", 0), EF_OK);
+        assert_eq!(aberta(e), "fase-um");
+        assert!(texto_do_handle(e, 3).1.ends_with("fase-um.json"));
+        assert_eq!(ef_alterado(e), 0);
+
+        // trocar a inicial e então excluir a antiga
+        assert_eq!(cena_inicial(e, "nada"), EF_RECUSADO);
+        assert_eq!(cena_inicial(e, "fase-um"), EF_OK);
+        assert_eq!(texto_do_handle(e, 2).1, "fase-um");
+        assert_eq!(cena_excluir(e, "menu"), EF_OK);
+        assert_eq!(cenas(e), [("fase-um".to_string(), true, true)]);
+
+        // com projeto aberto, nada é aberto nem salvo fora de cenas/
+        let fora = dir.path().join("fora.json").to_string_lossy().into_owned();
+        assert_eq!(ef_salvar(e, fora.as_ptr(), fora.len()), EF_RECUSADO);
+        assert!(!std::path::Path::new(&fora).exists());
+        assert_eq!(abrir(e, &fixture()), EF_RECUSADO);
+        assert_eq!(aberta(e), "fase-um");
+
+        // reabrir o projeto do disco: cena inicial existe e é a mesma
+        assert_eq!(ef_projeto_fechar(e), EF_OK);
+        assert_eq!(texto_do_handle(e, 4).0, EF_RECUSADO);
+        let r = raiz.to_string_lossy().into_owned();
+        assert_eq!(ef_projeto_abrir(e, r.as_ptr(), r.len()), EF_OK);
+        assert_eq!(aberta(e), "fase-um");
+        ef_liberar(e);
+    }
+}
+
+#[test]
+fn cenas_erro_de_escrita_nao_perde_alteracoes_pela_abi() {
+    let dir = tempfile::tempdir().unwrap();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    unsafe {
+        let nome = "Jogo";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        let raiz = std::path::PathBuf::from(texto_do_handle(e, 1).1);
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 1.0, 2.0, &mut id), EF_OK);
+        // salvar falha: o temporário não pode ser gravado
+        let tmp = raiz.join("cenas/principal.json.tmp");
+        std::fs::create_dir(&tmp).unwrap();
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_RECUSADO);
+        assert!(!erro(e).is_empty());
+        assert_eq!(ef_alterado(e), 1, "continua não salvo");
+        assert_eq!(
+            cena_criar(e, "outra", 0),
+            EF_RECUSADO,
+            "não troca com pendência"
+        );
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        // problema resolvido: salva e segue
+        std::fs::remove_dir(&tmp).unwrap();
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+
+        // renomear a inicial com o projeto.json impossível de gravar: tudo volta
+        let proj = raiz.join("projeto.json");
+        std::fs::remove_file(&proj).unwrap();
+        std::fs::create_dir(&proj).unwrap();
+        assert_eq!(cena_renomear(e, "principal", "menu", 0), EF_RECUSADO);
+        assert_eq!(aberta(e), "principal");
+        assert_eq!(texto_do_handle(e, 2).1, "principal");
+        assert!(raiz.join("cenas/principal.json").is_file());
+        assert!(!raiz.join("cenas/menu.json").exists());
+        assert_eq!(
+            cena_inicial(e, "principal"),
+            EF_OK,
+            "já é a inicial: nada a gravar"
+        );
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        ef_liberar(e);
+    }
+}

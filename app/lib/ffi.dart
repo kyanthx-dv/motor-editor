@@ -47,6 +47,14 @@ class Recente {
   final String caminho;
 }
 
+/// Uma cena do projeto.
+class Cena {
+  Cena(this.nome, this.inicial, this.aberta);
+  final String nome;
+  final bool inicial;
+  final bool aberta;
+}
+
 class Propriedades {
   Propriedades(this.x, this.y, this.w, this.h, this.r, this.g, this.b, this.vx, this.vy);
   final double x, y, w, h, vx, vy;
@@ -143,6 +151,20 @@ class EditorNativo {
   late final _projTexto = _lib.lookupFunction<
       Int32 Function(_P, Uint32, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
       int Function(_P, int, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_projeto_texto');
+  late final _cenasListar = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_cenas_listar');
+  late final _cenaAbrir = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr, Int32),
+      int Function(_P, Pointer<Uint8>, int, int)>('ef_cena_abrir');
+  late final _cenaCriar = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr, Int32),
+      int Function(_P, Pointer<Uint8>, int, int)>('ef_cena_criar');
+  late final _cenaRenomear = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Uint8>, IntPtr, Pointer<Uint8>, IntPtr, Int32),
+      int Function(_P, Pointer<Uint8>, int, Pointer<Uint8>, int, int)>('ef_cena_renomear');
+  late final _cenaExcluir = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_cena_excluir');
+  late final _cenaInicial = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_cena_definir_inicial');
   late final _recConfig = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
       int Function(_P, Pointer<Uint8>, int)>('ef_recentes_config');
   late final _recListar = _lib.lookupFunction<
@@ -298,7 +320,7 @@ class EditorNativo {
   void projetoFechar() => _ok(_projFechar(_h));
   bool get projetoAtivo => _projAtivo(_h) == 1;
 
-  /// 0 = nome, 1 = pasta, 2 = cena inicial, 3 = arquivo da cena aberta.
+  /// 0 = nome, 1 = pasta, 2 = cena inicial, 3 = arquivo da cena aberta, 4 = nome da cena aberta.
   String projetoTexto(int campo) {
     final dados = calloc<Pointer<Uint8>>();
     final len = calloc<IntPtr>();
@@ -309,6 +331,58 @@ class EditorNativo {
     } finally {
       calloc.free(dados);
       calloc.free(len);
+    }
+  }
+
+  // ---------- cenas do projeto ----------
+
+  /// Cenas do projeto atual, em ordem alfabética.
+  List<Cena> cenas() {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(_cenasListar(_h, dados, len));
+      if (len.value == 0) return [];
+      final b = Uint8List.fromList(dados.value.asTypedList(len.value));
+      final bd = ByteData.sublistView(b);
+      final r = <Cena>[];
+      var i = 0;
+      while (i < b.length) {
+        final flags = b[i];
+        final t = bd.getUint32(i + 1, Endian.little);
+        final nome = utf8.decode(b.sublist(i + 5, i + 5 + t), allowMalformed: true);
+        i += 5 + t;
+        r.add(Cena(nome, flags & 1 != 0, flags & 2 != 0));
+      }
+      return r;
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
+
+  /// Nome da cena aberta.
+  String get cenaAtual => projetoTexto(4);
+
+  /// `forcar` descarta alterações não salvas: só depois de perguntar ao usuário.
+  void cenaAbrir(String nome, {bool forcar = false}) =>
+      _ok(_comTexto(nome, (p, n) => _cenaAbrir(_h, p, n, forcar ? 1 : 0)));
+  void cenaCriar(String nome, {bool forcar = false}) =>
+      _ok(_comTexto(nome, (p, n) => _cenaCriar(_h, p, n, forcar ? 1 : 0)));
+  void cenaExcluir(String nome) => _ok(_comTexto(nome, (p, n) => _cenaExcluir(_h, p, n)));
+  void cenaDefinirInicial(String nome) => _ok(_comTexto(nome, (p, n) => _cenaInicial(_h, p, n)));
+
+  void cenaRenomear(String de, String para, {bool forcar = false}) {
+    final bd = utf8.encode(de), bp = utf8.encode(para);
+    final pd = calloc<Uint8>(bd.isEmpty ? 1 : bd.length);
+    final pp = calloc<Uint8>(bp.isEmpty ? 1 : bp.length);
+    try {
+      if (bd.isNotEmpty) pd.asTypedList(bd.length).setAll(0, bd);
+      if (bp.isNotEmpty) pp.asTypedList(bp.length).setAll(0, bp);
+      _ok(_cenaRenomear(_h, pd, bd.length, pp, bp.length, forcar ? 1 : 0));
+    } finally {
+      calloc.free(pd);
+      calloc.free(pp);
     }
   }
 

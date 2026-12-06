@@ -117,8 +117,10 @@ impl Documento {
         let tmp = caminho.with_extension("json.tmp");
         std::fs::write(&tmp, self.para_texto())
             .map_err(|e| format!("não foi possível gravar {}: {e}", tmp.display()))?;
-        std::fs::rename(&tmp, caminho)
-            .map_err(|e| format!("não foi possível gravar {}: {e}", caminho.display()))?;
+        std::fs::rename(&tmp, caminho).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            format!("não foi possível gravar {}: {e}", caminho.display())
+        })?;
         self.salvo = self.raiz.clone();
         self.alterado = false;
         Ok(())

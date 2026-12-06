@@ -87,6 +87,114 @@ class _AppRaizState extends State<AppRaiz> {
 
 enum _Escolha { salvar, descartar, cancelar }
 
+enum _EscolhaPlay { salvar, semSalvar, cancelar }
+
+/// Play com alterações pendentes: o jogo roda a cena como está no editor; salvar antes é opcional.
+class _DialogoPlay extends StatelessWidget {
+  const _DialogoPlay({required this.cena});
+  final String cena;
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        child: Container(
+          width: 420,
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ALTERAÇÕES NÃO SALVAS', style: rotulo(Cores.acento)),
+            const SizedBox(height: 10),
+            Text(
+              'A cena “$cena” tem alterações que ainda não foram gravadas.\n'
+              'O Play roda a cena como está agora no editor. Salvar antes?',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Botao('Cancelar', onPressed: () => Navigator.of(context).pop(_EscolhaPlay.cancelar)),
+              const SizedBox(width: 6),
+              Botao('Executar sem salvar', onPressed: () => Navigator.of(context).pop(_EscolhaPlay.semSalvar)),
+              const SizedBox(width: 6),
+              Botao('Salvar e executar', destaque: true, onPressed: () => Navigator.of(context).pop(_EscolhaPlay.salvar)),
+            ]),
+          ]),
+        ),
+      );
+}
+
+/// Pede um nome (nova cena, renomear).
+class _DialogoNome extends StatefulWidget {
+  const _DialogoNome({required this.titulo, required this.inicial});
+  final String titulo;
+  final String inicial;
+  @override
+  State<_DialogoNome> createState() => _DialogoNomeState();
+}
+
+class _DialogoNomeState extends State<_DialogoNome> {
+  late final TextEditingController _c = TextEditingController(text: widget.inicial);
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  void _ok() => Navigator.of(context).pop(_c.text.trim());
+
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        child: Container(
+          width: 380,
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(widget.titulo.toUpperCase(), style: rotulo(Cores.acento)),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _c,
+              autofocus: true,
+              style: mono(12, Cores.texto),
+              decoration: decoracaoCampo().copyWith(hintText: 'nome-da-cena'),
+              onSubmitted: (_) => _ok(),
+            ),
+            const SizedBox(height: 6),
+            Text('Vira o arquivo cenas/<nome>.json', style: mono(10, Cores.fraco)),
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
+              const SizedBox(width: 6),
+              Botao('OK', destaque: true, onPressed: _ok),
+            ]),
+          ]),
+        ),
+      );
+}
+
+class _DialogoConfirmar extends StatelessWidget {
+  const _DialogoConfirmar({required this.titulo, required this.texto, required this.rotuloOk});
+  final String titulo, texto, rotuloOk;
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        child: Container(
+          width: 400,
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(titulo, style: rotulo(Cores.acento)),
+            const SizedBox(height: 10),
+            Text(texto, style: const TextStyle(fontSize: 13)),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Botao('Cancelar', onPressed: () => Navigator.of(context).pop(false)),
+              const SizedBox(width: 6),
+              Botao(rotuloOk, destaque: true, onPressed: () => Navigator.of(context).pop(true)),
+            ]),
+          ]),
+        ),
+      );
+}
+
 /// Aviso de alterações pendentes: salvar, descartar ou cancelar a ação.
 class _DialogoNaoSalvo extends StatelessWidget {
   const _DialogoNaoSalvo({required this.acao, required this.arquivo});
@@ -144,6 +252,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   String status = 'Pronto.';
   bool statusErro = false;
   String? arquivo;
+  List<Cena> cenas = [];
+  String? cenaSel;
 
   final VistaViewport vp = VistaViewport();
   Size _caixa = Size.zero;
@@ -174,7 +284,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _ticker = createTicker(_tick);
     _tickZoom = createTicker(_tickDoZoom);
     _ciclo = AppLifecycleListener(onExitRequested: _aoSair);
-    if (ed.projetoAtivo) arquivo = ed.projetoTexto(3);
+    if (ed.projetoAtivo) {
+      arquivo = ed.projetoTexto(3);
+      _recarregarCenas();
+    }
     _atualizar(nomesTambem: true);
   }
 
@@ -289,6 +402,112 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }, ok: 'Salvo (contrato válido).');
   }
 
+  // ---------- cenas ----------
+
+  void _recarregarCenas() {
+    try {
+      cenas = ed.cenas();
+      final atual = ed.cenaAtual;
+      if (cenaSel == null || !cenas.any((c) => c.nome == cenaSel)) cenaSel = atual;
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  void _depoisDeTrocar() {
+    sel = null;
+    arquivo = ed.projetoTexto(3);
+    cenaSel = ed.cenaAtual;
+    _recarregarCenas();
+    _atualizar(nomesTambem: true);
+    _enquadrar();
+  }
+
+  Future<String?> _pedirNome(String titulo, String inicial) => showDialog<String>(
+        context: context,
+        builder: (_) => _DialogoNome(titulo: titulo, inicial: inicial),
+      );
+
+  Future<void> _cenaAbrir(String nome) async {
+    if (previa || nome == ed.cenaAtual) return;
+    if (!await _podeDescartar('abrir a cena “$nome”')) return;
+    try {
+      ed.cenaAbrir(nome, forcar: ed.alterado);
+      _depoisDeTrocar();
+      _msg('Cena aberta: $nome');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  Future<void> _cenaNova() async {
+    if (previa) return;
+    final nome = await _pedirNome('Nova cena', '');
+    if (nome == null || !mounted) return;
+    if (!await _podeDescartar('criar a cena “$nome”')) return;
+    try {
+      ed.cenaCriar(nome, forcar: ed.alterado);
+      _depoisDeTrocar();
+      _msg('Cena criada: $nome');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  Future<void> _cenaRenomear(String de) async {
+    if (previa) return;
+    final para = await _pedirNome('Renomear cena “$de”', de);
+    if (para == null || para == de || !mounted) return;
+    final aberta = de == ed.cenaAtual;
+    if (aberta && !await _podeDescartar('renomear a cena “$de”')) return;
+    try {
+      ed.cenaRenomear(de, para, forcar: aberta && ed.alterado);
+      if (aberta) {
+        _depoisDeTrocar();
+      } else {
+        cenaSel = para;
+        _recarregarCenas();
+        if (mounted) setState(() {});
+      }
+      _msg('Cena renomeada: $de → $para');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  Future<void> _cenaExcluir(String nome) async {
+    if (previa) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DialogoConfirmar(
+        titulo: 'EXCLUIR CENA',
+        texto: 'Excluir a cena “$nome”?\nO arquivo cenas/$nome.json será apagado e não há como desfazer.',
+        rotuloOk: 'Excluir',
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      ed.cenaExcluir(nome);
+      cenaSel = ed.cenaAtual;
+      _recarregarCenas();
+      _msg('Cena excluída: $nome');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+    if (mounted) setState(() {});
+  }
+
+  void _cenaInicial(String nome) {
+    try {
+      ed.cenaDefinirInicial(nome);
+      _recarregarCenas();
+      _msg('Cena inicial: $nome');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+    if (mounted) setState(() {});
+  }
+
   // ---------- play (outra janela) ----------
 
   String? _caminhoPlayer() {
@@ -302,6 +521,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _play() async {
     if (previa) _parar();
+    if (ed.alterado) {
+      final r = await showDialog<_EscolhaPlay>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DialogoPlay(cena: ed.projetoAtivo ? ed.cenaAtual : _nomeDaCena()),
+      );
+      if (!mounted || r == null || r == _EscolhaPlay.cancelar) return;
+      if (r == _EscolhaPlay.salvar) {
+        await _salvar();
+        if (ed.alterado) return;
+      }
+    }
     final exe = _caminhoPlayer();
     if (exe == null) {
       _msg('Player não encontrado: ponha player.exe ao lado do editor (ou defina MOTOR_PLAYER).', erro: true);
@@ -523,7 +754,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               ed.projetoTexto(0),
               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
             ),
-            Text('  ›  ${_nomeDaCena()}', style: mono(11, Cores.fraco)),
+            Text('  ›  ${ed.cenaAtual}', style: mono(11, Cores.texto)),
+            if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
             const SizedBox(width: 12),
             Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
             const SizedBox(width: 4),
@@ -591,6 +823,69 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           Botao('Enquadrar', onPressed: _enquadrar, dica: 'Home'),
         ]),
       );
+
+  /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique (ou Abrir) abre.
+  Widget _painelCenas() {
+    final nome = cenaSel;
+    final c = cenas.where((x) => x.nome == nome).firstOrNull;
+    final bloqueada = previa || c == null;
+    return Container(
+      height: 214,
+      decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+      child: Column(children: [
+        TituloPainel('Cenas', direita: Text('${cenas.length}', style: mono(10, Cores.fraco))),
+        Expanded(
+          child: ListView.builder(
+            itemCount: cenas.length,
+            itemExtent: 22,
+            itemBuilder: (_, i) {
+              final x = cenas[i];
+              final s = x.nome == nome;
+              return GestureDetector(
+                onTap: () => setState(() => cenaSel = x.nome),
+                onDoubleTap: () => _cenaAbrir(x.nome),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: s ? const Color(0xFF332C1D) : Colors.transparent,
+                    border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
+                  ),
+                  padding: const EdgeInsets.only(left: 6, right: 8),
+                  child: Row(children: [
+                    SizedBox(
+                      width: 12,
+                      child: Text(x.aberta ? '▶' : '', style: mono(9, Cores.acento)),
+                    ),
+                    Expanded(
+                      child: Text(
+                        x.nome,
+                        overflow: TextOverflow.ellipsis,
+                        style: mono(11.5, x.aberta ? Cores.acento : Cores.texto),
+                      ),
+                    ),
+                    if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
+                  ]),
+                ),
+              );
+            },
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
+          child: Wrap(spacing: 4, runSpacing: 4, children: [
+            Botao('+ Nova', onPressed: previa ? null : _cenaNova),
+            Botao('Abrir', onPressed: (bloqueada || c.aberta) ? null : () => _cenaAbrir(c.nome)),
+            Botao('Renomear', onPressed: bloqueada ? null : () => _cenaRenomear(c.nome)),
+            Botao(
+              'Excluir',
+              onPressed: (bloqueada || c.aberta || c.inicial) ? null : () => _cenaExcluir(c.nome),
+              dica: 'A cena inicial e a cena aberta não podem ser excluídas',
+            ),
+            Botao('Tornar inicial', onPressed: (bloqueada || c.inicial) ? null : () => _cenaInicial(c.nome)),
+          ]),
+        ),
+      ]),
+    );
+  }
 
   Widget _hierarquia() {
     final q = quadro;
@@ -837,7 +1132,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             _barra(),
             Expanded(
               child: Row(children: [
-                SizedBox(width: 230, child: _hierarquia()),
+                SizedBox(
+                  width: 230,
+                  child: Column(children: [
+                    if (ed.projetoAtivo) _painelCenas(),
+                    Expanded(child: _hierarquia()),
+                  ]),
+                ),
                 const VerticalDivider(width: 1, color: Cores.linha),
                 Expanded(child: Column(children: [_ferramentas(), Expanded(child: _viewport())])),
                 const VerticalDivider(width: 1, color: Cores.linha),

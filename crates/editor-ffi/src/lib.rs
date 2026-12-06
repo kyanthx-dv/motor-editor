@@ -29,6 +29,14 @@
 //! (mesma propriedade e validade dos outros buffers). `ef_recentes_listar`: para cada entrada, 1 byte (`existe`), 4
 //! bytes little-endian + nome UTF-8, 4 bytes little-endian + caminho UTF-8.
 //!
+//! # Cenas
+//! Um projeto tem várias cenas (`cenas/<nome>.json`), uma aberta por vez. `ef_cenas_listar` devolve no buffer `texto` do
+//! handle, para cada cena: 1 byte de flags (bit 0 = cena inicial, bit 1 = cena aberta), 4 bytes little-endian + nome
+//! UTF-8. Trocar de cena (`ef_cena_abrir`, `ef_cena_criar`, e `ef_cena_renomear` da cena aberta) recusa com
+//! `EF_RECUSADO` se há alterações não salvas, a menos que `forcar != 0` (quem chama já perguntou ao usuário; forçar
+//! DESCARTA as alterações). Com projeto aberto, `ef_abrir` e `ef_salvar` com caminho são recusados: nada é escrito fora
+//! de `cenas/`. A cena inicial e a cena aberta não podem ser excluídas.
+//!
 //! # Prévia
 //! `ef_previa_iniciar` congela uma cópia da cena e roda o runtime real. Qualquer edição do documento encerra a prévia
 //! (a cena em edição nunca é alterada pela prévia). `ef_previa_avancar` recebe segundos reais; o acumulador de passos
@@ -69,6 +77,8 @@ pub struct Editor {
     nomes: Vec<u8>,
     texto: Vec<u8>,
     projeto: Option<Projeto>,
+    /// Nome da cena aberta (só com projeto).
+    cena: Option<String>,
     recentes: Option<Recentes>,
     quebrado: bool,
 }
@@ -111,6 +121,17 @@ where
 
 fn recusa<T>(r: Result<T, String>) -> Result<T, (c_int, String)> {
     r.map_err(|m| (EF_RECUSADO, m))
+}
+
+/// Com projeto aberto, as cenas só existem dentro de `cenas/`: abrir/salvar por caminho livre é recusado.
+fn sem_projeto(ed: &Editor, acao: &str) -> Result<(), (c_int, String)> {
+    if ed.projeto.is_some() {
+        return Err((
+            EF_RECUSADO,
+            format!("com um projeto aberto não é possível {acao}: use as cenas do projeto"),
+        ));
+    }
+    Ok(())
 }
 
 /// Edita o documento: encerra a prévia antes (a prévia é uma cópia congelada).
@@ -161,6 +182,7 @@ pub extern "C" fn ef_novo() -> *mut Editor {
             nomes: Vec::new(),
             texto: Vec::new(),
             projeto: None,
+            cena: None,
             recentes: None,
             quebrado: false,
         }))
@@ -212,6 +234,7 @@ pub unsafe extern "C" fn ef_erro_copiar(e: *mut Editor, dst: *mut u8, cap: usize
 #[no_mangle]
 pub unsafe extern "C" fn ef_abrir(e: *mut Editor, p: *const u8, n: usize) -> c_int {
     com(e, |ed| {
+        sem_projeto(ed, "abrir um arquivo solto")?;
         let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
         let caminho = PathBuf::from(t);
         let d = recusa(Documento::abrir(&caminho))?;
@@ -245,6 +268,7 @@ pub unsafe extern "C" fn ef_salvar(e: *mut Editor, p: *const u8, n: usize) -> c_
                 .clone()
                 .ok_or((EF_ARGUMENTO, "sem caminho: informe onde salvar".to_string()))?
         } else {
+            sem_projeto(ed, "salvar fora de cenas/")?;
             PathBuf::from(texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?)
         };
         recusa(ed.doc.validar(&ValidadorRuntime))?;
@@ -603,6 +627,7 @@ fn registrar_recente(ed: &mut Editor, pasta: &std::path::Path) {
 fn adotar_projeto(ed: &mut Editor, p: Projeto) -> Result<(), (c_int, String)> {
     let d = recusa(p.abrir_cena_inicial())?;
     ed.caminho = Some(p.caminho_cena_inicial());
+    ed.cena = Some(p.cena_inicial().to_string());
     ed.doc = d;
     ed.previa = None;
     ed.acc = 0.0;
@@ -652,6 +677,7 @@ pub unsafe extern "C" fn ef_projeto_abrir(e: *mut Editor, p: *const u8, n: usize
 pub unsafe extern "C" fn ef_projeto_fechar(e: *mut Editor) -> c_int {
     com(e, |ed| {
         ed.projeto = None;
+        ed.cena = None;
         ed.caminho = None;
         ed.doc = Documento::novo();
         ed.previa = None;
@@ -674,7 +700,7 @@ pub unsafe extern "C" fn ef_projeto_ativo(e: *mut Editor) -> c_int {
 }
 
 /// Texto de um campo do projeto atual, no buffer do handle: `campo` 0 = nome, 1 = pasta, 2 = cena inicial,
-/// 3 = arquivo da cena aberta. `EF_RECUSADO` se não há projeto.
+/// 3 = arquivo da cena aberta, 4 = nome da cena aberta. `EF_RECUSADO` se não há projeto.
 ///
 /// # Safety
 /// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
@@ -699,6 +725,7 @@ pub unsafe extern "C" fn ef_projeto_texto(
             0 => p.nome().to_string(),
             1 => p.raiz().to_string_lossy().into_owned(),
             2 => p.cena_inicial().to_string(),
+            4 => ed.cena.clone().unwrap_or_default(),
             3 => ed
                 .caminho
                 .as_ref()
@@ -773,5 +800,192 @@ pub unsafe extern "C" fn ef_recentes_remover(e: *mut Editor, p: *const u8, n: us
             recusa(r.remover(&PathBuf::from(t)))?;
         }
         Ok(())
+    })
+}
+
+fn nome_da_cena<'a>(p: *const u8, n: usize) -> Result<&'a str, (c_int, String)> {
+    texto(p, n).ok_or((EF_ARGUMENTO, "nome de cena inválido".to_string()))
+}
+
+fn projeto_atual(ed: &Editor) -> Result<&Projeto, (c_int, String)> {
+    ed.projeto
+        .as_ref()
+        .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))
+}
+
+fn exige_salvo(ed: &Editor, forcar: c_int) -> Result<(), (c_int, String)> {
+    if ed.doc.alterado() && forcar == 0 {
+        return Err((
+            EF_RECUSADO,
+            "há alterações não salvas: salve ou descarte antes".to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Abre a cena `nome` do projeto atual no documento (descarta o que estava em memória).
+fn carregar_cena(ed: &mut Editor, nome: &str) -> Result<(), (c_int, String)> {
+    let proj = projeto_atual(ed)?;
+    let d = recusa(proj.abrir_cena(nome))?;
+    let caminho = proj.caminho_cena(nome);
+    ed.doc = d;
+    ed.caminho = Some(caminho);
+    ed.cena = Some(nome.to_string());
+    ed.previa = None;
+    ed.acc = 0.0;
+    Ok(())
+}
+
+/// Lista as cenas do projeto atual (ver "Cenas"), no buffer do handle.
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cenas_listar(
+    e: *mut Editor,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        let proj = projeto_atual(ed)?;
+        let nomes = recusa(proj.listar_cenas())?;
+        let mut buf = Vec::new();
+        for n in nomes {
+            let mut flags = 0u8;
+            if n == proj.cena_inicial() {
+                flags |= 1;
+            }
+            if ed.cena.as_deref() == Some(n.as_str()) {
+                flags |= 2;
+            }
+            buf.push(flags);
+            buf.extend_from_slice(&(n.len() as u32).to_le_bytes());
+            buf.extend_from_slice(n.as_bytes());
+        }
+        ed.texto = buf;
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
+    })
+}
+
+/// Abre a cena `nome` do projeto. Recusa se há alterações não salvas e `forcar == 0`; `forcar != 0` as descarta.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cena_abrir(
+    e: *mut Editor,
+    p: *const u8,
+    n: usize,
+    forcar: c_int,
+) -> c_int {
+    com(e, |ed| {
+        let nome = nome_da_cena(p, n)?;
+        projeto_atual(ed)?;
+        exige_salvo(ed, forcar)?;
+        carregar_cena(ed, nome)
+    })
+}
+
+/// Cria uma cena vazia e a abre. Recusa (sem criar nada) se há alterações não salvas e `forcar == 0`.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cena_criar(
+    e: *mut Editor,
+    p: *const u8,
+    n: usize,
+    forcar: c_int,
+) -> c_int {
+    com(e, |ed| {
+        let nome = nome_da_cena(p, n)?;
+        projeto_atual(ed)?;
+        exige_salvo(ed, forcar)?;
+        recusa(projeto_atual(ed)?.criar_cena(nome))?;
+        carregar_cena(ed, nome)
+    })
+}
+
+/// Renomeia a cena `de` para `para` (a inicial leva o `projeto.json` junto). Se `de` é a cena aberta, recusa com
+/// alterações não salvas e `forcar == 0`; e a cena é reaberta do disco com o novo nome (`forcar != 0` descarta).
+///
+/// # Safety
+/// `e` válido; `de` e `para` apontam para `n_de`/`n_para` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cena_renomear(
+    e: *mut Editor,
+    de: *const u8,
+    n_de: usize,
+    para: *const u8,
+    n_para: usize,
+    forcar: c_int,
+) -> c_int {
+    com(e, |ed| {
+        let de = nome_da_cena(de, n_de)?;
+        let para = nome_da_cena(para, n_para)?;
+        projeto_atual(ed)?;
+        let aberta = ed.cena.as_deref() == Some(de);
+        if aberta {
+            exige_salvo(ed, forcar)?;
+        }
+        let proj = ed
+            .projeto
+            .as_mut()
+            .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
+        recusa(proj.renomear_cena(de, para))?;
+        if aberta {
+            carregar_cena(ed, para)?;
+        }
+        Ok(())
+    })
+}
+
+/// Exclui a cena `nome`. Recusa a cena inicial e a cena aberta.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cena_excluir(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let nome = nome_da_cena(p, n)?;
+        projeto_atual(ed)?;
+        if ed
+            .cena
+            .as_deref()
+            .is_some_and(|a| a.to_lowercase() == nome.to_lowercase())
+        {
+            return Err((
+                EF_RECUSADO,
+                format!("\"{nome}\" está aberta: abra outra cena antes de excluir"),
+            ));
+        }
+        let proj = ed
+            .projeto
+            .as_mut()
+            .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
+        recusa(proj.excluir_cena(nome))
+    })
+}
+
+/// Define a cena inicial do projeto (não muda a cena aberta nem o estado de não salvo).
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_cena_definir_inicial(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let nome = nome_da_cena(p, n)?;
+        let proj = ed
+            .projeto
+            .as_mut()
+            .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
+        recusa(proj.definir_cena_inicial(nome))
     })
 }
