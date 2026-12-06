@@ -355,6 +355,10 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
         child: Row(children: [
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(children: [
           Text('MOTOR', style: mono(12, Cores.acento, FontWeight.w700)),
           const SizedBox(width: 6),
           Text('EDITOR', style: rotulo()),
@@ -379,7 +383,10 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
           ),
           const SizedBox(width: 4),
           Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
-          const Spacer(),
+              ]),
+            ),
+          ),
+          const SizedBox(width: 10),
           if (!previa)
             Botao('Prévia', onPressed: _iniciarPrevia, dica: 'Roda aqui, no viewport')
           else ...[
@@ -558,7 +565,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
       child: MouseRegion(
         cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
         child: Container(
-          height: 36,
+          height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
           child: Row(children: [

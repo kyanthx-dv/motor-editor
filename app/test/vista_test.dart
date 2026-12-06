@@ -56,7 +56,7 @@ void main() {
   test('enquadrar centraliza a área e respeita a margem', () {
     final v = VistaViewport();
     v.enquadrar(const Size(1000, 600), 800, 450);
-    expect(v.zoom, closeTo(552 / 450, 1e-9));
+    expect(v.zoom, closeTo(952 / 800, 1e-9)); // limitado pela largura: (1000 - 48) / 800
     expect(v.tela(const Offset(0, 0)).dx, greaterThanOrEqualTo(0));
     final c = v.tela(const Offset(400, 225));
     expect((c - const Offset(500, 300)).distance, lessThan(1e-9));
