@@ -115,6 +115,9 @@ class EditorNativo {
       int Function(_P, double, double, Pointer<Uint64>)>('ef_criar');
   late final _apagar =
       _lib.lookupFunction<Int32 Function(_P, Uint64), int Function(_P, int)>('ef_apagar');
+  late final _duplicar = _lib.lookupFunction<
+      Int32 Function(_P, Uint64, Double, Double, Pointer<Uint64>),
+      int Function(_P, int, double, double, Pointer<Uint64>)>('ef_duplicar');
   late final _mover = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
       int Function(_P, int, double, double)>('ef_mover');
   late final _cor = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint8, Uint8, Uint8),
@@ -239,6 +242,10 @@ class EditorNativo {
   }
 
   void apagar(int id) => _ok(_apagar(_h, id));
+  int duplicar(int id, {double dx = 20, double dy = 20}) {
+    _ok(_duplicar(_h, id, dx, dy, _out64));
+    return _out64.value;
+  }
   void mover(int id, double x, double y) => _ok(_mover(_h, id, x, y));
   void cor(int id, int r, int g, int b) => _ok(_cor(_h, id, r, g, b));
   void tamanho(int id, int w, int h) => _ok(_tamanho(_h, id, w, h));

@@ -40,8 +40,13 @@ void main() {
     expect(find.text('ADICIONAR OBJETO'), findsNothing);
     expect(find.text('retangulo'), findsWidgets);
 
+    await t.tap(find.text('Duplicar'));
+    await t.pump();
+    expect(find.text('retangulo'), findsNWidgets(2));
+
     await t.tap(find.text('Apagar'));
     await t.pump();
+    expect(find.text('retangulo'), findsWidgets);
 
     await t.tap(find.text('Prévia'));
     await t.pump(const Duration(milliseconds: 100));

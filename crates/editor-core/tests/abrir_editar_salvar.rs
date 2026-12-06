@@ -97,6 +97,40 @@ fn apagar_leva_os_dependentes_junto() {
 }
 
 #[test]
+fn duplicar_preserva_campos_desconhecidos_e_remapeia_hierarquia() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    let novo = d.duplicar(11, 20.0, 30.0).unwrap();
+    assert_eq!(novo, 13);
+    assert_eq!(d.len(), 14);
+
+    let copia = entidade(&d, 13);
+    assert_eq!(copia["nome"], "heroi");
+    assert_eq!(copia["Attr"], serde_json::json!({ "vida": 3 }));
+    assert_eq!(
+        copia["Transform"],
+        serde_json::json!({ "x": 120.0, "y": 280.0 })
+    );
+
+    let espada = entidade(&d, 14);
+    assert_eq!(espada["Pai"]["id"], 13);
+    assert_eq!(
+        espada["Transform"],
+        serde_json::json!({ "x": 138.0, "y": 280.0 })
+    );
+    assert_eq!(espada["Retangulo"], entidade(&d, 12)["Retangulo"]);
+}
+
+#[test]
+fn duplicar_filhos_isolados_e_entradas_invalidas_sao_recusados() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    let antes = d.para_texto();
+    assert!(d.duplicar(12, 20.0, 20.0).unwrap_err().contains("tem Pai"));
+    assert!(d.duplicar(999, 20.0, 20.0).is_err());
+    assert!(d.duplicar(11, f64::NAN, 0.0).is_err());
+    assert_eq!(d.para_texto(), antes);
+}
+
+#[test]
 fn ids_novos_nao_repetem() {
     let mut d = Documento::novo();
     let a = d.criar_retangulo("a", 0.0, 0.0).unwrap();

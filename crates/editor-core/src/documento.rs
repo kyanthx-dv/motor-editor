@@ -249,6 +249,72 @@ impl Documento {
         Ok(apagar)
     }
 
+    /// Duplica uma entidade raiz e todos os seus descendentes, deslocando a cópia por `(dx, dy)`.
+    ///
+    /// A operação preserva os campos que o editor não conhece. IDs e referências `Pai` internas são
+    /// remapeados para os novos IDs; uma entidade que já depende de outra não pode ser duplicada sozinha,
+    /// pois isso criaria uma referência ambígua para a cópia.
+    pub fn duplicar(&mut self, id: u64, dx: f64, dy: f64) -> R<u64> {
+        finito("dx", dx)?;
+        finito("dy", dy)?;
+        let original = self
+            .ents()
+            .iter()
+            .find(|e| Self::id_de(e) == Some(id))
+            .cloned()
+            .ok_or_else(|| format!("entidade {id} não existe"))?;
+        if Self::pai_de(&original).is_some() {
+            return Err(format!(
+                "a entidade {id} tem Pai: selecione o pai para duplicar a hierarquia"
+            ));
+        }
+
+        let ids = self.com_descendentes(id);
+        let mut novos = Vec::with_capacity(ids.len());
+        let mut remap = std::collections::BTreeMap::new();
+        for antigo in &ids {
+            let novo = self.proximo_id();
+            remap.insert(*antigo, novo);
+            // Reservar o ID no lote evita que o próximo cálculo escolha o mesmo valor.
+            self.ents_mut().push(json!({ "id": novo }));
+        }
+        for antigo in &ids {
+            let origem = self
+                .ents()
+                .iter()
+                .find(|e| Self::id_de(e) == Some(*antigo))
+                .cloned()
+                .ok_or_else(|| format!("entidade {antigo} desapareceu durante a duplicação"))?;
+            let novo = *remap.get(antigo).expect("id reservado");
+            let mut copia = origem
+                .as_object()
+                .cloned()
+                .ok_or_else(|| format!("entidade {antigo} não é um objeto"))?;
+            copia.insert("id".into(), json!(novo));
+            if let Some(pai) = Self::pai_de(&origem) {
+                if let Some(novo_pai) = remap.get(&pai) {
+                    copia.entry("Pai").and_modify(|v| {
+                        if let Some(obj) = v.as_object_mut() {
+                            obj.insert("id".into(), json!(novo_pai));
+                        }
+                    });
+                }
+            }
+            if let Some(Value::Object(t)) = copia.get_mut("Transform") {
+                let x = num(t, "x");
+                let y = num(t, "y");
+                t.insert("x".into(), json!(x + dx));
+                t.insert("y".into(), json!(y + dy));
+            }
+            novos.push(Value::Object(copia));
+        }
+        let inicio = self.ents().len() - ids.len();
+        self.ents_mut().truncate(inicio);
+        self.ents_mut().extend(novos);
+        self.tocou();
+        Ok(*remap.get(&id).expect("raiz duplicada"))
+    }
+
     fn com_descendentes(&self, id: u64) -> Vec<u64> {
         let mut r = vec![id];
         let mut i = 0;
