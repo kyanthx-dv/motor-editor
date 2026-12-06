@@ -184,8 +184,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Future<void> _novo() async {
     if (previa) return;
     if (!await _podeDescartar('criar uma cena nova')) return;
-    ed.liberar();
-    ed = EditorNativo.abrirBiblioteca();
+    final velho = ed;
+    ed = velho.novoEditor();
+    velho.liberar();
     sel = null;
     arquivo = null;
     _atualizar(nomesTambem: true);

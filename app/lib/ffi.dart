@@ -72,6 +72,9 @@ class EditorNativo {
     return EditorNativo._(DynamicLibrary.open(nome));
   }
 
+  /// Outro editor (cena vazia) sobre a mesma biblioteca já carregada.
+  EditorNativo novoEditor() => EditorNativo._(_lib);
+
   final DynamicLibrary _lib;
   late _P _h;
   late int _stride;
