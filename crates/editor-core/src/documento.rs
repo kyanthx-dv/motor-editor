@@ -270,34 +270,29 @@ impl Documento {
         }
 
         let ids = self.com_descendentes(id);
+        // Tudo é montado fora do documento: ids novos consecutivos a partir do maior id atual e só no fim as
+        // cópias entram (`extend`). Um erro no meio não deixa nada pela metade.
+        let base = self.proximo_id();
+        let remap: std::collections::BTreeMap<u64, u64> = ids
+            .iter()
+            .enumerate()
+            .map(|(i, antigo)| (*antigo, base + i as u64))
+            .collect();
         let mut novos = Vec::with_capacity(ids.len());
-        let mut remap = std::collections::BTreeMap::new();
-        for antigo in &ids {
-            let novo = self.proximo_id();
-            remap.insert(*antigo, novo);
-            // Reservar o ID no lote evita que o próximo cálculo escolha o mesmo valor.
-            self.ents_mut().push(json!({ "id": novo }));
-        }
         for antigo in &ids {
             let origem = self
                 .ents()
                 .iter()
                 .find(|e| Self::id_de(e) == Some(*antigo))
-                .cloned()
                 .ok_or_else(|| format!("entidade {antigo} desapareceu durante a duplicação"))?;
-            let novo = *remap.get(antigo).expect("id reservado");
             let mut copia = origem
                 .as_object()
                 .cloned()
                 .ok_or_else(|| format!("entidade {antigo} não é um objeto"))?;
-            copia.insert("id".into(), json!(novo));
-            if let Some(pai) = Self::pai_de(&origem) {
-                if let Some(novo_pai) = remap.get(&pai) {
-                    copia.entry("Pai").and_modify(|v| {
-                        if let Some(obj) = v.as_object_mut() {
-                            obj.insert("id".into(), json!(novo_pai));
-                        }
-                    });
+            copia.insert("id".into(), json!(remap[antigo]));
+            if let Some(novo_pai) = Self::pai_de(origem).and_then(|pai| remap.get(&pai)) {
+                if let Some(Value::Object(p)) = copia.get_mut("Pai") {
+                    p.insert("id".into(), json!(novo_pai));
                 }
             }
             if let Some(Value::Object(t)) = copia.get_mut("Transform") {
@@ -308,8 +303,6 @@ impl Documento {
             }
             novos.push(Value::Object(copia));
         }
-        let inicio = self.ents().len() - ids.len();
-        self.ents_mut().truncate(inicio);
         self.ents_mut().extend(novos);
         self.tocou();
         Ok(*remap.get(&id).expect("raiz duplicada"))

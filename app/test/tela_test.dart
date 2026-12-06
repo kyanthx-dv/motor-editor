@@ -40,13 +40,16 @@ void main() {
     expect(find.text('ADICIONAR OBJETO'), findsNothing);
     expect(find.text('retangulo'), findsWidgets);
 
+    // o nome aparece na hierarquia e no campo do inspetor: confere pelo estado, não pela contagem de textos
+    final antes = ed.itensDocumento().n;
     await t.tap(find.text('Duplicar'));
     await t.pump();
-    expect(find.text('retangulo'), findsNWidgets(2));
+    expect(ed.itensDocumento().n, antes + 1);
+    expect(ed.nomesDocumento().where((n) => n == 'retangulo').length, 2);
 
     await t.tap(find.text('Apagar'));
     await t.pump();
-    expect(find.text('retangulo'), findsWidgets);
+    expect(ed.itensDocumento().n, antes);
 
     await t.tap(find.text('Prévia'));
     await t.pump(const Duration(milliseconds: 100));

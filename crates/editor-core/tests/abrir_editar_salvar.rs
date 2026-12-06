@@ -121,6 +121,86 @@ fn duplicar_preserva_campos_desconhecidos_e_remapeia_hierarquia() {
 }
 
 #[test]
+fn duplicar_hierarquia_de_tres_niveis() {
+    let json = r#"{
+      "versao": 1,
+      "entidades": [
+        { "id": 1, "nome": "pai", "Transform": { "x": 100.0, "y": 100.0, "rot": 7 },
+          "Retangulo": { "w": 10, "h": 10, "cor": [1, 2, 3] }, "Attr": { "k": "pai" }, "Futuro": [1, 2] },
+        { "id": 2, "nome": "filho", "Pai": { "id": 1, "extra": true }, "Transform": { "x": 110.0, "y": 100.0 },
+          "Retangulo": { "w": 8, "h": 8, "cor": [4, 5, 6] }, "Etiquetas": ["a"] },
+        { "id": 3, "nome": "neto", "Pai": { "id": 2 }, "Transform": { "x": 120.0, "y": 105.0 },
+          "Retangulo": { "w": 6, "h": 6, "cor": [7, 8, 9] }, "estado": { "n": 1 } }
+      ]
+    }"#;
+    let mut d = Documento::de_texto(json).unwrap();
+    let originais: Vec<Value> = (1..=3).map(|i| entidade(&d, i)).collect();
+
+    let novo = d.duplicar(1, 20.0, 30.0).unwrap();
+    assert_eq!(d.len(), 6);
+    assert_eq!(novo, 4);
+    assert!(d.alterado());
+
+    // os três originais continuam exatamente iguais
+    for (i, o) in originais.iter().enumerate() {
+        assert_eq!(&entidade(&d, i as u64 + 1), o);
+    }
+
+    // pai, filho e neto foram duplicados com ids novos e distintos
+    let (c_pai, c_filho, c_neto) = (entidade(&d, 4), entidade(&d, 5), entidade(&d, 6));
+    for (c, nome) in [(&c_pai, "pai"), (&c_filho, "filho"), (&c_neto, "neto")] {
+        assert_eq!(c["nome"], nome);
+    }
+
+    // cada referência aponta para o novo pai correspondente, nunca para um id original
+    assert!(c_pai.get("Pai").is_none());
+    assert_eq!(c_filho["Pai"]["id"], 4);
+    assert_eq!(c_neto["Pai"]["id"], 5);
+    for c in [&c_filho, &c_neto] {
+        let pai = c["Pai"]["id"].as_u64().unwrap();
+        assert!(pai > 3, "Pai.id {pai} aponta para um original");
+    }
+
+    // campos desconhecidos preservados (inclusive dentro de Transform e Pai)
+    assert_eq!(c_pai["Transform"]["rot"], 7);
+    assert_eq!(c_pai["Attr"], originais[0]["Attr"]);
+    assert_eq!(c_pai["Futuro"], originais[0]["Futuro"]);
+    assert_eq!(c_filho["Pai"]["extra"], true);
+    assert_eq!(c_filho["Etiquetas"], originais[1]["Etiquetas"]);
+    assert_eq!(c_neto["estado"], originais[2]["estado"]);
+    for (c, o) in [(&c_pai, 0), (&c_filho, 1), (&c_neto, 2)] {
+        assert_eq!(c["Retangulo"], originais[o]["Retangulo"]);
+    }
+
+    // o deslocamento vale para os três níveis (a relação entre eles se mantém)
+    assert_eq!(
+        (
+            c_pai["Transform"]["x"].as_f64(),
+            c_pai["Transform"]["y"].as_f64()
+        ),
+        (Some(120.0), Some(130.0))
+    );
+    assert_eq!(
+        (
+            c_filho["Transform"]["x"].as_f64(),
+            c_filho["Transform"]["y"].as_f64()
+        ),
+        (Some(130.0), Some(130.0))
+    );
+    assert_eq!(
+        (
+            c_neto["Transform"]["x"].as_f64(),
+            c_neto["Transform"]["y"].as_f64()
+        ),
+        (Some(140.0), Some(135.0))
+    );
+
+    // duplicar de novo continua gerando ids novos
+    assert_eq!(d.duplicar(1, 0.0, 0.0).unwrap(), 7);
+    assert_eq!(d.len(), 9);
+}
+
+#[test]
 fn duplicar_filhos_isolados_e_entradas_invalidas_sao_recusados() {
     let mut d = Documento::abrir(&fixture()).unwrap();
     let antes = d.para_texto();
