@@ -23,11 +23,17 @@
 //! 4 bytes little-endian com o tamanho do nome em bytes, seguidos do nome em UTF-8. Mesma propriedade e validade do
 //! buffer de retângulos.
 //!
+//! # Projeto e recentes
+//! `ef_projeto_criar`/`ef_projeto_abrir` criam/abrem a pasta do projeto, abrem a cena inicial no documento e passam a
+//! guardar o projeto atual. `ef_projeto_texto` e `ef_recentes_listar` devolvem texto no buffer `texto` **do handle**
+//! (mesma propriedade e validade dos outros buffers). `ef_recentes_listar`: para cada entrada, 1 byte (`existe`), 4
+//! bytes little-endian + nome UTF-8, 4 bytes little-endian + caminho UTF-8.
+//!
 //! # Prévia
 //! `ef_previa_iniciar` congela uma cópia da cena e roda o runtime real. Qualquer edição do documento encerra a prévia
 //! (a cena em edição nunca é alterada pela prévia). `ef_previa_avancar` recebe segundos reais; o acumulador de passos
 //! fixos (60 Hz, no máximo 4 passos por chamada, atraso real máximo de 0,25 s) fica aqui em Rust.
-use editor_core::Documento;
+use editor_core::{Documento, Projeto, Recentes};
 use editor_previa::{Previa, DT};
 use editor_validador::ValidadorRuntime;
 use std::os::raw::c_int;
@@ -61,6 +67,9 @@ pub struct Editor {
     erro: String,
     itens: Vec<f32>,
     nomes: Vec<u8>,
+    texto: Vec<u8>,
+    projeto: Option<Projeto>,
+    recentes: Option<Recentes>,
     quebrado: bool,
 }
 
@@ -150,6 +159,9 @@ pub extern "C" fn ef_novo() -> *mut Editor {
             erro: String::new(),
             itens: Vec::new(),
             nomes: Vec::new(),
+            texto: Vec::new(),
+            projeto: None,
+            recentes: None,
             quebrado: false,
         }))
     })
@@ -578,5 +590,188 @@ pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> 
             return Err((EF_ARGUMENTO, "pasta inválida".to_string()));
         }
         recusa(ed.doc.exportar(&PathBuf::from(t), &ValidadorRuntime))
+    })
+}
+
+fn registrar_recente(ed: &mut Editor, pasta: &std::path::Path) {
+    if let Some(r) = ed.recentes.as_mut() {
+        // A lista de recentes nunca impede abrir o projeto: falha ao gravar é ignorada.
+        let _ = r.registrar(pasta);
+    }
+}
+
+fn adotar_projeto(ed: &mut Editor, p: Projeto) -> Result<(), (c_int, String)> {
+    let d = recusa(p.abrir_cena_inicial())?;
+    ed.caminho = Some(p.caminho_cena_inicial());
+    ed.doc = d;
+    ed.previa = None;
+    ed.acc = 0.0;
+    registrar_recente(ed, p.raiz());
+    ed.projeto = Some(p);
+    Ok(())
+}
+
+/// Cria o projeto `<pai>/<nome>` (projeto.json, cenas/principal.json, assets/), abre a cena inicial e o torna o atual.
+///
+/// # Safety
+/// `e` válido; `pai` e `nome` apontam para `n_pai`/`n_nome` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_projeto_criar(
+    e: *mut Editor,
+    pai: *const u8,
+    n_pai: usize,
+    nome: *const u8,
+    n_nome: usize,
+) -> c_int {
+    com(e, |ed| {
+        let pai = texto(pai, n_pai).ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
+        let nome = texto(nome, n_nome).ok_or((EF_ARGUMENTO, "nome inválido".to_string()))?;
+        let p = recusa(Projeto::criar(&PathBuf::from(pai), nome))?;
+        adotar_projeto(ed, p)
+    })
+}
+
+/// Abre o projeto em `pasta`, abre a cena inicial e o torna o atual.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_projeto_abrir(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
+        let proj = recusa(Projeto::abrir(&PathBuf::from(t)))?;
+        adotar_projeto(ed, proj)
+    })
+}
+
+/// Fecha o projeto atual: cena vazia, sem projeto. Quem chama pergunta antes se há alterações (`ef_alterado`).
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_projeto_fechar(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        ed.projeto = None;
+        ed.caminho = None;
+        ed.doc = Documento::novo();
+        ed.previa = None;
+        ed.acc = 0.0;
+        Ok(())
+    })
+}
+
+/// 1 se há projeto aberto, 0 se não, ou `-EF_*`.
+///
+/// # Safety
+/// `e` válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_projeto_ativo(e: *mut Editor) -> c_int {
+    match e.as_ref() {
+        None => -EF_ARGUMENTO,
+        Some(ed) if ed.quebrado => -EF_PANICO,
+        Some(ed) => ed.projeto.is_some() as c_int,
+    }
+}
+
+/// Texto de um campo do projeto atual, no buffer do handle: `campo` 0 = nome, 1 = pasta, 2 = cena inicial,
+/// 3 = arquivo da cena aberta. `EF_RECUSADO` se não há projeto.
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_projeto_texto(
+    e: *mut Editor,
+    campo: u32,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        let p = ed
+            .projeto
+            .as_ref()
+            .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
+        let t = match campo {
+            0 => p.nome().to_string(),
+            1 => p.raiz().to_string_lossy().into_owned(),
+            2 => p.cena_inicial().to_string(),
+            3 => ed
+                .caminho
+                .as_ref()
+                .map(|c| c.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+            _ => return Err((EF_ARGUMENTO, "campo inválido".to_string())),
+        };
+        ed.texto = t.into_bytes();
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
+    })
+}
+
+/// Define o arquivo da lista de projetos recentes e a carrega (ausente/ilegível = vazia).
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_recentes_config(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
+        ed.recentes = Some(Recentes::abrir(&PathBuf::from(t)));
+        Ok(())
+    })
+}
+
+/// Lista de recentes (ver "Projeto e recentes"), no buffer do handle.
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_recentes_listar(
+    e: *mut Editor,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        ed.texto.clear();
+        if let Some(r) = ed.recentes.as_ref() {
+            for item in r.listar() {
+                ed.texto.push(item.existe as u8);
+                let nome = item.nome.as_bytes();
+                ed.texto
+                    .extend_from_slice(&(nome.len() as u32).to_le_bytes());
+                ed.texto.extend_from_slice(nome);
+                let c = item.caminho.to_string_lossy().into_owned();
+                ed.texto.extend_from_slice(&(c.len() as u32).to_le_bytes());
+                ed.texto.extend_from_slice(c.as_bytes());
+            }
+        }
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
+    })
+}
+
+/// Tira uma pasta da lista de recentes.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_recentes_remover(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
+        if let Some(r) = ed.recentes.as_mut() {
+            recusa(r.remover(&PathBuf::from(t)))?;
+        }
+        Ok(())
     })
 }

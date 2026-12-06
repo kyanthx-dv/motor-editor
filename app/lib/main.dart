@@ -11,21 +11,78 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'ffi.dart';
+import 'tela_inicial.dart';
 import 'tema.dart';
 import 'vista.dart';
 import 'viewport.dart';
 
 void main() => runApp(const EditorApp());
 
+/// Arquivo da lista de projetos recentes (por usuário).
+String arquivoRecentesPadrao() {
+  final sep = Platform.pathSeparator;
+  final base = Platform.isWindows
+      ? (Platform.environment['APPDATA'] ?? '.')
+      : (Platform.environment['XDG_CONFIG_HOME'] ?? '${Platform.environment['HOME'] ?? '.'}/.config');
+  return '$base${sep}MotorEditor${sep}recentes.json';
+}
+
 class EditorApp extends StatelessWidget {
-  const EditorApp({super.key});
+  const EditorApp({super.key, this.arquivoRecentes, this.caminhoBiblioteca});
+
+  /// Só para testes.
+  final String? arquivoRecentes;
+  final String? caminhoBiblioteca;
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'Motor Editor',
         debugShowCheckedModeBanner: false,
         theme: temaEditor(),
-        home: const TelaEditor(),
+        home: AppRaiz(arquivoRecentes: arquivoRecentes, caminhoBiblioteca: caminhoBiblioteca),
       );
+}
+
+/// Alterna entre a tela inicial e o editor de um projeto. Um handle Rust por sessão: o da tela inicial recebe o
+/// projeto e passa para o editor, que o libera ao fechar.
+class AppRaiz extends StatefulWidget {
+  const AppRaiz({super.key, this.arquivoRecentes, this.caminhoBiblioteca});
+  final String? arquivoRecentes;
+  final String? caminhoBiblioteca;
+  @override
+  State<AppRaiz> createState() => _AppRaizState();
+}
+
+class _AppRaizState extends State<AppRaiz> {
+  late EditorNativo ed;
+  bool emEdicao = false;
+
+  String get _recentes => widget.arquivoRecentes ?? arquivoRecentesPadrao();
+
+  @override
+  void initState() {
+    super.initState();
+    ed = EditorNativo.abrirBiblioteca(caminho: widget.caminhoBiblioteca);
+    ed.recentesConfig(_recentes);
+  }
+
+  void _voltar() {
+    final novo = ed.novoEditor();
+    novo.recentesConfig(_recentes);
+    setState(() {
+      ed = novo;
+      emEdicao = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => emEdicao
+      ? TelaEditor(key: ObjectKey(ed), editor: ed, aoFechar: _voltar)
+      : TelaInicial(
+          key: ObjectKey(ed),
+          editor: ed,
+          aoAbrir: () => setState(() => emEdicao = true),
+          aoSair: () => exit(0),
+        );
 }
 
 enum _Escolha { salvar, descartar, cancelar }
@@ -64,7 +121,10 @@ class _DialogoNaoSalvo extends StatelessWidget {
 }
 
 class TelaEditor extends StatefulWidget {
-  const TelaEditor({super.key, this.editor});
+  const TelaEditor({super.key, this.editor, this.aoFechar});
+
+  /// Chamado quando o usuário fecha o projeto (já confirmadas as alterações pendentes).
+  final VoidCallback? aoFechar;
 
   /// Para testes de widget; no app fica nulo e a biblioteca nativa é aberta.
   final EditorNativo? editor;
@@ -114,6 +174,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _ticker = createTicker(_tick);
     _tickZoom = createTicker(_tickDoZoom);
     _ciclo = AppLifecycleListener(onExitRequested: _aoSair);
+    if (ed.projetoAtivo) arquivo = ed.projetoTexto(3);
     _atualizar(nomesTambem: true);
   }
 
@@ -182,7 +243,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       await _podeDescartar('sair') ? AppExitResponse.exit : AppExitResponse.cancel;
 
   Future<void> _novo() async {
-    if (previa) return;
+    if (previa || ed.projetoAtivo) return;
     if (!await _podeDescartar('criar uma cena nova')) return;
     final velho = ed;
     ed = velho.novoEditor();
@@ -193,8 +254,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _msg('Cena nova (vazia).');
   }
 
-  Future<void> _abrir() async {
+  Future<void> _fecharProjeto() async {
     if (previa) return;
+    if (!await _podeDescartar('fechar o projeto')) return;
+    widget.aoFechar?.call();
+  }
+
+  Future<void> _abrir() async {
+    if (previa || ed.projetoAtivo) return;
     if (!await _podeDescartar('abrir outra cena')) return;
     final f = await openFile(acceptedTypeGroups: _tipos);
     if (f == null) return;
@@ -432,6 +499,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   // ---------- interface ----------
 
+  String _nomeDaCena() {
+    final c = arquivo ?? '';
+    final base = c.split(RegExp(r'[\\/]')).last;
+    return base.endsWith('.json') ? base.substring(0, base.length - 5) : base;
+  }
+
   Widget _barra() => Container(
         height: 34,
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -445,13 +518,25 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           const SizedBox(width: 6),
           Text('EDITOR', style: rotulo()),
           const SizedBox(width: 14),
-          Botao('Novo', onPressed: previa ? null : _novo, dica: 'Ctrl+N'),
-          const SizedBox(width: 4),
-          Botao('Abrir…', onPressed: previa ? null : _abrir, dica: 'Ctrl+O'),
-          const SizedBox(width: 4),
-          Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
-          const SizedBox(width: 4),
-          Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
+          if (ed.projetoAtivo) ...[
+            Text(
+              ed.projetoTexto(0),
+              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+            ),
+            Text('  ›  ${_nomeDaCena()}', style: mono(11, Cores.fraco)),
+            const SizedBox(width: 12),
+            Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
+            const SizedBox(width: 4),
+            Botao('Fechar projeto', onPressed: previa ? null : _fecharProjeto),
+          ] else ...[
+            Botao('Novo', onPressed: previa ? null : _novo, dica: 'Ctrl+N'),
+            const SizedBox(width: 4),
+            Botao('Abrir…', onPressed: previa ? null : _abrir, dica: 'Ctrl+O'),
+            const SizedBox(width: 4),
+            Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
+            const SizedBox(width: 4),
+            Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
+          ],
           const SizedBox(width: 14),
           Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
               ]),

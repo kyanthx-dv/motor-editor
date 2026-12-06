@@ -138,4 +138,61 @@ void main() {
     expect(find.text('bloco_a'), findsNothing);
     expect(find.textContaining('não salvo'), findsNothing);
   });
+
+  testWidgets('tela inicial: recentes, abrir projeto e fechar com aviso', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_ini_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final cfg = '${tmp.path}/cfg/recentes.json';
+
+    final pre = EditorNativo.abrirBiblioteca(caminho: lib);
+    pre.recentesConfig(cfg);
+    pre.projetoCriar(tmp.path, 'Jogo A');
+    pre.projetoCriar(tmp.path, 'Jogo B');
+    pre.liberar();
+    Directory('${tmp.path}/Jogo B').deleteSync(recursive: true); // vira "não encontrado"
+
+    await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
+    await t.pump();
+    expect(find.text('PROJETOS RECENTES'), findsOneWidget);
+    expect(find.text('Criar projeto'), findsOneWidget);
+    expect(find.text('Abrir projeto'), findsOneWidget);
+    expect(find.text('Sair'), findsOneWidget);
+    expect(find.text('Jogo A'), findsOneWidget);
+    expect(find.text('Jogo B'), findsOneWidget);
+    expect(find.textContaining('não encontrado'), findsOneWidget);
+
+    await t.tap(find.text('×').first); // Jogo B (o mais recente) sai da lista
+    await t.pump();
+    expect(find.text('Jogo B'), findsNothing);
+
+    await t.tap(find.text('Jogo A'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('HIERARQUIA'), findsOneWidget);
+    expect(find.text('Jogo A'), findsOneWidget);
+    expect(find.textContaining('principal'), findsWidgets);
+    expect(find.text('Fechar projeto'), findsOneWidget);
+    expect(find.text('Novo'), findsNothing);
+
+    await t.tap(find.text('+ Adicionar objeto'));
+    await t.pump();
+    await t.tap(find.text('Retângulo'));
+    await t.pump();
+    await t.tap(find.text('Fechar projeto'));
+    await t.pump();
+    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pump();
+    expect(find.text('HIERARQUIA'), findsOneWidget);
+    await t.tap(find.text('Fechar projeto'));
+    await t.pump();
+    await t.tap(find.text('Descartar'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('PROJETOS RECENTES'), findsOneWidget);
+    expect(find.text('Jogo A'), findsOneWidget);
+  });
 }

@@ -124,6 +124,8 @@ InputDecoration _decoracao() => const InputDecoration(
       disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: Color(0xFF2A2D30))),
     );
 
+InputDecoration decoracaoCampo() => _decoracao();
+
 /// Campo numérico: aplica ao sair do campo ou com Enter; valor inválido volta ao anterior.
 class CampoNum extends StatefulWidget {
   const CampoNum({

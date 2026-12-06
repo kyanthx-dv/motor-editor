@@ -412,3 +412,143 @@ fn estado_de_nao_salvo_pela_abi() {
         ef_liberar(e);
     }
 }
+
+fn texto_do_handle(e: *mut Editor, campo: u32) -> (c_int, String) {
+    let mut p: *const u8 = std::ptr::null();
+    let mut n = 0usize;
+    let r = unsafe { ef_projeto_texto(e, campo, &mut p, &mut n) };
+    let s = if n == 0 {
+        String::new()
+    } else {
+        String::from_utf8(unsafe { std::slice::from_raw_parts(p, n) }.to_vec()).unwrap()
+    };
+    (r, s)
+}
+
+fn recentes(e: *mut Editor) -> Vec<(bool, String, String)> {
+    let mut p: *const u8 = std::ptr::null();
+    let mut n = 0usize;
+    assert_eq!(unsafe { ef_recentes_listar(e, &mut p, &mut n) }, EF_OK);
+    let b = if n == 0 {
+        vec![]
+    } else {
+        unsafe { std::slice::from_raw_parts(p, n) }.to_vec()
+    };
+    let (mut i, mut v) = (0, vec![]);
+    let campo = |i: &mut usize| {
+        let t = u32::from_le_bytes(b[*i..*i + 4].try_into().unwrap()) as usize;
+        let s = String::from_utf8(b[*i + 4..*i + 4 + t].to_vec()).unwrap();
+        *i += 4 + t;
+        s
+    };
+    while i < b.len() {
+        let existe = b[i] == 1;
+        i += 1;
+        let nome = campo(&mut i);
+        let caminho = campo(&mut i);
+        v.push((existe, nome, caminho));
+    }
+    v
+}
+
+#[test]
+fn projeto_criar_editar_salvar_fechar_e_reabrir_pela_abi() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir
+        .path()
+        .join("cfg/recentes.json")
+        .to_string_lossy()
+        .into_owned();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    unsafe {
+        assert_eq!(ef_projeto_ativo(e), 0);
+        assert_eq!(texto_do_handle(e, 0).0, EF_RECUSADO);
+        assert_eq!(ef_recentes_config(e, cfg.as_ptr(), cfg.len()), EF_OK);
+        assert!(recentes(e).is_empty());
+
+        let nome = "MeuProjeto";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        assert_eq!(ef_projeto_ativo(e), 1);
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(texto_do_handle(e, 0).1, "MeuProjeto");
+        assert_eq!(texto_do_handle(e, 2).1, "principal");
+        let raiz = texto_do_handle(e, 1).1;
+        assert!(raiz.ends_with("MeuProjeto"));
+        let cena = texto_do_handle(e, 3).1;
+        assert!(cena.ends_with("principal.json"));
+        assert_eq!(texto_do_handle(e, 9).0, EF_ARGUMENTO);
+
+        // editar e salvar sem informar caminho: grava em cenas/principal.json
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 100.0, 80.0, &mut id), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+        assert!(std::fs::read_to_string(&cena)
+            .unwrap()
+            .contains("\"x\": 100"));
+
+        // fechar o projeto volta ao estado sem projeto e cena vazia
+        assert_eq!(ef_projeto_fechar(e), EF_OK);
+        assert_eq!(ef_projeto_ativo(e), 0);
+        assert!(itens(e, false).1.is_empty());
+
+        // reabrir pela pasta: a cena salva volta
+        assert_eq!(ef_projeto_abrir(e, raiz.as_ptr(), raiz.len()), EF_OK);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        assert_eq!(ef_alterado(e), 0);
+
+        // recentes: um só registro (sem duplicar), com nome e caminho
+        let r = recentes(e);
+        assert_eq!(r.len(), 1);
+        assert_eq!(
+            (r[0].0, r[0].1.as_str(), r[0].2.as_str()),
+            (true, "MeuProjeto", raiz.as_str())
+        );
+        assert_eq!(ef_recentes_remover(e, raiz.as_ptr(), raiz.len()), EF_OK);
+        assert!(recentes(e).is_empty());
+        ef_liberar(e);
+    }
+}
+
+#[test]
+fn projeto_erros_tem_codigo_e_nao_mudam_o_estado() {
+    let dir = tempfile::tempdir().unwrap();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    unsafe {
+        let ruim = "a/b";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), ruim.as_ptr(), ruim.len()),
+            EF_RECUSADO
+        );
+        assert!(!erro(e).is_empty());
+        assert_eq!(ef_projeto_ativo(e), 0);
+        let vazia = dir.path().join("vazia").to_string_lossy().into_owned();
+        assert_eq!(
+            ef_projeto_abrir(e, vazia.as_ptr(), vazia.len()),
+            EF_RECUSADO
+        );
+        assert_eq!(ef_projeto_ativo(e), 0);
+        // um projeto que falha ao abrir não derruba o que estava aberto
+        let nome = "Bom";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 1.0, 2.0, &mut id), EF_OK);
+        assert_eq!(
+            ef_projeto_abrir(e, vazia.as_ptr(), vazia.len()),
+            EF_RECUSADO
+        );
+        assert_eq!(ef_projeto_ativo(e), 1);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        ef_liberar(e);
+    }
+}

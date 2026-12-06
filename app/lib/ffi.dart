@@ -39,6 +39,14 @@ class Quadro {
   int b(int i) => dados[i * stride + 7].round();
 }
 
+/// Uma linha dos projetos recentes.
+class Recente {
+  Recente(this.existe, this.nome, this.caminho);
+  final bool existe;
+  final String nome;
+  final String caminho;
+}
+
 class Propriedades {
   Propriedades(this.x, this.y, this.w, this.h, this.r, this.g, this.b, this.vx, this.vy);
   final double x, y, w, h, vx, vy;
@@ -123,6 +131,25 @@ class EditorNativo {
       int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_nomes_documento');
   late final _exportar = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
       int Function(_P, Pointer<Uint8>, int)>('ef_exportar');
+  late final _projCriar = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Uint8>, IntPtr, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int, Pointer<Uint8>, int)>('ef_projeto_criar');
+  late final _projAbrir = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_projeto_abrir');
+  late final _projFechar =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_projeto_fechar');
+  late final _projAtivo =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_projeto_ativo');
+  late final _projTexto = _lib.lookupFunction<
+      Int32 Function(_P, Uint32, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, int, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_projeto_texto');
+  late final _recConfig = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_recentes_config');
+  late final _recListar = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_recentes_listar');
+  late final _recRemover = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_recentes_remover');
   late final _previaIniciar =
       _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_previa_iniciar');
   late final _previaParar =
@@ -242,6 +269,74 @@ class EditorNativo {
         final t = bd.getUint32(i, Endian.little);
         r.add(utf8.decode(b.sublist(i + 4, i + 4 + t), allowMalformed: true));
         i += 4 + t;
+      }
+      return r;
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
+
+  // ---------- projeto e recentes ----------
+
+  /// Cria `<pai>/<nome>` (projeto.json, cenas/principal.json, assets/), abre a cena inicial e a torna a atual.
+  void projetoCriar(String pai, String nome) {
+    final bp = utf8.encode(pai), bn = utf8.encode(nome);
+    final pp = calloc<Uint8>(bp.isEmpty ? 1 : bp.length);
+    final pn = calloc<Uint8>(bn.isEmpty ? 1 : bn.length);
+    try {
+      if (bp.isNotEmpty) pp.asTypedList(bp.length).setAll(0, bp);
+      if (bn.isNotEmpty) pn.asTypedList(bn.length).setAll(0, bn);
+      _ok(_projCriar(_h, pp, bp.length, pn, bn.length));
+    } finally {
+      calloc.free(pp);
+      calloc.free(pn);
+    }
+  }
+
+  void projetoAbrir(String pasta) => _ok(_comTexto(pasta, (p, n) => _projAbrir(_h, p, n)));
+  void projetoFechar() => _ok(_projFechar(_h));
+  bool get projetoAtivo => _projAtivo(_h) == 1;
+
+  /// 0 = nome, 1 = pasta, 2 = cena inicial, 3 = arquivo da cena aberta.
+  String projetoTexto(int campo) {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(_projTexto(_h, campo, dados, len));
+      if (len.value == 0) return '';
+      return utf8.decode(dados.value.asTypedList(len.value), allowMalformed: true);
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
+
+  void recentesConfig(String arquivo) => _ok(_comTexto(arquivo, (p, n) => _recConfig(_h, p, n)));
+  void recentesRemover(String pasta) => _ok(_comTexto(pasta, (p, n) => _recRemover(_h, p, n)));
+
+  List<Recente> recentes() {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(_recListar(_h, dados, len));
+      if (len.value == 0) return [];
+      final b = Uint8List.fromList(dados.value.asTypedList(len.value));
+      final bd = ByteData.sublistView(b);
+      final r = <Recente>[];
+      var i = 0;
+      String campo() {
+        final t = bd.getUint32(i, Endian.little);
+        final s = utf8.decode(b.sublist(i + 4, i + 4 + t), allowMalformed: true);
+        i += 4 + t;
+        return s;
+      }
+
+      while (i < b.length) {
+        final existe = b[i] == 1;
+        i += 1;
+        final nome = campo();
+        r.add(Recente(existe, nome, campo()));
       }
       return r;
     } finally {

@@ -70,4 +70,43 @@ void main() {
     expect(() => ed.abrir('/nao/existe.json'), throwsA(isA<ErroEditor>()));
     expect(() => ed.apagar(999), throwsA(isA<ErroEditor>().having((e) => e.mensagem, 'mensagem', isNotEmpty)));
   });
+
+  test('projeto: criar, editar, salvar na cena inicial, fechar, reabrir e recentes', () {
+    final tmp = Directory.systemTemp.createTempSync('editor_proj_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    addTearDown(ed.liberar);
+    ed.recentesConfig('${tmp.path}/cfg/recentes.json');
+    expect(ed.recentes(), isEmpty);
+    expect(ed.projetoAtivo, isFalse);
+
+    ed.projetoCriar(tmp.path, 'MeuProjeto');
+    expect(ed.projetoAtivo, isTrue);
+    expect(ed.projetoTexto(0), 'MeuProjeto');
+    expect(ed.projetoTexto(2), 'principal');
+    expect(ed.projetoTexto(3), endsWith('principal.json'));
+    expect(File('${tmp.path}/MeuProjeto/projeto.json').existsSync(), isTrue);
+    expect(Directory('${tmp.path}/MeuProjeto/assets').existsSync(), isTrue);
+    expect(File('${tmp.path}/MeuProjeto/cenas/principal.json').existsSync(), isTrue);
+
+    ed.criar(100, 80);
+    expect(ed.alterado, isTrue);
+    ed.salvar();
+    expect(ed.alterado, isFalse);
+
+    ed.projetoFechar();
+    expect(ed.projetoAtivo, isFalse);
+    expect(ed.itensDocumento().n, 0);
+    ed.projetoAbrir(ed.recentes().first.caminho);
+    expect(ed.itensDocumento().n, 1);
+
+    final r = ed.recentes();
+    expect(r.length, 1);
+    expect(r.first.nome, 'MeuProjeto');
+    expect(r.first.existe, isTrue);
+
+    expect(() => ed.projetoCriar(tmp.path, 'a/b'), throwsA(isA<ErroEditor>()));
+    expect(() => ed.projetoAbrir('${tmp.path}/nao_existe'), throwsA(isA<ErroEditor>()));
+    expect(ed.projetoAtivo, isTrue, reason: 'falha ao abrir não derruba o projeto aberto');
+  });
 }
