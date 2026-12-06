@@ -104,6 +104,23 @@ fn criar_e_apagar() {
 }
 
 #[test]
+fn duplicar_pela_abi_devolve_novo_id_e_preserva_hierarquia() {
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    let mut novo = 0u64;
+    unsafe {
+        assert_eq!(ef_duplicar(e, 11, 20.0, 30.0, &mut novo), EF_OK);
+        assert_eq!(novo, 13);
+        let mut p = [0f64; 9];
+        assert_eq!(ef_propriedades(e, novo, p.as_mut_ptr(), 9), EF_OK);
+        assert_eq!(p, [120.0, 280.0, 18.0, 18.0, 64.0, 196.0, 255.0, 12.0, 0.0]);
+        assert_eq!(ef_propriedades(e, 14, p.as_mut_ptr(), 9), EF_OK);
+        assert_eq!(&p[0..2], &[138.0, 280.0]);
+        ef_liberar(e);
+    }
+}
+
+#[test]
 fn erros_tem_codigo_e_mensagem_recuperavel() {
     let e = ef_novo();
     let c = "/nao/existe/cena.json";

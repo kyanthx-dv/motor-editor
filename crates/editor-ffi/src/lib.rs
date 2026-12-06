@@ -316,6 +316,28 @@ pub unsafe extern "C" fn ef_apagar(e: *mut Editor, id: u64) -> c_int {
     com(e, |ed| editar(ed, |d| d.apagar(id)).map(|_| ()))
 }
 
+/// Duplica a entidade raiz e os seus descendentes, deslocando a cópia por `(dx, dy)`; devolve o novo ID.
+///
+/// # Safety
+/// `e` válido; `out_id` aponta para um `u64` gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_duplicar(
+    e: *mut Editor,
+    id: u64,
+    dx: f64,
+    dy: f64,
+    out_id: *mut u64,
+) -> c_int {
+    if out_id.is_null() {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        let novo = editar(ed, |d| d.duplicar(id, dx, dy))?;
+        *out_id = novo;
+        Ok(())
+    })
+}
+
 /// # Safety
 /// `e` válido.
 #[no_mangle]

@@ -642,6 +642,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _tentar(() => ed.apagar(s), nomesTambem: true);
   }
 
+  void _duplicarSel() {
+    final s = sel;
+    if (previa || s == null) return;
+    _tentar(() => sel = ed.duplicar(s), nomesTambem: true);
+    _focoVp.requestFocus();
+  }
+
   void _esc() {
     if (_menuAdd) {
       setState(() => _menuAdd = false);
@@ -809,6 +816,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             ),
           ),
           const SizedBox(width: 4),
+          Botao('Duplicar', onPressed: (previa || sel == null) ? null : _duplicarSel, dica: 'Ctrl+D'),
+          const SizedBox(width: 4),
           Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
           const Spacer(),
           Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
@@ -944,6 +953,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         return CallbackShortcuts(
           bindings: {
             const SingleActivator(LogicalKeyboardKey.delete): _apagarSel,
+            const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicarSel,
             const SingleActivator(LogicalKeyboardKey.escape): _esc,
             const SingleActivator(LogicalKeyboardKey.home): _enquadrar,
           },

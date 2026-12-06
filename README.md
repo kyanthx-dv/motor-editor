@@ -15,8 +15,9 @@ do contrato do runtime Rust (`motor-runtime`), e exporta `cena.json` + `assets/`
 Blocos, scripts, física, áudio, sprites reais, várias cenas, rede social, autenticação, exportação para APK, integração com `motor-app`.
 
 ## Operações
-`abrir`/`salvar`, `criar_retangulo`, `apagar` (em cascata nos dependentes de `Pai`), `mover` (os dependentes andam junto),
-`definir_nome`, `definir_cor`, `definir_tamanho`, `definir_velocidade`, `validar`, `exportar`.
+`abrir`/`salvar`, `criar_retangulo`, `duplicar` (em cascata nos dependentes de `Pai`, com remapeamento da hierarquia),
+`apagar` (em cascata nos dependentes de `Pai`), `mover` (os dependentes andam junto), `definir_nome`, `definir_cor`,
+`definir_tamanho`, `definir_velocidade`, `validar`, `exportar`. Na interface, a duplicação usa o botão `Duplicar` ou `Ctrl+D`.
 
 ## Convenção de posição
 `Transform.x/y` é o **centro** do retângulo (a regra do runtime e do player). O retângulo desenhado vai de
