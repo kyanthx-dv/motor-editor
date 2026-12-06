@@ -37,10 +37,29 @@ const LADO_MAX: u32 = 1000;
 const COR_PADRAO: [u8; 3] = [64, 196, 255];
 const NOME_MAX: usize = 64;
 
-/// A cena em edição. `alterado` vale desde a última abertura/salvamento.
+/// A cena em edição. `alterado` diz se o conteúdo atual DIFERE do último salvo/aberto: editar e voltar ao mesmo valor,
+/// ou fazer uma edição que não muda nada, deixa a cena como "não alterada". Falha ao salvar não limpa o estado.
 pub struct Documento {
     raiz: Value,
+    /// Conteúdo no último salvamento (ou abertura), para comparar.
+    salvo: Value,
     alterado: bool,
+}
+
+/// Igualdade de conteúdo: números comparam por valor (100 e 100.0 são o mesmo), o resto estruturalmente.
+fn semelhante(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+        (Value::Object(x), Value::Object(y)) => {
+            x.len() == y.len()
+                && x.iter()
+                    .all(|(k, v)| y.get(k).is_some_and(|w| semelhante(v, w)))
+        }
+        (Value::Array(x), Value::Array(y)) => {
+            x.len() == y.len() && x.iter().zip(y).all(|(p, q)| semelhante(p, q))
+        }
+        _ => a == b,
+    }
 }
 
 type R<T> = Result<T, String>;
@@ -48,8 +67,10 @@ type R<T> = Result<T, String>;
 impl Documento {
     /// Cena vazia no formato atual.
     pub fn novo() -> Self {
+        let raiz = json!({ "formato": 1, "estado": {}, "entidades": [] });
         Self {
-            raiz: json!({ "formato": 1, "estado": {}, "entidades": [] }),
+            salvo: raiz.clone(),
+            raiz,
             alterado: false,
         }
     }
@@ -72,6 +93,7 @@ impl Documento {
             }
         }
         Ok(Self {
+            salvo: raiz.clone(),
             raiz,
             alterado: false,
         })
@@ -97,8 +119,14 @@ impl Documento {
             .map_err(|e| format!("não foi possível gravar {}: {e}", tmp.display()))?;
         std::fs::rename(&tmp, caminho)
             .map_err(|e| format!("não foi possível gravar {}: {e}", caminho.display()))?;
+        self.salvo = self.raiz.clone();
         self.alterado = false;
         Ok(())
+    }
+
+    /// Recalcula `alterado` depois de uma edição que deu certo.
+    fn tocou(&mut self) {
+        self.alterado = !semelhante(&self.raiz, &self.salvo);
     }
 
     pub fn alterado(&self) -> bool {
@@ -203,7 +231,7 @@ impl Documento {
             "Transform": { "x": x, "y": y },
             "Retangulo": { "w": LADO_PADRAO, "h": LADO_PADRAO, "cor": COR_PADRAO },
         }));
-        self.alterado = true;
+        self.tocou();
         Ok(id)
     }
 
@@ -215,7 +243,7 @@ impl Documento {
         let apagar = self.com_descendentes(id);
         self.ents_mut()
             .retain(|e| !Self::id_de(e).is_some_and(|i| apagar.contains(&i)));
-        self.alterado = true;
+        self.tocou();
         Ok(apagar)
     }
 
@@ -265,20 +293,20 @@ impl Documento {
                 t.insert("y".into(), json!(ny));
             }
         }
-        self.alterado = true;
+        self.tocou();
         Ok(())
     }
 
     pub fn definir_nome(&mut self, id: u64, nome: &str) -> R<()> {
         nome_valido(nome)?;
         self.ent_mut(id)?.insert("nome".into(), json!(nome));
-        self.alterado = true;
+        self.tocou();
         Ok(())
     }
 
     pub fn definir_cor(&mut self, id: u64, cor: [u8; 3]) -> R<()> {
         self.retangulo_mut(id)?.insert("cor".into(), json!(cor));
-        self.alterado = true;
+        self.tocou();
         Ok(())
     }
 
@@ -291,7 +319,7 @@ impl Documento {
         let r = self.retangulo_mut(id)?;
         r.insert("w".into(), json!(w));
         r.insert("h".into(), json!(h));
-        self.alterado = true;
+        self.tocou();
         Ok(())
     }
 
@@ -301,7 +329,7 @@ impl Documento {
         finito("vy", vy)?;
         let e = self.ent_mut(id)?;
         e.insert("Velocity".into(), json!({ "vx": vx, "vy": vy }));
-        self.alterado = true;
+        self.tocou();
         Ok(())
     }
 

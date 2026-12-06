@@ -92,4 +92,50 @@ void main() {
     await t.pump();
     expect(zoomTxt(), antes);
   });
+
+  testWidgets('alterações não salvas: marcador, aviso e volta ao estado salvo', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    expect(find.textContaining('não salvo'), findsNothing);
+
+    Future<void> criar() async {
+      await t.tap(find.text('+ Adicionar objeto'));
+      await t.pump();
+      await t.tap(find.text('Retângulo'));
+      await t.pump();
+    }
+
+    // criar e apagar o criado volta ao estado salvo
+    await criar();
+    expect(find.textContaining('não salvo'), findsOneWidget);
+    await t.tap(find.text('Apagar'));
+    await t.pump();
+    expect(find.textContaining('não salvo'), findsNothing);
+
+    // alterado: Novo pergunta; Cancelar mantém tudo
+    await criar();
+    await t.tap(find.text('Novo'));
+    await t.pump();
+    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pump();
+    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsNothing);
+    expect(find.text('bloco_a'), findsOneWidget);
+    expect(find.textContaining('não salvo'), findsOneWidget);
+
+    // Descartar: cena nova, sem marcador
+    await t.tap(find.text('Novo'));
+    await t.pump();
+    await t.tap(find.text('Descartar'));
+    await t.pump();
+    await t.pump();
+    expect(find.text('bloco_a'), findsNothing);
+    expect(find.textContaining('não salvo'), findsNothing);
+  });
 }

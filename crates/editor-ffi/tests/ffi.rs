@@ -386,3 +386,29 @@ fn exporta_para_o_player_quando_pedido() {
     );
     unsafe { ef_liberar(e) };
 }
+
+#[test]
+fn estado_de_nao_salvo_pela_abi() {
+    let e = ef_novo();
+    unsafe {
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(abrir(e, &fixture()), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(ef_mover(e, 1, 250.0, 300.0), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(ef_mover(e, 1, 200.0, 330.0), EF_OK); // volta ao original
+        assert_eq!(ef_alterado(e), 0);
+        // operação recusada não marca
+        assert_eq!(ef_mover(e, 12, 1.0, 1.0), EF_RECUSADO);
+        assert_eq!(ef_alterado(e), 0);
+        // falha ao salvar mantém marcado
+        assert_eq!(ef_definir_cor(e, 1, 9, 9, 9), EF_OK);
+        let ruim = "/nao/existe/cena.json";
+        assert_eq!(ef_salvar(e, ruim.as_ptr(), ruim.len()), EF_RECUSADO);
+        assert_eq!(ef_alterado(e), 1);
+        // abrir de novo zera
+        assert_eq!(abrir(e, &fixture()), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+        ef_liberar(e);
+    }
+}
