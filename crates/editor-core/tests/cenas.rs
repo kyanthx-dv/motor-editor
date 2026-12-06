@@ -250,3 +250,23 @@ fn erro_ao_gravar_a_cena_nao_deixa_arquivo_nem_perde_o_que_estava_salvo() {
     assert_eq!(Documento::abrir(&p.caminho_cena("fase")).unwrap().len(), 1);
     sem_tmp(p.raiz());
 }
+
+#[test]
+fn nomes_de_cena_precisam_ser_exatos_inclusive_maiusculas() {
+    // No Windows `MENU.json` acharia `menu.json`: o nome guardado ficaria diferente do arquivo.
+    let (_t, mut p) = projeto();
+    p.criar_cena("menu").unwrap();
+    assert!(p.abrir_cena("MENU").is_err());
+    assert!(p.definir_cena_inicial("MENU").is_err());
+    assert!(p.renomear_cena("MENU", "outra").is_err());
+    assert!(p.excluir_cena("MENU").is_err());
+    assert_eq!(p.listar_cenas().unwrap(), ["menu", "principal"]);
+    assert_eq!(p.cena_inicial(), "principal");
+    // projeto.json editado à mão com a caixa errada não abre.
+    fs::write(
+        p.raiz().join("projeto.json"),
+        r#"{ "versao": 1, "nome": "Jogo", "cena_inicial": "Principal" }"#,
+    )
+    .unwrap();
+    assert!(Projeto::abrir(p.raiz()).is_err());
+}
