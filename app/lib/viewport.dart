@@ -1,78 +1,96 @@
 // Pintura do viewport: grade, moldura da tela lógica, retângulos e seleção. Só apresentação; as posições vêm do Rust.
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'ffi.dart';
 import 'tema.dart';
+import 'vista.dart';
 
 class PintorViewport extends CustomPainter {
   PintorViewport({
     required this.quadro,
     required this.sel,
-    required this.zoom,
-    required this.pan,
+    required this.vp,
     required this.telaW,
     required this.telaH,
     required this.previa,
   });
   final Quadro? quadro;
   final int? sel;
-  final double zoom;
-  final Offset pan;
+  final VistaViewport vp;
   final double telaW, telaH;
   final bool previa;
+
+  // Tudo é desenhado direto em pixels de tela, com as bordas arredondadas para pixels inteiros: linhas e retângulos
+  // ficam nítidos e não "tremem" quando o zoom ou o pan mudam.
+  double _sx(double x) => (vp.pan.dx + x * vp.zoom).roundToDouble();
+  double _sy(double y) => (vp.pan.dy + y * vp.zoom).roundToDouble();
+
+  Rect _r(double x, double y, double w, double h) {
+    final l = _sx(x), t = _sy(y);
+    final r = _sx(x + w), b = _sy(y + h);
+    return Rect.fromLTRB(l, t, math.max(r, l + 1), math.max(b, t + 1));
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.drawRect(Offset.zero & size, Paint()..color = Cores.viewport);
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    canvas.translate(pan.dx, pan.dy);
-    canvas.scale(zoom);
 
-    final x0 = -pan.dx / zoom, y0 = -pan.dy / zoom;
-    final x1 = x0 + size.width / zoom, y1 = y0 + size.height / zoom;
-    _grade(canvas, x0, y0, x1, y1, 50, const Color(0xFF191B1D));
-    _grade(canvas, x0, y0, x1, y1, 250, const Color(0xFF24272A));
+    final m0 = vp.mundo(Offset.zero), m1 = vp.mundo(Offset(size.width, size.height));
+    _grade(canvas, m0, m1, 50, const Color(0xFF191B1D));
+    _grade(canvas, m0, m1, 250, const Color(0xFF24272A));
     final eixo = Paint()
-      ..color = const Color(0xFF3A3F44)
-      ..strokeWidth = 1 / zoom;
-    canvas.drawLine(Offset(x0, 0), Offset(x1, 0), eixo);
-    canvas.drawLine(Offset(0, y0), Offset(0, y1), eixo);
+      ..isAntiAlias = false
+      ..color = const Color(0xFF3A3F44);
+    canvas.drawRect(Rect.fromLTWH(0, _sy(0), size.width, 1), eixo);
+    canvas.drawRect(Rect.fromLTWH(_sx(0), 0, 1, size.height), eixo);
 
     // Tela lógica do jogo (a que o runtime simula).
-    final tela = Rect.fromLTWH(0, 0, telaW, telaH);
-    canvas.drawRect(tela, Paint()..color = previa ? const Color(0xFF14181C) : const Color(0xFF131518));
-    final q = quadro;
-    if (q != null) {
-      final p = Paint();
-      for (var i = 0; i < q.n; i++) {
-        p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
-        canvas.drawRect(Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)), p);
-      }
-    }
+    final tela = _r(0, 0, telaW, telaH);
     canvas.drawRect(
       tela,
       Paint()
+        ..isAntiAlias = false
+        ..color = previa ? const Color(0xFF14181C) : const Color(0xFF131518),
+    );
+    final q = quadro;
+    if (q != null) {
+      final p = Paint()..isAntiAlias = false;
+      // O buffer já traz o canto superior esquerdo (a posição do runtime é o centro; a conversão é do Rust).
+      for (var i = 0; i < q.n; i++) {
+        p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
+        canvas.drawRect(_r(q.x(i), q.y(i), q.w(i), q.h(i)), p);
+      }
+    }
+    canvas.drawRect(
+      tela.deflate(0.5),
+      Paint()
+        ..isAntiAlias = false
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1 / zoom
+        ..strokeWidth = 1
         ..color = previa ? Cores.ok : const Color(0xFF5A5F65),
     );
 
     if (q != null && !previa && sel != null) {
       for (var i = 0; i < q.n; i++) {
         if (q.id(i) != sel) continue;
-        final r = Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i));
+        final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
         canvas.drawRect(
-          r,
+          r.inflate(1).deflate(0.5),
           Paint()
+            ..isAntiAlias = false
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5 / zoom
+            ..strokeWidth = 1
             ..color = Cores.acento,
         );
-        final h = 3 / zoom;
-        final alca = Paint()..color = Cores.acento;
+        final alca = Paint()
+          ..isAntiAlias = false
+          ..color = Cores.acento;
         for (final c in [r.topLeft, r.topRight, r.bottomLeft, r.bottomRight]) {
-          canvas.drawRect(Rect.fromCenter(center: c, width: h * 2, height: h * 2), alca);
+          canvas.drawRect(Rect.fromCenter(center: c, width: 5, height: 5), alca);
         }
       }
     }
@@ -85,19 +103,20 @@ class PintorViewport extends CustomPainter {
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    t.paint(canvas, Offset(pan.dx, pan.dy - 14));
+    t.paint(canvas, Offset(_sx(0), _sy(0) - 14));
   }
 
-  void _grade(Canvas c, double x0, double y0, double x1, double y1, double passo, Color cor) {
-    if (passo * zoom < 6) return;
+  void _grade(Canvas c, Offset m0, Offset m1, double passo, Color cor) {
+    if (passo * vp.zoom < 8) return;
     final p = Paint()
-      ..color = cor
-      ..strokeWidth = 1 / zoom;
-    for (var x = (x0 / passo).floorToDouble() * passo; x <= x1; x += passo) {
-      c.drawLine(Offset(x, y0), Offset(x, y1), p);
+      ..isAntiAlias = false
+      ..color = cor;
+    final altura = (m1.dy - m0.dy) * vp.zoom, largura = (m1.dx - m0.dx) * vp.zoom;
+    for (var x = (m0.dx / passo).floorToDouble() * passo; x <= m1.dx; x += passo) {
+      c.drawRect(Rect.fromLTWH(_sx(x), 0, 1, altura), p);
     }
-    for (var y = (y0 / passo).floorToDouble() * passo; y <= y1; y += passo) {
-      c.drawLine(Offset(x0, y), Offset(x1, y), p);
+    for (var y = (m0.dy / passo).floorToDouble() * passo; y <= m1.dy; y += passo) {
+      c.drawRect(Rect.fromLTWH(0, _sy(y), largura, 1), p);
     }
   }
 

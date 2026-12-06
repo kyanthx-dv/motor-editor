@@ -50,7 +50,8 @@ fn abrir_selecionar_editar_e_salvar() {
     let (r, v) = itens(e, false);
     assert_eq!(r, EF_OK);
     assert_eq!(v.len(), 12 * ITEM_FLOATS as usize);
-    // bloco_a: id 1 em (200,330), 60x40
+    // bloco_a: id 1 com centro em (200,330), 60x40 => retângulo de desenho em (170,310)
+    assert_eq!(&v[0..5], &[1.0, 170.0, 310.0, 60.0, 40.0]);
     let mut id = 0u64;
     assert_eq!(unsafe { ef_escolher(e, 210.0, 340.0, &mut id) }, EF_OK);
     assert_eq!(id, 1);
@@ -149,10 +150,11 @@ fn previa_roda_o_runtime_e_edicao_a_encerra() {
         }
         let (r, v) = itens(e, true);
         assert_eq!(r, EF_OK);
-        assert!((v[1] - 70.0).abs() < 1.5, "x = {}", v[1]);
-        assert_eq!(v[2], 20.0);
-        // o documento não mudou
-        assert_eq!(itens(e, false).1[1], 10.0);
+        // centro x = 70 => esquerda 60 (retângulo padrão 20x20); centro y = 20 => topo 10
+        assert!((v[1] - 60.0).abs() < 1.5, "esq = {}", v[1]);
+        assert_eq!(v[2], 10.0);
+        // o documento não mudou (centro 10 => esquerda 0)
+        assert_eq!(itens(e, false).1[1], 0.0);
         // atraso grande: no máximo 4 passos
         assert_eq!(ef_previa_avancar(e, 5.0, &mut passos), EF_OK);
         assert_eq!(passos, 4);
@@ -251,12 +253,131 @@ fn exportar_grava_o_pacote_e_recusa_pasta_vazia() {
     unsafe { ef_liberar(e) };
 }
 
+/// Linha no mesmo formato do `player --despejar`: `ret x y w h r g b` (canto superior esquerdo, 2 casas).
+fn linha(v: &[f32]) -> String {
+    format!(
+        "ret {:.2} {:.2} {:.2} {:.2} {} {} {}\n",
+        v[1], v[2], v[3], v[4], v[5] as u8, v[6] as u8, v[7] as u8
+    )
+}
+
+/// Teste controlado da posição: entidade com centro em (100, 80), 20x20, parada e com velocidade.
+/// Compara documento, prévia (runtime real), cena salva, cena reaberta e (na CI, ver abaixo) o player.
+#[test]
+fn posicao_controlada_100_80() {
+    for (nome, vx, passos, esperado) in [
+        (
+            "parado",
+            0.0,
+            60u32,
+            "ret 90.00 70.00 20.00 20.00 64 196 255\n",
+        ),
+        (
+            "movendo",
+            60.0,
+            60u32,
+            "ret 150.00 70.00 20.00 20.00 64 196 255\n",
+        ),
+    ] {
+        let e = ef_novo();
+        let mut id = 0u64;
+        unsafe {
+            assert_eq!(ef_criar(e, 100.0, 80.0, &mut id), EF_OK);
+            assert_eq!(ef_definir_velocidade(e, id, vx, 0.0), EF_OK);
+        }
+        // 1) documento (editor): centro (100,80) => canto (90,70)
+        assert_eq!(
+            linha(&itens(e, false).1),
+            "ret 90.00 70.00 20.00 20.00 64 196 255\n",
+            "{nome}"
+        );
+        let mut p = [0f64; 9];
+        assert_eq!(unsafe { ef_propriedades(e, id, p.as_mut_ptr(), 9) }, EF_OK);
+        assert_eq!(
+            (p[0], p[1], p[7]),
+            (100.0, 80.0, vx),
+            "{nome}: o painel mostra o centro"
+        );
+
+        // 2) prévia no runtime real
+        unsafe {
+            assert_eq!(ef_previa_iniciar(e), EF_OK);
+            assert_eq!(
+                linha(&itens(e, true).1),
+                "ret 90.00 70.00 20.00 20.00 64 196 255\n",
+                "{nome}: quadro 0"
+            );
+            let mut n = 0u32;
+            for _ in 0..passos {
+                // 1/60 s por chamada: exatamente um passo fixo cada
+                assert_eq!(ef_previa_avancar(e, 1.0 / 60.0 + 1e-6, &mut n), EF_OK);
+                assert_eq!(n, 1);
+            }
+        }
+        let previa = linha(&itens(e, true).1);
+        assert_eq!(previa, esperado, "{nome}: prévia depois de {passos} passos");
+        unsafe { assert_eq!(ef_previa_parar(e), EF_OK) };
+
+        // 3) cena salva: o JSON guarda o centro, nunca o canto
+        let dir = tempfile::tempdir().unwrap();
+        let caminho = dir.path().join("cena.json").to_string_lossy().into_owned();
+        assert_eq!(
+            unsafe { ef_salvar(e, caminho.as_ptr(), caminho.len()) },
+            EF_OK
+        );
+        let j: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&caminho).unwrap()).unwrap();
+        let ent = &j["entidades"][0];
+        assert_eq!(
+            (&ent["Transform"]["x"], &ent["Transform"]["y"]),
+            (&serde_json::json!(100.0), &serde_json::json!(80.0)),
+            "{nome}"
+        );
+
+        // 4) reabertura: mesmo retângulo no editor e mesma prévia
+        let e2 = ef_novo();
+        assert_eq!(abrir(e2, &caminho), EF_OK);
+        assert_eq!(
+            linha(&itens(e2, false).1),
+            "ret 90.00 70.00 20.00 20.00 64 196 255\n",
+            "{nome}: reaberto"
+        );
+        unsafe {
+            assert_eq!(ef_previa_iniciar(e2), EF_OK);
+            let mut n = 0u32;
+            for _ in 0..passos {
+                assert_eq!(ef_previa_avancar(e2, 1.0 / 60.0 + 1e-6, &mut n), EF_OK);
+            }
+        }
+        assert_eq!(
+            linha(&itens(e2, true).1),
+            esperado,
+            "{nome}: prévia reaberta"
+        );
+
+        // 5) player: a CI exporta cada caso e roda `player --despejar` (ver EDITOR_EXPORT_DIR)
+        if let Ok(base) = std::env::var("EDITOR_EXPORT_DIR") {
+            let pasta = format!("{base}/{nome}/jogo");
+            assert_eq!(
+                unsafe { ef_exportar(e, pasta.as_ptr(), pasta.len()) },
+                EF_OK
+            );
+            std::fs::write(format!("{base}/{nome}/esperado.txt"), esperado).unwrap();
+        }
+        unsafe {
+            ef_liberar(e);
+            ef_liberar(e2);
+        }
+    }
+}
+
 /// Só roda quando a CI pede (EDITOR_EXPORT_DIR): exporta a cena de exemplo para o player abrir em seguida.
 #[test]
 fn exporta_para_o_player_quando_pedido() {
-    let Ok(pasta) = std::env::var("EDITOR_EXPORT_DIR") else {
+    let Ok(base) = std::env::var("EDITOR_EXPORT_DIR") else {
         return;
     };
+    let pasta = format!("{base}/exemplo/jogo");
     let e = ef_novo();
     assert_eq!(abrir(e, &fixture()), EF_OK);
     assert_eq!(

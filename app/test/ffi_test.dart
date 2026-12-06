@@ -21,6 +21,8 @@ void main() {
     expect(nomes.first, 'bloco_a');
     ed.nome(1, 'caixa ção');
     expect(ed.nomesDocumento().first, 'caixa ção');
+    // bloco_a tem centro (200, 330) e 60x40: o retângulo desenhado começa em (170, 310)
+    expect([q.x(0), q.y(0), q.w(0), q.h(0)], [170, 310, 60, 40]);
     final id = ed.escolher(210, 340);
     expect(id, 1);
     expect(ed.escolher(1, 1), isNull);
@@ -59,8 +61,9 @@ void main() {
     }
     final q = ed.itensPrevia();
     expect(q.n, 1);
-    expect(q.x(0), closeTo(70, 1.5));
-    expect(ed.itensDocumento().x(0), 10);
+    // posição = centro: centro x 70 com largura 20 => esquerda 60; no documento, centro 10 => esquerda 0
+    expect(q.x(0), closeTo(60, 1.5));
+    expect(ed.itensDocumento().x(0), 0);
     ed.previaParar();
     expect(ed.previaAtiva, isFalse);
 

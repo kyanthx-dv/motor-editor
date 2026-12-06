@@ -177,3 +177,14 @@ fn exportar_grava_cena_e_assets_vazia_so_se_o_contrato_aceitar() {
         d.para_texto()
     );
 }
+
+#[test]
+fn posicao_e_o_centro_do_retangulo() {
+    let mut d = Documento::novo();
+    let id = d.criar_retangulo("a", 100.0, 80.0).unwrap();
+    let v = d.vista(id).unwrap();
+    assert_eq!((v.x, v.y), (100.0, 80.0));
+    assert_eq!(v.retangulo(), (90.0, 70.0, 20.0, 20.0));
+    d.definir_tamanho(id, 60, 40).unwrap();
+    assert_eq!(d.vista(id).unwrap().retangulo(), (70.0, 60.0, 60.0, 40.0));
+}

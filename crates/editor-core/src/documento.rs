@@ -8,6 +8,9 @@ pub trait ValidadorContrato {
 }
 
 /// Visão de leitura de uma entidade com `Transform` (o que a interface precisa mostrar).
+///
+/// **Convenção de posição (a do runtime e do player):** `x`/`y` são o CENTRO do retângulo, não o canto. O retângulo
+/// desenhado vai de `(x - w/2, y - h/2)` a `(x + w/2, y + h/2)`; ver [`Vista::retangulo`].
 #[derive(Debug, Clone, PartialEq)]
 pub struct Vista {
     pub id: u64,
@@ -19,6 +22,14 @@ pub struct Vista {
     pub cor: [u8; 3],
     pub vx: f64,
     pub vy: f64,
+}
+
+impl Vista {
+    /// Retângulo de desenho `(esquerda, topo, largura, altura)`, com a posição sendo o centro.
+    pub fn retangulo(&self) -> (f64, f64, f64, f64) {
+        let (w, h) = (self.w as f64, self.h as f64);
+        (self.x - w / 2.0, self.y - h / 2.0, w, h)
+    }
 }
 
 const LADO_PADRAO: u32 = 20;
@@ -180,7 +191,7 @@ impl Documento {
             .map_or(1, |m| m + 1)
     }
 
-    /// Cria um retângulo (20x20, azul) em `(x, y)` e devolve o id novo (maior id + 1).
+    /// Cria um retângulo (20x20, azul) com o CENTRO em `(x, y)` e devolve o id novo (maior id + 1).
     pub fn criar_retangulo(&mut self, nome: &str, x: f64, y: f64) -> R<u64> {
         nome_valido(nome)?;
         finito("x", x)?;

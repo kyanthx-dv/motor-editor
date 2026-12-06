@@ -6,7 +6,7 @@ use runtime_ffi::*;
 /// Passo fixo da prévia, igual ao do player (60 Hz).
 pub const DT: f64 = 1.0 / 60.0;
 
-/// Um retângulo pronto para desenhar (ordem do vetor = ordem de desenho).
+/// Um retângulo pronto para desenhar (ordem do vetor = ordem de desenho). `x`/`y` são o CENTRO (convenção do runtime).
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
     pub id: u64,
@@ -15,6 +15,14 @@ pub struct Item {
     pub w: u32,
     pub h: u32,
     pub cor: [u8; 3],
+}
+
+impl Item {
+    /// Retângulo de desenho `(esquerda, topo, largura, altura)`: a posição é o centro. Mesma regra do player.
+    pub fn retangulo(&self) -> (f32, f32, f32, f32) {
+        let (w, h) = (self.w as f32, self.h as f32);
+        (self.x - w / 2.0, self.y - h / 2.0, w, h)
+    }
 }
 
 pub struct Previa {

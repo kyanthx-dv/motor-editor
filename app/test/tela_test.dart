@@ -27,8 +27,16 @@ void main() {
     await t.pump();
     expect(find.text('TRANSFORM'), findsOneWidget);
 
-    await t.tap(find.text('+ Retângulo'));
+    await t.tap(find.text('+ Adicionar objeto'));
     await t.pump();
+    expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
+    expect(find.text('FUTURO'), findsNWidgets(3)); // sprite, texto, corpo físico: ainda desativados
+    await t.tap(find.text('Sprite')); // desativado: não cria nada
+    await t.pump();
+    expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
+    await t.tap(find.text('Retângulo'));
+    await t.pump();
+    expect(find.text('ADICIONAR OBJETO'), findsNothing);
     expect(find.text('retangulo'), findsWidgets);
 
     await t.tap(find.text('Apagar'));
