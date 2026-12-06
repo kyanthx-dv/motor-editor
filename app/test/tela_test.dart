@@ -225,7 +225,7 @@ void main() {
     await t.tap(find.text('Retângulo'));
     await t.pump();
     await t.tap(find.text('principal'));
-    await t.pump();
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await t.tap(find.text('Abrir'));
     await t.pump();
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
@@ -242,7 +242,7 @@ void main() {
 
     // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
     await t.tap(find.text('menu'));
-    await t.pump();
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await t.tap(find.text('Tornar inicial'));
     await t.pump();
     expect(ed.projetoTexto(2), 'menu');
@@ -250,7 +250,7 @@ void main() {
     await t.pump();
     expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: botão desativado');
     await t.tap(find.text('principal'));
-    await t.pump();
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await t.tap(find.text('Renomear'));
     await t.pump();
     await t.enterText(find.byType(TextField), 'fase-01');
@@ -259,12 +259,12 @@ void main() {
     await t.pump();
     expect(ed.cenaAtual, 'fase-01');
     await t.tap(find.text('menu'));
-    await t.pump();
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
     await t.tap(find.text('fase-01'));
-    await t.pump();
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await t.tap(find.text('Excluir'));
     await t.pump();
     expect(find.text('EXCLUIR CENA'), findsOneWidget);
