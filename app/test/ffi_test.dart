@@ -109,4 +109,36 @@ void main() {
     expect(() => ed.projetoAbrir('${tmp.path}/nao_existe'), throwsA(isA<ErroEditor>()));
     expect(ed.projetoAtivo, isTrue, reason: 'falha ao abrir não derruba o projeto aberto');
   });
+
+  test('cenas do projeto pela FFI real: criar, trocar com pendência, renomear, excluir, inicial', () {
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    addTearDown(ed.liberar);
+    final tmp = Directory.systemTemp.createTempSync('editor_cenas_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+
+    ed.projetoCriar(tmp.path, 'Jogo');
+    expect(ed.cenas().map((c) => c.nome), ['principal']);
+    expect(ed.cenaAtual, 'principal');
+    ed.cenaCriar('menu');
+    ed.cenaAbrir('principal');
+    ed.criar(10, 10);
+    expect(() => ed.cenaAbrir('menu'), throwsA(isA<ErroEditor>()), reason: 'há alterações pendentes');
+    expect(ed.cenaAtual, 'principal');
+    expect(ed.alterado, isTrue);
+    ed.cenaAbrir('menu', forcar: true);
+    expect(ed.cenaAtual, 'menu');
+    expect(ed.alterado, isFalse);
+    expect(ed.itensDocumento().n, 0);
+
+    expect(() => ed.cenaCriar('../fora'), throwsA(isA<ErroEditor>()));
+    expect(() => ed.cenaExcluir('principal'), throwsA(isA<ErroEditor>()), reason: 'inicial');
+    expect(() => ed.cenaExcluir('menu'), throwsA(isA<ErroEditor>()), reason: 'aberta');
+    ed.cenaRenomear('principal', 'inicio');
+    expect(ed.projetoTexto(2), 'inicio');
+    ed.cenaDefinirInicial('menu');
+    ed.cenaExcluir('inicio');
+    final c = ed.cenas();
+    expect(c.length, 1);
+    expect([c.first.nome, c.first.inicial, c.first.aberta], ['menu', true, true]);
+  });
 }

@@ -57,8 +57,10 @@ fn escrever_atomico(caminho: &Path, texto: &str) -> R<()> {
     let tmp = caminho.with_extension("json.tmp");
     std::fs::write(&tmp, texto)
         .map_err(|e| format!("não foi possível gravar {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, caminho)
-        .map_err(|e| format!("não foi possível gravar {}: {e}", caminho.display()))
+    std::fs::rename(&tmp, caminho).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        format!("não foi possível gravar {}: {e}", caminho.display())
+    })
 }
 
 /// Um projeto aberto (só metadados; as cenas são abertas pelo `Documento`).
@@ -220,7 +222,126 @@ impl Projeto {
 
     /// Abre o documento da cena inicial.
     pub fn abrir_cena_inicial(&self) -> R<Documento> {
-        Documento::abrir(&self.caminho_cena_inicial())
+        self.abrir_cena(&self.cena_inicial)
+    }
+
+    /// Caminho de uma cena depois de validar o nome: nunca sai de `cenas/` (sem separadores, `..` nem nomes reservados).
+    pub fn caminho_cena_valido(&self, nome: &str) -> R<PathBuf> {
+        nome_de_arquivo_valido(nome).map_err(|e| format!("nome de cena inválido: {e}"))?;
+        Ok(self.caminho_cena(nome))
+    }
+
+    /// Abre o documento da cena `nome`.
+    pub fn abrir_cena(&self, nome: &str) -> R<Documento> {
+        let caminho = self.caminho_cena_valido(nome)?;
+        if !caminho.is_file() {
+            return Err(format!("a cena \"{nome}\" não existe"));
+        }
+        Documento::abrir(&caminho)
+    }
+
+    /// Nomes das cenas (arquivos `cenas/*.json` com nome válido), em ordem alfabética sem distinguir maiúsculas.
+    pub fn listar_cenas(&self) -> R<Vec<String>> {
+        let pasta = self.raiz.join(PASTA_CENAS);
+        let mut nomes = Vec::new();
+        for e in std::fs::read_dir(&pasta)
+            .map_err(|e| format!("não foi possível ler {}: {e}", pasta.display()))?
+        {
+            let e = e.map_err(|e| format!("não foi possível ler {}: {e}", pasta.display()))?;
+            if !e.path().is_file() {
+                continue;
+            }
+            let arquivo = e.file_name().to_string_lossy().into_owned();
+            if let Some(base) = arquivo.strip_suffix(".json") {
+                if nome_de_arquivo_valido(base).is_ok() {
+                    nomes.push(base.to_string());
+                }
+            }
+        }
+        nomes.sort_by(|a, b| a.to_lowercase().cmp(&b.to_lowercase()).then(a.cmp(b)));
+        Ok(nomes)
+    }
+
+    /// Recusa `nome` se já existe uma cena com esse nome (sem distinguir maiúsculas, como o Windows),
+    /// ignorando a cena `ignorar` (a que está sendo renomeada).
+    fn sem_duplicata(&self, nome: &str, ignorar: Option<&str>) -> R<()> {
+        let alvo = nome.to_lowercase();
+        for n in self.listar_cenas()? {
+            if Some(n.as_str()) != ignorar && n.to_lowercase() == alvo {
+                return Err(format!("já existe uma cena chamada \"{n}\""));
+            }
+        }
+        let so_maiusculas = ignorar.is_some_and(|d| d.to_lowercase() == alvo);
+        if !so_maiusculas && self.caminho_cena(nome).exists() {
+            return Err(format!("já existe um arquivo para a cena \"{nome}\""));
+        }
+        Ok(())
+    }
+
+    /// Cria `cenas/<nome>.json` (cena vazia). Não abre nem muda a cena inicial.
+    pub fn criar_cena(&self, nome: &str) -> R<()> {
+        let caminho = self.caminho_cena_valido(nome)?;
+        self.sem_duplicata(nome, None)?;
+        let mut vazia = Documento::novo();
+        vazia.salvar(&caminho).inspect_err(|_| {
+            let _ = std::fs::remove_file(caminho.with_extension("json.tmp"));
+        })
+    }
+
+    /// Renomeia a cena `de` para `para`. Se era a cena inicial, o `projeto.json` acompanha; se gravar o
+    /// `projeto.json` falhar, o arquivo volta ao nome antigo e nada muda.
+    pub fn renomear_cena(&mut self, de: &str, para: &str) -> R<()> {
+        let origem = self.caminho_cena_valido(de)?;
+        let destino = self.caminho_cena_valido(para)?;
+        if !origem.is_file() {
+            return Err(format!("a cena \"{de}\" não existe"));
+        }
+        if de == para {
+            return Err("o novo nome é igual ao atual".into());
+        }
+        self.sem_duplicata(para, Some(de))?;
+        std::fs::rename(&origem, &destino)
+            .map_err(|e| format!("não foi possível renomear \"{de}\": {e}"))?;
+        if self.cena_inicial == de {
+            let anterior = std::mem::replace(&mut self.cena_inicial, para.to_string());
+            if let Err(e) = escrever_atomico(&self.raiz.join(ARQUIVO_PROJETO), &self.para_texto()) {
+                self.cena_inicial = anterior;
+                let _ = std::fs::rename(&destino, &origem);
+                return Err(e);
+            }
+        }
+        Ok(())
+    }
+
+    /// Exclui a cena `nome`. Recusa a cena inicial: escolha outra como inicial antes, assim `cena_inicial`
+    /// nunca aponta para uma cena inexistente (e o projeto nunca fica sem cenas).
+    pub fn excluir_cena(&mut self, nome: &str) -> R<()> {
+        let caminho = self.caminho_cena_valido(nome)?;
+        if !caminho.is_file() {
+            return Err(format!("a cena \"{nome}\" não existe"));
+        }
+        if nome.to_lowercase() == self.cena_inicial.to_lowercase() {
+            return Err(format!(
+                "\"{nome}\" é a cena inicial: escolha outra cena como inicial antes de excluir"
+            ));
+        }
+        std::fs::remove_file(&caminho)
+            .map_err(|e| format!("não foi possível excluir \"{nome}\": {e}"))
+    }
+
+    /// Define a cena inicial (precisa existir). Se gravar o `projeto.json` falhar, nada muda.
+    pub fn definir_cena_inicial(&mut self, nome: &str) -> R<()> {
+        let caminho = self.caminho_cena_valido(nome)?;
+        if !caminho.is_file() {
+            return Err(format!("a cena \"{nome}\" não existe"));
+        }
+        if self.cena_inicial == nome {
+            return Ok(());
+        }
+        let anterior = std::mem::replace(&mut self.cena_inicial, nome.to_string());
+        escrever_atomico(&self.raiz.join(ARQUIVO_PROJETO), &self.para_texto()).inspect_err(|_| {
+            self.cena_inicial = anterior;
+        })
     }
 }
 

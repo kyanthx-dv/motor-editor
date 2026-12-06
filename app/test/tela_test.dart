@@ -195,4 +195,82 @@ void main() {
     expect(find.text('PROJETOS RECENTES'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
   });
+
+  testWidgets('painel de cenas: criar, trocar com aviso, tornar inicial e excluir', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_painel_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    expect(find.text('CENAS'), findsOneWidget);
+    expect(find.text('INICIAL'), findsOneWidget);
+
+    await t.tap(find.text('+ Nova'));
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'menu');
+    await t.tap(find.text('OK'));
+    await t.pump();
+    await t.pump();
+    expect(ed.cenaAtual, 'menu');
+    expect(find.text('menu'), findsWidgets);
+
+    // com alteração pendente, abrir outra cena pergunta antes
+    await t.tap(find.text('+ Adicionar objeto'));
+    await t.pump();
+    await t.tap(find.text('Retângulo'));
+    await t.pump();
+    await t.tap(find.text('principal'));
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.tap(find.text('Abrir'));
+    await t.pump();
+    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pump();
+    expect(ed.cenaAtual, 'menu');
+    await t.tap(find.text('Abrir'));
+    await t.pump();
+    await t.tap(find.text('Descartar'));
+    await t.pump();
+    await t.pump();
+    expect(ed.cenaAtual, 'principal');
+    expect(ed.alterado, isFalse);
+
+    // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
+    await t.tap(find.text('menu'));
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.tap(find.text('Tornar inicial'));
+    await t.pump();
+    expect(ed.projetoTexto(2), 'menu');
+    await t.tap(find.text('Excluir'));
+    await t.pump();
+    expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: botão desativado');
+    await t.tap(find.text('principal'));
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.tap(find.text('Renomear'));
+    await t.pump();
+    await t.enterText(find.byType(TextField), 'fase-01');
+    await t.tap(find.text('OK'));
+    await t.pump();
+    await t.pump();
+    expect(ed.cenaAtual, 'fase-01');
+    await t.tap(find.text('menu'));
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.tap(find.text('Abrir'));
+    await t.pump();
+    await t.pump();
+    await t.tap(find.text('fase-01'));
+    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.tap(find.text('Excluir'));
+    await t.pump();
+    expect(find.text('EXCLUIR CENA'), findsOneWidget);
+    await t.tap(find.text('Excluir').last);
+    await t.pump();
+    await t.pump();
+    expect(ed.cenas().map((c) => c.nome), ['menu']);
+  });
 }
