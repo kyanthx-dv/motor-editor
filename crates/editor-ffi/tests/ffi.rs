@@ -121,6 +121,43 @@ fn duplicar_pela_abi_devolve_novo_id_e_preserva_hierarquia() {
 }
 
 #[test]
+fn duplicar_como_irmao_pela_abi() {
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    let (mut pai, mut novo) = (7u64, 0u64);
+    unsafe {
+        assert_eq!(ef_pai(e, 11, &mut pai), EF_OK);
+        assert_eq!(pai, 0, "raiz");
+        assert_eq!(ef_pai(e, 12, &mut pai), EF_OK);
+        assert_eq!(pai, 11);
+        assert_eq!(ef_pai(e, 999, &mut pai), EF_RECUSADO);
+        // raiz: recusado pela ABI, com mensagem; o documento não muda
+        assert_eq!(
+            ef_duplicar_como_irmao(e, 11, 20.0, 20.0, &mut novo),
+            EF_RECUSADO
+        );
+        assert!(erro(e).contains("raiz"));
+        assert_eq!(ef_alterado(e), 0);
+        // filho: a cópia fica sob o mesmo pai
+        assert_eq!(ef_duplicar_como_irmao(e, 12, 20.0, 20.0, &mut novo), EF_OK);
+        assert_eq!(novo, 13);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(ef_pai(e, novo, &mut pai), EF_OK);
+        assert_eq!(pai, 11);
+        let mut p = [0f64; 9];
+        let mut o = [0f64; 9];
+        assert_eq!(ef_propriedades(e, 12, o.as_mut_ptr(), 9), EF_OK);
+        assert_eq!(ef_propriedades(e, novo, p.as_mut_ptr(), 9), EF_OK);
+        assert_eq!((p[0], p[1]), (o[0] + 20.0, o[1] + 20.0));
+        assert_eq!(
+            ef_duplicar_como_irmao(e, 12, 0.0, 0.0, std::ptr::null_mut()),
+            EF_ARGUMENTO
+        );
+        ef_liberar(e);
+    }
+}
+
+#[test]
 fn erros_tem_codigo_e_mensagem_recuperavel() {
     let e = ef_novo();
     let c = "/nao/existe/cena.json";

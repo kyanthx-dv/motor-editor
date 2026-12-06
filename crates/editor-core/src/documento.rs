@@ -249,26 +249,46 @@ impl Documento {
         Ok(apagar)
     }
 
-    /// Duplica uma entidade raiz e todos os seus descendentes, deslocando a cópia por `(dx, dy)`.
-    ///
-    /// A operação preserva os campos que o editor não conhece. IDs e referências `Pai` internas são
-    /// remapeados para os novos IDs; uma entidade que já depende de outra não pode ser duplicada sozinha,
-    /// pois isso criaria uma referência ambígua para a cópia.
-    pub fn duplicar(&mut self, id: u64, dx: f64, dy: f64) -> R<u64> {
-        finito("dx", dx)?;
-        finito("dy", dy)?;
-        let original = self
-            .ents()
+    /// `Pai` da entidade: `None` se é raiz. Erro se a entidade não existe.
+    pub fn pai(&self, id: u64) -> R<Option<u64>> {
+        self.ents()
             .iter()
             .find(|e| Self::id_de(e) == Some(id))
-            .cloned()
-            .ok_or_else(|| format!("entidade {id} não existe"))?;
-        if Self::pai_de(&original).is_some() {
+            .map(Self::pai_de)
+            .ok_or_else(|| format!("entidade {id} não existe"))
+    }
+
+    /// Duplica uma entidade RAIZ e todos os seus descendentes, deslocando a cópia por `(dx, dy)`.
+    ///
+    /// Preserva os campos que o editor não conhece. IDs e referências `Pai` internas são remapeados para os novos
+    /// IDs. Para uma entidade que tem Pai, use `duplicar_como_irmao`.
+    pub fn duplicar(&mut self, id: u64, dx: f64, dy: f64) -> R<u64> {
+        if self.pai(id)?.is_some() {
             return Err(format!(
-                "a entidade {id} tem Pai: selecione o pai para duplicar a hierarquia"
+                "a entidade {id} tem Pai: use duplicar como irmão, ou selecione o pai para duplicar a hierarquia"
             ));
         }
+        self.copiar_subarvore(id, dx, dy)
+    }
 
+    /// Duplica uma entidade que TEM Pai como irmã dela: a cópia mantém o mesmo `Pai.id` (o pai não é duplicado nem
+    /// mexido; `Pai.dx/dy` ganham o deslocamento, pois o runtime posiciona o filho por esse offset); os descendentes da entidade também são copiados, ligados à cópia, e tudo é deslocado por `(dx, dy)`.
+    /// Recusa uma entidade raiz (use `duplicar`).
+    pub fn duplicar_como_irmao(&mut self, id: u64, dx: f64, dy: f64) -> R<u64> {
+        if self.pai(id)?.is_none() {
+            return Err(format!(
+                "a entidade {id} é raiz (não tem Pai): use duplicar"
+            ));
+        }
+        self.copiar_subarvore(id, dx, dy)
+    }
+
+    /// Copia `id` e seus descendentes. O `Pai` da raiz copiada fica como estava (se não houver, continua sem);
+    /// os dos descendentes apontam para as cópias.
+    fn copiar_subarvore(&mut self, id: u64, dx: f64, dy: f64) -> R<u64> {
+        finito("dx", dx)?;
+        finito("dy", dy)?;
+        self.pai(id)?;
         let ids = self.com_descendentes(id);
         // Tudo é montado fora do documento: ids novos consecutivos a partir do maior id atual e só no fim as
         // cópias entram (`extend`). Um erro no meio não deixa nada pela metade.
@@ -300,6 +320,33 @@ impl Documento {
                 let y = num(t, "y");
                 t.insert("x".into(), json!(x + dx));
                 t.insert("y".into(), json!(y + dy));
+            }
+            // A raiz copiada que tem Pai: o runtime recalcula a posição como pai + (Pai.dx, Pai.dy) a cada passo, então
+            // o deslocamento também precisa entrar no offset (senão a cópia voltaria para cima do original).
+            // Com `Pai.girar`, o offset é rotacionado pelo `rot` do pai: aplica-se a rotação inversa ao deslocamento.
+            if *antigo == id {
+                if let Some(pai_id) = Self::pai_de(origem) {
+                    let prot = self
+                        .ents()
+                        .iter()
+                        .find(|e| Self::id_de(e) == Some(pai_id))
+                        .and_then(|p| p.get("Transform"))
+                        .and_then(|t| t.get("rot"))
+                        .and_then(Value::as_f64)
+                        .unwrap_or(0.0);
+                    if let Some(Value::Object(p)) = copia.get_mut("Pai") {
+                        let girar = matches!(p.get("girar"), Some(Value::Bool(true)));
+                        let (lx, ly) = if girar {
+                            let (c, sn) = (prot.cos(), prot.sin());
+                            (dx * c + dy * sn, -dx * sn + dy * c)
+                        } else {
+                            (dx, dy)
+                        };
+                        let (ox, oy) = (num(p, "dx"), num(p, "dy"));
+                        p.insert("dx".into(), json!(ox + lx));
+                        p.insert("dy".into(), json!(oy + ly));
+                    }
+                }
             }
             novos.push(Value::Object(copia));
         }

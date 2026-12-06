@@ -118,6 +118,11 @@ class EditorNativo {
   late final _duplicar = _lib.lookupFunction<
       Int32 Function(_P, Uint64, Double, Double, Pointer<Uint64>),
       int Function(_P, int, double, double, Pointer<Uint64>)>('ef_duplicar');
+  late final _duplicarIrmao = _lib.lookupFunction<
+      Int32 Function(_P, Uint64, Double, Double, Pointer<Uint64>),
+      int Function(_P, int, double, double, Pointer<Uint64>)>('ef_duplicar_como_irmao');
+  late final _pai = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint64>),
+      int Function(_P, int, Pointer<Uint64>)>('ef_pai');
   late final _mover = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
       int Function(_P, int, double, double)>('ef_mover');
   late final _cor = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint8, Uint8, Uint8),
@@ -246,6 +251,19 @@ class EditorNativo {
     _ok(_duplicar(_h, id, dx, dy, _out64));
     return _out64.value;
   }
+
+  /// Duplica uma entidade que tem Pai como irmã (mesmo Pai); devolve o novo id.
+  int duplicarComoIrmao(int id, {double dx = 20, double dy = 20}) {
+    _ok(_duplicarIrmao(_h, id, dx, dy, _out64));
+    return _out64.value;
+  }
+
+  /// Id do Pai da entidade, ou 0 se é raiz.
+  int pai(int id) {
+    _ok(_pai(_h, id, _out64));
+    return _out64.value;
+  }
+
   void mover(int id, double x, double y) => _ok(_mover(_h, id, x, y));
   void cor(int id, int r, int g, int b) => _ok(_cor(_h, id, r, g, b));
   void tamanho(int id, int w, int h) => _ok(_tamanho(_h, id, w, h));
