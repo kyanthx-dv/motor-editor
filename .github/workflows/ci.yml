@@ -171,7 +171,7 @@ jobs:
           motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/exemplo/jogo --auto-sair 2 | tee saida.txt
           grep -q "12 entidades, 12 desenháveis" saida.txt
           grep -q "saiu normalmente" saida.txt
-      - name: Posição controlada (x=100, y=80): editor e player desenham o mesmo retângulo
+      - name: "Posição controlada (x=100, y=80) - editor e player desenham o mesmo retângulo"
         shell: bash
         run: |
           P=motor-runtime/examples/player_nativo/target/release/player.exe
