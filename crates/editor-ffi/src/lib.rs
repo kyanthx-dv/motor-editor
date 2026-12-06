@@ -12,7 +12,7 @@
 //!
 //! # Buffer de retângulos (acesso em lote)
 //! `ef_itens_documento` e `ef_itens_previa` preenchem um buffer **do handle** com `n` itens de `ef_itens_stride()`
-//! floats: `[id, x, y, w, h, r, g, b]`, na ordem de desenho. Um único ponteiro por quadro, sem JSON.
+//! floats: `[id, esq, topo, w, h, r, g, b]` (retângulo de desenho: canto superior esquerdo, já calculado em Rust a partir da posição, que é o CENTRO), na ordem de desenho. Um único ponteiro por quadro, sem JSON.
 //! - Propriedade: o buffer é do handle; quem chama só lê, nunca grava nem libera.
 //! - Validade: ponteiro e `n` valem até a próxima chamada de qualquer função **que receba este handle** (menos as de
 //!   leitura de erro/estado `ef_erro_*`, `ef_previa_ativa`, `ef_alterado`) ou até `ef_liberar`. Depois, obtenha de novo.
@@ -255,7 +255,7 @@ pub unsafe extern "C" fn ef_alterado(e: *mut Editor) -> c_int {
     }
 }
 
-/// Cria um retângulo com valores padrão em `(x, y)`; devolve o id em `*out_id`.
+/// Cria um retângulo com valores padrão com o CENTRO em `(x, y)`; devolve o id em `*out_id`.
 ///
 /// # Safety
 /// `e` válido; `out_id` aponta para um `u64` gravável.
@@ -319,13 +319,11 @@ pub unsafe extern "C" fn ef_escolher(e: *mut Editor, x: f64, y: f64, out_id: *mu
     }
     let mut achou = false;
     let r = com(e, |ed| {
-        if let Some(v) = ed
-            .doc
-            .lista()
-            .iter()
-            .rev()
-            .find(|v| x >= v.x && x < v.x + v.w as f64 && y >= v.y && y < v.y + v.h as f64)
-        {
+        // Mesmo retângulo que o viewport desenha (a posição é o centro).
+        if let Some(v) = ed.doc.lista().iter().rev().find(|v| {
+            let (l, t, w, h) = v.retangulo();
+            x >= l && x < l + w && y >= t && y < t + h
+        }) {
             *out_id = v.id;
             achou = true;
         }
@@ -395,12 +393,13 @@ pub unsafe extern "C" fn ef_itens_documento(
     com(e, |ed| {
         ed.itens.clear();
         for v in ed.doc.lista() {
+            let (esq, topo, w, h) = v.retangulo();
             ed.itens.extend_from_slice(&[
                 v.id as f32,
-                v.x as f32,
-                v.y as f32,
-                v.w as f32,
-                v.h as f32,
+                esq as f32,
+                topo as f32,
+                w as f32,
+                h as f32,
                 v.cor[0] as f32,
                 v.cor[1] as f32,
                 v.cor[2] as f32,
@@ -434,12 +433,13 @@ pub unsafe extern "C" fn ef_itens_previa(
         let q = recusa(p.quadro())?;
         ed.itens.clear();
         for i in q {
+            let (esq, topo, w, h) = i.retangulo();
             ed.itens.extend_from_slice(&[
                 i.id as f32,
-                i.x,
-                i.y,
-                i.w as f32,
-                i.h as f32,
+                esq,
+                topo,
+                w,
+                h,
                 i.cor[0] as f32,
                 i.cor[1] as f32,
                 i.cor[2] as f32,

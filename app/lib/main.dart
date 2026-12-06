@@ -2,7 +2,6 @@
 // (editor-ffi); o Play exporta o pacote e abre o player nativo numa janela separada.
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
@@ -12,6 +11,7 @@ import 'package:flutter/services.dart';
 
 import 'ffi.dart';
 import 'tema.dart';
+import 'vista.dart';
 import 'viewport.dart';
 
 void main() => runApp(const EditorApp());
@@ -49,8 +49,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   bool statusErro = false;
   String? arquivo;
 
-  double zoom = 1;
-  Offset pan = Offset.zero;
+  final VistaViewport vp = VistaViewport();
   Size _caixa = Size.zero;
   bool _enquadrado = false;
   Offset? cursor;
@@ -62,6 +61,9 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   Duration _ultimo = Duration.zero;
   Process? _jogo;
   final FocusNode _focoVp = FocusNode();
+  final LayerLink _linkAdd = LayerLink();
+  bool _menuAdd = false;
+  bool hudPlay = false;
 
   @override
   void initState() {
@@ -181,7 +183,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
       base = await Directory.systemTemp.createTemp('motor_play_');
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
-      final p = await Process.start(exe, ['--jogo', pasta]);
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud']);
       _jogo = p;
       final erro = StringBuffer();
       p.stderr.transform(utf8.decoder).listen(erro.write);
@@ -269,7 +271,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   void _criar() {
     if (previa) return;
     final c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
-    _tentar(() => sel = ed.criar((c.dx - 10).roundToDouble(), (c.dy - 10).roundToDouble()), nomesTambem: true);
+    _tentar(() => sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble()), nomesTambem: true);
   }
 
   void _apagarSel() {
@@ -280,6 +282,10 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   }
 
   void _esc() {
+    if (_menuAdd) {
+      setState(() => _menuAdd = false);
+      return;
+    }
     if (previa) return;
     sel = null;
     _atualizar();
@@ -287,12 +293,11 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
 
   // ---------- viewport ----------
 
-  Offset _mundo(Offset tela) => Offset((tela.dx - pan.dx) / zoom, (tela.dy - pan.dy) / zoom);
+  Offset _mundo(Offset tela) => vp.mundo(tela);
 
   void _enquadrar() {
     if (_caixa.isEmpty) return;
-    zoom = math.max(0.1, math.min((_caixa.width - 48) / telaW, (_caixa.height - 48) / telaH));
-    pan = Offset((_caixa.width - telaW * zoom) / 2, (_caixa.height - telaH * zoom) / 2);
+    vp.enquadrar(_caixa, telaW, telaH);
     if (mounted) setState(() {});
   }
 
@@ -320,7 +325,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   void _move(PointerMoveEvent e) {
     cursor = _mundo(e.localPosition);
     if (_panning) {
-      setState(() => pan += e.delta);
+      setState(() => vp.deslocar(e.delta));
       return;
     }
     final s = sel;
@@ -339,10 +344,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
 
   void _roda(PointerSignalEvent e) {
     if (e is! PointerScrollEvent) return;
-    final antes = _mundo(e.localPosition);
-    final z = (zoom * math.exp(-e.scrollDelta.dy / 400)).clamp(0.1, 8.0).toDouble();
-    zoom = z;
-    pan = Offset(e.localPosition.dx - antes.dx * z, e.localPosition.dy - antes.dy * z);
+    vp.zoomEm(e.localPosition, VistaViewport.fatorDaRoda(e.scrollDelta.dy));
     setState(() {});
   }
 
@@ -367,7 +369,14 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
           const SizedBox(width: 14),
           Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
           const SizedBox(width: 14),
-          Botao('+ Retângulo', onPressed: previa ? null : _criar),
+          CompositedTransformTarget(
+            link: _linkAdd,
+            child: Botao(
+              '+ Adicionar objeto',
+              ativo: _menuAdd,
+              onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
+            ),
+          ),
           const SizedBox(width: 4),
           Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
           const Spacer(),
@@ -379,6 +388,13 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
             Botao('Parar', onPressed: _parar),
           ],
           const SizedBox(width: 10),
+          Botao(
+            'HUD',
+            ativo: hudPlay,
+            dica: 'HUD de diagnóstico no Play (no player, a tecla H liga/desliga)',
+            onPressed: () => setState(() => hudPlay = !hudPlay),
+          ),
+          const SizedBox(width: 4),
           Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
         ]),
       );
@@ -434,8 +450,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
         _caixa = Size(c.maxWidth, c.maxHeight);
         if (!_enquadrado && !_caixa.isEmpty) {
           _enquadrado = true;
-          zoom = math.max(0.1, math.min((_caixa.width - 48) / telaW, (_caixa.height - 48) / telaH));
-          pan = Offset((_caixa.width - telaW * zoom) / 2, (_caixa.height - telaH * zoom) / 2);
+          vp.enquadrar(_caixa, telaW, telaH);
         }
         return CallbackShortcuts(
           bindings: {
@@ -462,8 +477,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
                     painter: PintorViewport(
                       quadro: quadro,
                       sel: sel,
-                      zoom: zoom,
-                      pan: pan,
+                      vp: vp,
                       telaW: telaW,
                       telaH: telaH,
                       previa: previa,
@@ -537,6 +551,61 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     );
   }
 
+  Widget _itemAdd(String nome, String detalhe, {VoidCallback? aoEscolher}) {
+    final on = aoEscolher != null;
+    return GestureDetector(
+      onTap: aoEscolher,
+      child: MouseRegion(
+        cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        child: Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+          child: Row(children: [
+            Expanded(
+              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? Cores.texto : Cores.fraco.withValues(alpha: 0.6))),
+                Text(detalhe, style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
+              ]),
+            ),
+            if (!on) Text('FUTURO', style: rotulo()),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _menuAdicionar() => Stack(children: [
+        Positioned.fill(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => _menuAdd = false),
+          ),
+        ),
+        CompositedTransformFollower(
+          link: _linkAdd,
+          targetAnchor: Alignment.bottomLeft,
+          offset: const Offset(0, 4),
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: Container(
+              width: 250,
+              decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.linha)),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const TituloPainel('Adicionar objeto'),
+                _itemAdd('Retângulo', 'Transform + Retângulo (centro da vista)', aoEscolher: () {
+                  setState(() => _menuAdd = false);
+                  _criar();
+                }),
+                _itemAdd('Sprite', 'imagem dos assets'),
+                _itemAdd('Texto', 'rótulo e HUD do jogo'),
+                _itemAdd('Corpo físico', 'colisão e gravidade'),
+              ]),
+            ),
+          ),
+        ),
+      ]);
+
   Widget _barraStatus() => Container(
         height: 22,
         padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -556,7 +625,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
             cursor == null ? '' : 'x ${cursor!.dx.round()}  y ${cursor!.dy.round()}   ',
             style: mono(10.5, Cores.fraco),
           ),
-          Text('${(zoom * 100).round()}%', style: mono(10.5, Cores.fraco)),
+          Text('${(vp.zoom * 100).round()}%', style: mono(10.5, Cores.fraco)),
         ]),
       );
 
@@ -570,18 +639,21 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
         const SingleActivator(LogicalKeyboardKey.f5): _play,
       },
       child: Scaffold(
-        body: Column(children: [
-          _barra(),
-          Expanded(
-            child: Row(children: [
-              SizedBox(width: 230, child: _hierarquia()),
-              const VerticalDivider(width: 1, color: Cores.linha),
-              Expanded(child: _viewport()),
-              const VerticalDivider(width: 1, color: Cores.linha),
-              SizedBox(width: 270, child: _inspetor()),
-            ]),
-          ),
-          _barraStatus(),
+        body: Stack(children: [
+          Column(children: [
+            _barra(),
+            Expanded(
+              child: Row(children: [
+                SizedBox(width: 230, child: _hierarquia()),
+                const VerticalDivider(width: 1, color: Cores.linha),
+                Expanded(child: _viewport()),
+                const VerticalDivider(width: 1, color: Cores.linha),
+                SizedBox(width: 270, child: _inspetor()),
+              ]),
+            ),
+            _barraStatus(),
+          ]),
+          if (_menuAdd) _menuAdicionar(),
         ]),
       ),
     );

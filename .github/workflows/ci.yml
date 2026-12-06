@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 25d0af950609c1411d1098f1b8e87958abb71f53
+  MOTOR_RUNTIME_REF: c49effd9ab387894b75da0f9beb8477b8f79ae00
 
 jobs:
   editor-core:
@@ -157,7 +157,7 @@ jobs:
         run: |
           cargo build --release --manifest-path crates/editor-ffi/Cargo.toml
           ls -l crates/editor-ffi/target/release/editor_ffi.dll
-          EDITOR_EXPORT_DIR="$GITHUB_WORKSPACE/exportado/jogo" cargo test --manifest-path crates/editor-ffi/Cargo.toml
+          EDITOR_EXPORT_DIR="$GITHUB_WORKSPACE/exportado" cargo test --manifest-path crates/editor-ffi/Cargo.toml
       - name: Compilar player.exe (SDL2 embutido)
         shell: bash
         env:
@@ -168,9 +168,18 @@ jobs:
         env:
           SDL_VIDEODRIVER: dummy
         run: |
-          motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/jogo --auto-sair 2 | tee saida.txt
+          motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/exemplo/jogo --auto-sair 2 | tee saida.txt
           grep -q "12 entidades, 12 desenháveis" saida.txt
           grep -q "saiu normalmente" saida.txt
+      - name: Posição controlada (x=100, y=80): editor e player desenham o mesmo retângulo
+        shell: bash
+        run: |
+          P=motor-runtime/examples/player_nativo/target/release/player.exe
+          for caso in parado movendo; do
+            "$P" --jogo exportado/$caso/jogo --despejar 60 > exportado/$caso/player.txt
+            echo "== $caso: editor (esperado) x player"; cat exportado/$caso/esperado.txt exportado/$caso/player.txt
+            diff exportado/$caso/esperado.txt exportado/$caso/player.txt
+          done
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

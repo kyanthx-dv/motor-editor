@@ -17,3 +17,9 @@ Blocos, scripts, física, áudio, sprites reais, várias cenas, rede social, aut
 ## Operações
 `abrir`/`salvar`, `criar_retangulo`, `apagar` (em cascata nos dependentes de `Pai`), `mover` (os dependentes andam junto),
 `definir_nome`, `definir_cor`, `definir_tamanho`, `definir_velocidade`, `validar`, `exportar`.
+
+## Convenção de posição
+`Transform.x/y` é o **centro** do retângulo (a regra do runtime e do player). O retângulo desenhado vai de
+`(x - w/2, y - h/2)` até `(x + w/2, y + h/2)`. A conversão é feita em Rust (`Vista::retangulo`, `Item::retangulo`) e a
+interface só desenha o retângulo que recebe. A CI exporta uma entidade em (100, 80) parada e com velocidade e compara
+o editor com `player --despejar`.
