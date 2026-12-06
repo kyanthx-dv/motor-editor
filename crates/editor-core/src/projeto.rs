@@ -189,7 +189,7 @@ impl Projeto {
             ));
         }
         let cena = p.caminho_cena(&p.cena_inicial);
-        if !cena.is_file() {
+        if !p.tem_cena(&p.cena_inicial)? {
             return Err(format!(
                 "a cena inicial \"{}\" não existe ({} não encontrado)",
                 p.cena_inicial,
@@ -234,10 +234,16 @@ impl Projeto {
     /// Abre o documento da cena `nome`.
     pub fn abrir_cena(&self, nome: &str) -> R<Documento> {
         let caminho = self.caminho_cena_valido(nome)?;
-        if !caminho.is_file() {
+        if !self.tem_cena(nome)? {
             return Err(format!("a cena \"{nome}\" não existe"));
         }
         Documento::abrir(&caminho)
+    }
+
+    /// `true` se existe uma cena com EXATAMENTE este nome (maiúsculas incluídas). `is_file()` não serve: no Windows
+    /// `MENU.json` acharia `menu.json` e o nome guardado (cena inicial, cena aberta) ficaria diferente do arquivo.
+    fn tem_cena(&self, nome: &str) -> R<bool> {
+        Ok(self.listar_cenas()?.iter().any(|n| n == nome))
     }
 
     /// Nomes das cenas (arquivos `cenas/*.json` com nome válido), em ordem alfabética sem distinguir maiúsculas.
@@ -293,7 +299,7 @@ impl Projeto {
     pub fn renomear_cena(&mut self, de: &str, para: &str) -> R<()> {
         let origem = self.caminho_cena_valido(de)?;
         let destino = self.caminho_cena_valido(para)?;
-        if !origem.is_file() {
+        if !self.tem_cena(de)? {
             return Err(format!("a cena \"{de}\" não existe"));
         }
         if de == para {
@@ -317,7 +323,7 @@ impl Projeto {
     /// nunca aponta para uma cena inexistente (e o projeto nunca fica sem cenas).
     pub fn excluir_cena(&mut self, nome: &str) -> R<()> {
         let caminho = self.caminho_cena_valido(nome)?;
-        if !caminho.is_file() {
+        if !self.tem_cena(nome)? {
             return Err(format!("a cena \"{nome}\" não existe"));
         }
         if nome.to_lowercase() == self.cena_inicial.to_lowercase() {
@@ -331,8 +337,8 @@ impl Projeto {
 
     /// Define a cena inicial (precisa existir). Se gravar o `projeto.json` falhar, nada muda.
     pub fn definir_cena_inicial(&mut self, nome: &str) -> R<()> {
-        let caminho = self.caminho_cena_valido(nome)?;
-        if !caminho.is_file() {
+        self.caminho_cena_valido(nome)?;
+        if !self.tem_cena(nome)? {
             return Err(format!("a cena \"{nome}\" não existe"));
         }
         if self.cena_inicial == nome {
