@@ -8,5 +8,10 @@
 //! - Sem interface ainda: a interface virá depois, em cima disto.
 
 mod documento;
+mod projeto;
 
 pub use documento::{Documento, ValidadorContrato, Vista};
+pub use projeto::{
+    nome_de_arquivo_valido, Projeto, Recente, Recentes, ARQUIVO_PROJETO, CENA_PADRAO, PASTA_ASSETS,
+    PASTA_CENAS, VERSAO_PROJETO,
+};
