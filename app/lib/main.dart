@@ -2,6 +2,7 @@
 // (editor-ffi); o Play exporta o pacote e abre o player nativo numa janela separada.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/gestures.dart';
@@ -24,6 +25,41 @@ class EditorApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: temaEditor(),
         home: const TelaEditor(),
+      );
+}
+
+enum _Escolha { salvar, descartar, cancelar }
+
+/// Aviso de alterações pendentes: salvar, descartar ou cancelar a ação.
+class _DialogoNaoSalvo extends StatelessWidget {
+  const _DialogoNaoSalvo({required this.acao, required this.arquivo});
+  final String acao;
+  final String? arquivo;
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        child: Container(
+          width: 400,
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ALTERAÇÕES NÃO SALVAS', style: rotulo(Cores.acento)),
+            const SizedBox(height: 10),
+            Text(
+              'A cena${arquivo == null ? '' : ' “$arquivo”'} tem alterações que ainda não foram gravadas.\n'
+              'O que fazer antes de $acao?',
+              style: const TextStyle(fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Botao('Cancelar', onPressed: () => Navigator.of(context).pop(_Escolha.cancelar)),
+              const SizedBox(width: 6),
+              Botao('Descartar', onPressed: () => Navigator.of(context).pop(_Escolha.descartar)),
+              const SizedBox(width: 6),
+              Botao('Salvar', destaque: true, onPressed: () => Navigator.of(context).pop(_Escolha.salvar)),
+            ]),
+          ]),
+        ),
       );
 }
 
@@ -64,6 +100,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Process? _jogo;
   final FocusNode _focoVp = FocusNode();
   final LayerLink _linkAdd = LayerLink();
+  late final AppLifecycleListener _ciclo;
   bool _menuAdd = false;
   bool hudPlay = false;
 
@@ -76,6 +113,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     telaH = t.$2;
     _ticker = createTicker(_tick);
     _tickZoom = createTicker(_tickDoZoom);
+    _ciclo = AppLifecycleListener(onExitRequested: _aoSair);
     _atualizar(nomesTambem: true);
   }
 
@@ -84,6 +122,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _jogo?.kill();
     _ticker.dispose();
     _tickZoom.dispose();
+    _ciclo.dispose();
     _focoVp.dispose();
     ed.liberar();
     super.dispose();
@@ -125,8 +164,26 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   static const _tipos = [XTypeGroup(label: 'cena.json', extensions: ['json'])];
 
-  void _novo() {
+  /// `true` se pode seguir: sem alterações pendentes, ou depois de salvar/descartar a pedido do usuário.
+  Future<bool> _podeDescartar(String acao) async {
+    if (!ed.alterado) return true;
+    final r = await showDialog<_Escolha>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => _DialogoNaoSalvo(acao: acao, arquivo: arquivo?.split(RegExp(r'[\\/]')).last),
+    );
+    if (!mounted || r == null || r == _Escolha.cancelar) return false;
+    if (r == _Escolha.descartar) return true;
+    await _salvar();
+    return !ed.alterado;
+  }
+
+  Future<AppExitResponse> _aoSair() async =>
+      await _podeDescartar('sair') ? AppExitResponse.exit : AppExitResponse.cancel;
+
+  Future<void> _novo() async {
     if (previa) return;
+    if (!await _podeDescartar('criar uma cena nova')) return;
     ed.liberar();
     ed = EditorNativo.abrirBiblioteca();
     sel = null;
@@ -137,6 +194,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _abrir() async {
     if (previa) return;
+    if (!await _podeDescartar('abrir outra cena')) return;
     final f = await openFile(acceptedTypeGroups: _tipos);
     if (f == null) return;
     sel = null;
@@ -390,7 +448,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           const SizedBox(width: 4),
           Botao('Abrir…', onPressed: previa ? null : _abrir, dica: 'Ctrl+O'),
           const SizedBox(width: 4),
-          Botao('Salvar', onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
+          Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
           const SizedBox(width: 4),
           Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
           const SizedBox(width: 14),
