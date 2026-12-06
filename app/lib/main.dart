@@ -36,7 +36,7 @@ class TelaEditor extends StatefulWidget {
   State<TelaEditor> createState() => _TelaEditorState();
 }
 
-class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateMixin {
+class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   late EditorNativo ed;
   late final double telaW, telaH;
   Quadro? quadro;
@@ -58,6 +58,8 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   Offset _agarre = Offset.zero;
 
   late final Ticker _ticker;
+  late final Ticker _tickZoom;
+  Duration _ultimoZoom = Duration.zero;
   Duration _ultimo = Duration.zero;
   Process? _jogo;
   final FocusNode _focoVp = FocusNode();
@@ -73,6 +75,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
     telaW = t.$1;
     telaH = t.$2;
     _ticker = createTicker(_tick);
+    _tickZoom = createTicker(_tickDoZoom);
     _atualizar(nomesTambem: true);
   }
 
@@ -80,6 +83,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   void dispose() {
     _jogo?.kill();
     _ticker.dispose();
+    _tickZoom.dispose();
     _focoVp.dispose();
     ed.liberar();
     super.dispose();
@@ -298,6 +302,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
   void _enquadrar() {
     if (_caixa.isEmpty) return;
     vp.enquadrar(_caixa, telaW, telaH);
+    if (_tickZoom.isActive) _tickZoom.stop();
     if (mounted) setState(() {});
   }
 
@@ -344,9 +349,27 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
 
   void _roda(PointerSignalEvent e) {
     if (e is! PointerScrollEvent) return;
-    vp.zoomEm(e.localPosition, VistaViewport.fatorDaRoda(e.scrollDelta.dy));
+    _zoomSuave(e.localPosition, VistaViewport.fatorDaRoda(e.scrollDelta.dy));
+  }
+
+  void _zoomSuave(Offset ancora, double fator) {
+    vp.zoomSuave(ancora, fator);
+    if (vp.animando && !_tickZoom.isActive) {
+      _ultimoZoom = Duration.zero;
+      _tickZoom.start();
+    }
     setState(() {});
   }
+
+  void _tickDoZoom(Duration t) {
+    final dt = _ultimoZoom == Duration.zero ? 1 / 60 : (t - _ultimoZoom).inMicroseconds / 1e6;
+    _ultimoZoom = t;
+    final ainda = vp.passo(dt.clamp(0.0, 0.1).toDouble());
+    if (!ainda) _tickZoom.stop();
+    if (mounted) setState(() {});
+  }
+
+  void _zoomBotao(double fator) => _zoomSuave(Offset(_caixa.width / 2, _caixa.height / 2), fator);
 
   // ---------- interface ----------
 
@@ -372,17 +395,6 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
           Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
           const SizedBox(width: 14),
           Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
-          const SizedBox(width: 14),
-          CompositedTransformTarget(
-            link: _linkAdd,
-            child: Botao(
-              '+ Adicionar objeto',
-              ativo: _menuAdd,
-              onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
               ]),
             ),
           ),
@@ -403,6 +415,36 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
           ),
           const SizedBox(width: 4),
           Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
+        ]),
+      );
+
+  /// Ferramentas do viewport (criação, remoção e zoom): ficam sobre a área de trabalho, não na barra de arquivo.
+  Widget _ferramentas() => Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+        child: Row(children: [
+          CompositedTransformTarget(
+            link: _linkAdd,
+            child: Botao(
+              '+ Adicionar objeto',
+              ativo: _menuAdd,
+              onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
+          const Spacer(),
+          Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
+          const SizedBox(width: 4),
+          SizedBox(
+            width: 48,
+            child: Text('${(vp.zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(11, Cores.fraco)),
+          ),
+          const SizedBox(width: 4),
+          Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),
+          const SizedBox(width: 8),
+          Botao('Enquadrar', onPressed: _enquadrar, dica: 'Home'),
         ]),
       );
 
@@ -653,7 +695,7 @@ class _TelaEditorState extends State<TelaEditor> with SingleTickerProviderStateM
               child: Row(children: [
                 SizedBox(width: 230, child: _hierarquia()),
                 const VerticalDivider(width: 1, color: Cores.linha),
-                Expanded(child: _viewport()),
+                Expanded(child: Column(children: [_ferramentas(), Expanded(child: _viewport())])),
                 const VerticalDivider(width: 1, color: Cores.linha),
                 SizedBox(width: 270, child: _inspetor()),
               ]),

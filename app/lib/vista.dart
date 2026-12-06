@@ -20,16 +20,54 @@ class VistaViewport {
 
   /// Multiplica a escala por [fator] (dentro de [zoomMin], [zoomMax]) mantendo parado o ponto do mundo sob [cursor].
   void zoomEm(Offset cursor, double fator) {
+    _alvo = null;
     final antes = mundo(cursor);
     zoom = (zoom * fator).clamp(zoomMin, zoomMax).toDouble();
     pan = Offset(cursor.dx - antes.dx * zoom, cursor.dy - antes.dy * zoom);
   }
+
+  // ---- zoom suave: a escala caminha até um alvo, quadro a quadro, sempre ancorada no cursor ----
+  double? _alvo;
+  Offset _ancora = Offset.zero;
+
+  /// Há uma animação de zoom em andamento.
+  bool get animando => _alvo != null;
+
+  /// Pede um zoom por [fator] ancorado em [cursor]. Pedidos seguidos (roda girando) se acumulam no alvo.
+  void zoomSuave(Offset cursor, double fator) {
+    final base = _alvo ?? zoom;
+    final alvo = (base * fator).clamp(zoomMin, zoomMax).toDouble();
+    _ancora = cursor;
+    _alvo = (alvo - zoom).abs() < 1e-9 ? null : alvo;
+  }
+
+  /// Avança a animação [dt] segundos (aproximação exponencial, ~16/s). Devolve `true` enquanto ainda anima.
+  /// O ponto do mundo sob a âncora fica parado em todos os quadros.
+  bool passo(double dt) {
+    final alvo = _alvo;
+    if (alvo == null) return false;
+    final k = 1 - math.exp(-dt * 16);
+    var z = zoom + (alvo - zoom) * k;
+    if ((alvo - z).abs() < alvo * 0.002) z = alvo;
+    final antes = mundo(_ancora);
+    zoom = z;
+    pan = Offset(_ancora.dx - antes.dx * z, _ancora.dy - antes.dy * z);
+    if (z == alvo) {
+      _alvo = null;
+      return false;
+    }
+    return true;
+  }
+
+  /// Cancela a animação deixando a escala onde está (usado antes de enquadrar).
+  void cancelarAnimacao() => _alvo = null;
 
   void deslocar(Offset delta) => pan += delta;
 
   /// Centraliza uma área `larg x alt` do mundo (a partir de 0,0) dentro de [caixa].
   void enquadrar(Size caixa, double larg, double alt, {double margem = 24}) {
     if (caixa.isEmpty) return;
+    _alvo = null;
     final z = math.min((caixa.width - 2 * margem) / larg, (caixa.height - 2 * margem) / alt);
     zoom = z.clamp(zoomMin, zoomMax).toDouble();
     pan = Offset((caixa.width - larg * zoom) / 2, (caixa.height - alt * zoom) / 2);

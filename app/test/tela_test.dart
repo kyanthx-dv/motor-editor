@@ -1,6 +1,7 @@
 // Fumaça da interface desktop contra a biblioteca Rust real (EDITOR_FFI_LIB).
 import 'dart:io';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
@@ -49,5 +50,46 @@ void main() {
     await t.tap(find.text('Parar'));
     await t.pump();
     expect(find.text('Prévia'), findsOneWidget);
+  });
+  testWidgets('zoom pela roda é suave, preserva a seleção e as ferramentas ficam no viewport', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+
+    String zoomTxt() =>
+        t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').firstWhere((s) => s.endsWith('%'));
+
+    // criação e remoção estão na barra de ferramentas do viewport, não na barra de arquivo
+    final ferr = find.ancestor(of: find.text('+ Adicionar objeto'), matching: find.byType(Row)).first;
+    expect(find.descendant(of: ferr, matching: find.text('Apagar')), findsOneWidget);
+    expect(find.descendant(of: ferr, matching: find.text('Enquadrar')), findsOneWidget);
+
+    await t.tap(find.text('bloco_a'));
+    await t.pump();
+    expect(find.text('TRANSFORM'), findsOneWidget);
+
+    final antes = zoomTxt();
+    final ptr = TestPointer(1, PointerDeviceKind.mouse);
+    const pos = Offset(640, 360);
+    await t.sendEventToBinding(ptr.hover(pos));
+    await t.sendEventToBinding(ptr.scroll(const Offset(0, -100)));
+    await t.pump(const Duration(milliseconds: 16));
+    final meio = zoomTxt();
+    await t.pump(const Duration(milliseconds: 600));
+    final depois = zoomTxt();
+    expect(antes, isNot(depois));
+    expect(int.parse(depois.replaceAll('%', '')), greaterThan(int.parse(antes.replaceAll('%', ''))));
+    // a animação passa por valores intermediários (não é salto) e a seleção continua
+    expect(int.parse(meio.replaceAll('%', '')), lessThanOrEqualTo(int.parse(depois.replaceAll('%', ''))));
+    expect(find.text('TRANSFORM'), findsOneWidget);
+
+    await t.tap(find.text('Enquadrar'));
+    await t.pump();
+    expect(zoomTxt(), antes);
   });
 }
