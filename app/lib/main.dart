@@ -842,7 +842,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               final x = cenas[i];
               final s = x.nome == nome;
               return GestureDetector(
-                onTap: () => setState(() => cenaSel = x.nome),
+                onTapDown: (_) => setState(() => cenaSel = x.nome),
                 onDoubleTap: () => _cenaAbrir(x.nome),
                 child: Container(
                   decoration: BoxDecoration(
