@@ -645,7 +645,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _duplicarSel() {
     final s = sel;
     if (previa || s == null) return;
-    _tentar(() => sel = ed.duplicar(s), nomesTambem: true);
+    // Raiz: duplica a hierarquia inteira. Com Pai: duplica como irmã (mesmo Pai). A regra é do Rust; aqui só se escolhe a operação.
+    _tentar(() => sel = ed.pai(s) == 0 ? ed.duplicar(s) : ed.duplicarComoIrmao(s), nomesTambem: true);
     _focoVp.requestFocus();
   }
 

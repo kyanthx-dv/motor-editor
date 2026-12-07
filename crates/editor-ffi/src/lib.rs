@@ -338,6 +338,44 @@ pub unsafe extern "C" fn ef_duplicar(
     })
 }
 
+/// Duplica uma entidade que tem Pai como irmã: a cópia mantém o mesmo Pai, leva os descendentes e é deslocada por
+/// `(dx, dy)`; devolve o novo ID. `EF_RECUSADO` para entidade raiz (use `ef_duplicar`).
+///
+/// # Safety
+/// `e` válido; `out_id` aponta para um `u64` gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_duplicar_como_irmao(
+    e: *mut Editor,
+    id: u64,
+    dx: f64,
+    dy: f64,
+    out_id: *mut u64,
+) -> c_int {
+    if out_id.is_null() {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        let novo = editar(ed, |d| d.duplicar_como_irmao(id, dx, dy))?;
+        *out_id = novo;
+        Ok(())
+    })
+}
+
+/// `Pai` da entidade em `out_pai`: o ID do pai, ou 0 se é raiz (os ids começam em 1).
+///
+/// # Safety
+/// `e` válido; `out_pai` aponta para um `u64` gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_pai(e: *mut Editor, id: u64, out_pai: *mut u64) -> c_int {
+    if out_pai.is_null() {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        *out_pai = recusa(ed.doc.pai(id))?.unwrap_or(0);
+        Ok(())
+    })
+}
+
 /// # Safety
 /// `e` válido.
 #[no_mangle]

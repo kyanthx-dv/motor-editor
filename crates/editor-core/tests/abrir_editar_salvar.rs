@@ -127,9 +127,9 @@ fn duplicar_hierarquia_de_tres_niveis() {
       "entidades": [
         { "id": 1, "nome": "pai", "Transform": { "x": 100.0, "y": 100.0, "rot": 7 },
           "Retangulo": { "w": 10, "h": 10, "cor": [1, 2, 3] }, "Attr": { "k": "pai" }, "Futuro": [1, 2] },
-        { "id": 2, "nome": "filho", "Pai": { "id": 1, "extra": true }, "Transform": { "x": 110.0, "y": 100.0 },
+        { "id": 2, "nome": "filho", "Pai": { "id": 1, "extra": true, "dx": 10.0, "dy": 0.0 }, "Transform": { "x": 110.0, "y": 100.0 },
           "Retangulo": { "w": 8, "h": 8, "cor": [4, 5, 6] }, "Etiquetas": ["a"] },
-        { "id": 3, "nome": "neto", "Pai": { "id": 2 }, "Transform": { "x": 120.0, "y": 105.0 },
+        { "id": 3, "nome": "neto", "Pai": { "id": 2, "dx": 10.0, "dy": 5.0 }, "Transform": { "x": 120.0, "y": 105.0 },
           "Retangulo": { "w": 6, "h": 6, "cor": [7, 8, 9] }, "estado": { "n": 1 } }
       ]
     }"#;
@@ -301,4 +301,178 @@ fn posicao_e_o_centro_do_retangulo() {
     assert_eq!(v.retangulo(), (90.0, 70.0, 20.0, 20.0));
     d.definir_tamanho(id, 60, 40).unwrap();
     assert_eq!(d.vista(id).unwrap().retangulo(), (70.0, 60.0, 60.0, 40.0));
+}
+
+const ARVORE: &str = r#"{
+  "versao": 1,
+  "entidades": [
+    { "id": 1, "nome": "pai", "Transform": { "x": 100.0, "y": 100.0 }, "Retangulo": { "w": 10, "h": 10, "cor": [1, 2, 3] } },
+    { "id": 2, "nome": "filho", "Pai": { "id": 1, "extra": true, "dx": 10.0, "dy": 0.0 }, "Transform": { "x": 110.0, "y": 100.0, "rot": 7 },
+      "Retangulo": { "w": 8, "h": 8, "cor": [4, 5, 6] }, "Attr": { "k": "filho" }, "Futuro": [1, 2], "Etiquetas": ["a"] },
+    { "id": 3, "nome": "neto", "Pai": { "id": 2, "dx": 10.0, "dy": 5.0 }, "Transform": { "x": 120.0, "y": 105.0 },
+      "Retangulo": { "w": 6, "h": 6, "cor": [7, 8, 9] }, "estado": { "n": 1 } },
+    { "id": 4, "nome": "irmao", "Pai": { "id": 1, "dx": -10.0, "dy": 0.0 }, "Transform": { "x": 90.0, "y": 100.0 },
+      "Retangulo": { "w": 5, "h": 5, "cor": [9, 9, 9] } }
+  ]
+}"#;
+
+fn xy(e: &Value) -> (f64, f64) {
+    (
+        e["Transform"]["x"].as_f64().unwrap(),
+        e["Transform"]["y"].as_f64().unwrap(),
+    )
+}
+
+#[test]
+fn irmao_de_filho_simples_mantem_o_mesmo_pai_e_preserva_tudo() {
+    let mut d = Documento::de_texto(ARVORE).unwrap();
+    let originais: Vec<Value> = (1..=4).map(|i| entidade(&d, i)).collect();
+    let novo = d.duplicar_como_irmao(4, 20.0, 20.0).unwrap();
+    assert_eq!(novo, 5, "id novo = maior + 1");
+    assert_eq!(d.len(), 5);
+    assert!(d.alterado());
+    for (i, o) in originais.iter().enumerate() {
+        assert_eq!(&entidade(&d, i as u64 + 1), o, "original {} mudou", i + 1);
+    }
+    let c = entidade(&d, 5);
+    assert_eq!(c["nome"], "irmao");
+    assert_eq!(c["Pai"]["id"], 1, "mesmo Pai");
+    // o runtime posiciona o filho por pai + (dx, dy): o offset acompanha o deslocamento da cópia
+    assert_eq!(
+        (c["Pai"]["dx"].as_f64(), c["Pai"]["dy"].as_f64()),
+        (Some(10.0), Some(20.0))
+    );
+    assert_eq!(
+        (
+            entidade(&d, 4)["Pai"]["dx"].as_f64(),
+            entidade(&d, 4)["Pai"]["dy"].as_f64()
+        ),
+        (Some(-10.0), Some(0.0))
+    );
+    assert_eq!(c["Retangulo"], originais[3]["Retangulo"]);
+    assert_eq!(xy(&c), (110.0, 120.0));
+    // o pai não foi duplicado nem movido
+    assert_eq!(xy(&entidade(&d, 1)), (100.0, 100.0));
+    assert_eq!(d.pai(5).unwrap(), Some(1));
+}
+
+#[test]
+fn irmao_de_filho_com_neto_copia_a_subarvore_ligada_a_copia() {
+    let mut d = Documento::de_texto(ARVORE).unwrap();
+    let originais: Vec<Value> = (1..=4).map(|i| entidade(&d, i)).collect();
+    let novo = d.duplicar_como_irmao(2, 20.0, 20.0).unwrap();
+    assert_eq!(novo, 5);
+    assert_eq!(d.len(), 6);
+    for (i, o) in originais.iter().enumerate() {
+        assert_eq!(&entidade(&d, i as u64 + 1), o, "original {} mudou", i + 1);
+    }
+    let (filho, neto) = (entidade(&d, 5), entidade(&d, 6));
+    // a cópia do filho continua sob o MESMO pai (1); o neto copiado fica sob a cópia do filho, não sob o original
+    assert_eq!(filho["Pai"]["id"], 1);
+    assert_eq!(neto["Pai"]["id"], 5);
+    assert_ne!(neto["Pai"]["id"], 2);
+    // offset do filho copiado ganha o deslocamento; o do neto (relativo ao filho) não muda
+    assert_eq!(
+        (filho["Pai"]["dx"].as_f64(), filho["Pai"]["dy"].as_f64()),
+        (Some(30.0), Some(20.0))
+    );
+    assert_eq!(
+        (neto["Pai"]["dx"].as_f64(), neto["Pai"]["dy"].as_f64()),
+        (Some(10.0), Some(5.0))
+    );
+    assert_eq!(filho["nome"], "filho");
+    assert_eq!(neto["nome"], "neto");
+    // deslocamento nos dois níveis; o pai fica onde estava
+    assert_eq!(xy(&filho), (130.0, 120.0));
+    assert_eq!(xy(&neto), (140.0, 125.0));
+    assert_eq!(xy(&entidade(&d, 1)), (100.0, 100.0));
+}
+
+#[test]
+fn irmao_preserva_campos_desconhecidos() {
+    let mut d = Documento::de_texto(ARVORE).unwrap();
+    let o = entidade(&d, 2);
+    d.duplicar_como_irmao(2, 20.0, 20.0).unwrap();
+    let c = entidade(&d, 5);
+    assert_eq!(c["Transform"]["rot"], 7);
+    assert_eq!(c["Pai"]["extra"], true);
+    assert_eq!(c["Attr"], o["Attr"]);
+    assert_eq!(c["Futuro"], o["Futuro"]);
+    assert_eq!(c["Etiquetas"], o["Etiquetas"]);
+    assert_eq!(c["Retangulo"], o["Retangulo"]);
+    assert_eq!(entidade(&d, 6)["estado"], entidade(&d, 3)["estado"]);
+}
+
+#[test]
+fn irmao_gera_ids_sem_colisao_em_copias_repetidas() {
+    let mut d = Documento::de_texto(ARVORE).unwrap();
+    let mut vistos: Vec<u64> = vec![1, 2, 3, 4];
+    for _ in 0..3 {
+        let n = d.duplicar_como_irmao(2, 20.0, 20.0).unwrap();
+        for id in [n, n + 1] {
+            assert!(!vistos.contains(&id), "id {id} repetido");
+            vistos.push(id);
+        }
+    }
+    // duplicar a cópia (que também tem Pai) segue valendo
+    let copia = *vistos.iter().rev().nth(1).unwrap();
+    let n = d.duplicar_como_irmao(copia, 20.0, 20.0).unwrap();
+    assert!(!vistos.contains(&n));
+    let ids: Vec<u64> = d.json()["entidades"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["id"].as_u64().unwrap())
+        .collect();
+    let mut unicos = ids.clone();
+    unicos.sort();
+    unicos.dedup();
+    assert_eq!(unicos.len(), ids.len(), "há ids duplicados: {ids:?}");
+}
+
+#[test]
+fn irmao_so_vale_para_entidade_com_pai_e_erros_nao_mudam_nada() {
+    let mut d = Documento::de_texto(ARVORE).unwrap();
+    let antes = d.para_texto();
+    // raiz: a regra é recusar (use `duplicar`)
+    let e = d.duplicar_como_irmao(1, 20.0, 20.0).unwrap_err();
+    assert!(e.contains("raiz"), "{e}");
+    assert!(d.duplicar_como_irmao(999, 20.0, 20.0).is_err());
+    assert!(d.duplicar_como_irmao(2, f64::NAN, 0.0).is_err());
+    assert!(d.duplicar_como_irmao(2, 0.0, f64::INFINITY).is_err());
+    assert_eq!(d.para_texto(), antes);
+    assert!(!d.alterado());
+    // e o inverso: `duplicar` continua recusando quem tem Pai
+    assert!(d.duplicar(2, 20.0, 20.0).unwrap_err().contains("tem Pai"));
+    // `duplicar` da raiz continua copiando a hierarquia inteira (1, 2, 3, 4)
+    assert_eq!(d.duplicar(1, 20.0, 20.0).unwrap(), 5);
+    assert_eq!(d.len(), 8);
+    assert_eq!(d.pai(1).unwrap(), None);
+    assert!(d.pai(999).is_err());
+}
+
+#[test]
+fn irmao_com_pai_que_gira_ajusta_o_offset_pela_rotacao_inversa() {
+    // pai girado 90° e filho com Pai.girar: um deslocamento de mundo (20, 0) vira offset local (0, -20)
+    let json = r#"{ "versao": 1, "entidades": [
+      { "id": 1, "nome": "pai", "Transform": { "x": 0.0, "y": 0.0, "rot": 1.5707963267948966 } },
+      { "id": 2, "nome": "filho", "Pai": { "id": 1, "dx": 5.0, "dy": 0.0, "girar": true },
+        "Transform": { "x": 0.0, "y": 5.0 } } ] }"#;
+    let mut d = Documento::de_texto(json).unwrap();
+    let novo = d.duplicar_como_irmao(2, 20.0, 0.0).unwrap();
+    let c = entidade(&d, novo);
+    let (dx, dy) = (
+        c["Pai"]["dx"].as_f64().unwrap(),
+        c["Pai"]["dy"].as_f64().unwrap(),
+    );
+    assert!(
+        (dx - 5.0).abs() < 1e-9 && (dy + 20.0).abs() < 1e-9,
+        "offset {dx},{dy}"
+    );
+    assert_eq!(c["Pai"]["girar"], true);
+    assert_eq!(
+        xy(&c),
+        (20.0, 5.0),
+        "Transform recebe o deslocamento de mundo"
+    );
 }

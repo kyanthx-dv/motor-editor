@@ -281,4 +281,45 @@ void main() {
     await t.pump();
     expect(ed.cenas().map((c) => c.nome), ['menu']);
   });
+
+  testWidgets('duplicar: filho vira irmão (mesmo Pai) e raiz leva a hierarquia', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    final n0 = ed.itensDocumento().n;
+
+    // espada (12) tem Pai (heroi, 11): o mesmo botão duplica como irmã e a cópia fica selecionada
+    await t.tap(find.text('espada'));
+    await t.pump();
+    await t.tap(find.text('Duplicar'));
+    await t.pump();
+    expect(ed.itensDocumento().n, n0 + 1);
+    final copia = ed.nomesDocumento().length - 1;
+    expect(ed.nomesDocumento()[copia], 'espada');
+    expect(ed.pai(13), 11);
+    expect(ed.pai(11), 0);
+    expect(ed.alterado, isTrue);
+
+    // heroi (raiz): leva a hierarquia (heroi, espada e a cópia da espada = 3 novas entidades)
+    await t.tap(find.text('heroi'));
+    await t.pump();
+    await t.tap(find.text('Duplicar'));
+    await t.pump();
+    expect(ed.itensDocumento().n, n0 + 1 + 3);
+
+    // com a prévia ativa, o botão fica desativado
+    await t.tap(find.text('Prévia'));
+    await t.pump(const Duration(milliseconds: 100));
+    final antes = ed.itensDocumento().n;
+    await t.tap(find.text('Duplicar'), warnIfMissed: false);
+    await t.pump();
+    expect(ed.itensDocumento().n, antes);
+    await t.tap(find.text('Parar'));
+    await t.pump();
+  });
 }
