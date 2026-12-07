@@ -104,6 +104,48 @@ fn criar_e_apagar() {
 }
 
 #[test]
+fn undo_redo_apagar_e_nova_edicao_limpa_refazer() {
+    let e = ef_novo();
+    let mut id = 0;
+    unsafe {
+        assert_eq!(ef_pode_desfazer(e), 0);
+        assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK);
+        assert_eq!(ef_pode_desfazer(e), 1);
+        assert_eq!(ef_apagar(e, id), EF_OK);
+        assert!(itens(e, false).1.is_empty());
+        assert_eq!(ef_desfazer(e), EF_OK);
+        assert_eq!(itens(e, false).1.len(), ITEM_FLOATS as usize);
+        assert_eq!(ef_pode_refazer(e), 1);
+        assert_eq!(ef_mover(e, 999, 1.0, 1.0), EF_RECUSADO);
+        assert_eq!(ef_refazer(e), EF_OK);
+        assert!(itens(e, false).1.is_empty());
+        assert_eq!(ef_desfazer(e), EF_OK);
+        assert_eq!(ef_criar(e, 30.0, 40.0, &mut id), EF_OK);
+        assert_eq!(ef_pode_refazer(e), 0);
+        ef_liberar(e);
+    }
+}
+
+#[test]
+fn undo_respeita_o_estado_de_nao_salvo_do_ultimo_salvamento() {
+    let e = ef_novo();
+    let mut id = 0;
+    let dir = tempfile::tempdir().unwrap();
+    let caminho = dir.path().join("cena.json").to_string_lossy().into_owned();
+    unsafe {
+        assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK);
+        assert_eq!(ef_salvar(e, caminho.as_ptr(), caminho.len()), EF_OK);
+        assert_eq!(ef_mover(e, id, 50.0, 60.0), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        assert_eq!(ef_desfazer(e), EF_OK);
+        assert_eq!(ef_alterado(e), 0);
+        assert_eq!(ef_refazer(e), EF_OK);
+        assert_eq!(ef_alterado(e), 1);
+        ef_liberar(e);
+    }
+}
+
+#[test]
 fn duplicar_pela_abi_devolve_novo_id_e_preserva_hierarquia() {
     let e = ef_novo();
     assert_eq!(abrir(e, &fixture()), EF_OK);

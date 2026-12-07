@@ -15,7 +15,7 @@ crate-type = ["cdylib", "rlib"]
 editor-core = { path = "../editor-core" }
 editor-previa = { path = "../editor-previa" }
 editor-validador = { path = "../editor-validador" }
+serde_json = "1"
 
 [dev-dependencies]
 tempfile = "3"
-serde_json = "1"

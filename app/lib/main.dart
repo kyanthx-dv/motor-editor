@@ -636,10 +636,36 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _apagarSel() {
+    _confirmarApagar();
+  }
+
+  Future<void> _confirmarApagar() async {
     final s = sel;
     if (previa || s == null) return;
+    final confirmar = await showDialog<bool>(
+      context: context,
+      builder: (_) => AlertDialog(
+        title: const Text('Apagar objeto?'),
+        content: const Text('O objeto selecionado e seus dependentes serão apagados.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Apagar')),
+        ],
+      ),
+    );
+    if (!mounted || confirmar != true || previa || sel != s) return;
     sel = null;
     _tentar(() => ed.apagar(s), nomesTambem: true);
+  }
+
+  void _desfazer() {
+    if (previa || !ed.podeDesfazer) return;
+    _tentar(ed.desfazer, nomesTambem: true);
+  }
+
+  void _refazer() {
+    if (previa || !ed.podeRefazer) return;
+    _tentar(ed.refazer, nomesTambem: true);
   }
 
   void _duplicarSel() {
@@ -820,6 +846,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           Botao('Duplicar', onPressed: (previa || sel == null) ? null : _duplicarSel, dica: 'Ctrl+D'),
           const SizedBox(width: 4),
           Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
+          const SizedBox(width: 10),
+          Botao('Desfazer', onPressed: (previa || !ed.podeDesfazer) ? null : _desfazer, dica: 'Ctrl+Z'),
+          const SizedBox(width: 4),
+          Botao('Refazer', onPressed: (previa || !ed.podeRefazer) ? null : _refazer, dica: 'Ctrl+Y'),
           const Spacer(),
           Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
           const SizedBox(width: 4),
@@ -955,6 +985,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           bindings: {
             const SingleActivator(LogicalKeyboardKey.delete): _apagarSel,
             const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicarSel,
+            const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _desfazer,
+            const SingleActivator(LogicalKeyboardKey.keyY, control: true): _refazer,
             const SingleActivator(LogicalKeyboardKey.escape): _esc,
             const SingleActivator(LogicalKeyboardKey.home): _enquadrar,
           },
