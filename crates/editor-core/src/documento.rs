@@ -258,6 +258,81 @@ impl Documento {
             .ok_or_else(|| format!("entidade {id} não existe"))
     }
 
+    fn posicao(&self, id: u64) -> R<(f64, f64)> {
+        let e = self
+            .ents()
+            .iter()
+            .find(|e| Self::id_de(e) == Some(id))
+            .ok_or_else(|| format!("entidade {id} não existe"))?;
+        match e.get("Transform").and_then(Value::as_object) {
+            Some(t) => Ok((num(t, "x"), num(t, "y"))),
+            None => Err(format!("a entidade {id} não tem Transform")),
+        }
+    }
+
+    /// Muda o Pai de `id` (`None` = vira raiz) SEM mexer na posição visual: o `Transform` fica como está e o offset
+    /// `Pai.dx/dy` é recalculado para que `pai + offset` continue caindo no mesmo lugar (com `Pai.girar`, o offset
+    /// é a rotação inversa do `rot` do pai). Campos desconhecidos do `Pai` antigo são preservados. Os descendentes de
+    /// `id` não mudam (seus offsets são relativos a `id`, que não se move). Recusa: entidade inexistente ou sem
+    /// `Transform`, pai inexistente ou sem `Transform`, ser pai de si mesma e ciclo (pai que é descendente de `id`).
+    pub fn definir_pai(&mut self, id: u64, pai: Option<u64>) -> R<()> {
+        let (ex, ey) = self.posicao(id)?;
+        let atual = self.pai(id)?;
+        let novo = match pai {
+            None => None,
+            Some(p) => {
+                if p == id {
+                    return Err(format!("a entidade {id} não pode ser pai de si mesma"));
+                }
+                let (px, py) = self.posicao(p).map_err(|e| format!("pai inválido: {e}"))?;
+                if self.com_descendentes(id).contains(&p) {
+                    return Err(format!(
+                        "ciclo: a entidade {p} é descendente de {id} e não pode ser o pai dela"
+                    ));
+                }
+                let prot = self
+                    .ents()
+                    .iter()
+                    .find(|e| Self::id_de(e) == Some(p))
+                    .and_then(|e| e.get("Transform"))
+                    .and_then(|t| t.get("rot"))
+                    .and_then(Value::as_f64)
+                    .unwrap_or(0.0);
+                Some((p, px, py, prot))
+            }
+        };
+        // Só depois de validar o pai pedido: repetir um `Pai.id` que não existe (ou sem `Transform`) também é recusado.
+        if atual == pai {
+            return Ok(());
+        }
+        let e = self.ent_mut(id)?;
+        match novo {
+            None => {
+                e.remove("Pai");
+            }
+            Some((p, px, py, prot)) => {
+                let mut pai_obj = match e.get("Pai") {
+                    Some(Value::Object(m)) => m.clone(),
+                    _ => Map::new(),
+                };
+                let (wx, wy) = (ex - px, ey - py);
+                let girar = matches!(pai_obj.get("girar"), Some(Value::Bool(true)));
+                let (lx, ly) = if girar {
+                    let (c, sn) = (prot.cos(), prot.sin());
+                    (wx * c + wy * sn, -wx * sn + wy * c)
+                } else {
+                    (wx, wy)
+                };
+                pai_obj.insert("id".into(), json!(p));
+                pai_obj.insert("dx".into(), json!(lx));
+                pai_obj.insert("dy".into(), json!(ly));
+                e.insert("Pai".into(), Value::Object(pai_obj));
+            }
+        }
+        self.tocou();
+        Ok(())
+    }
+
     /// Duplica uma entidade RAIZ e todos os seus descendentes, deslocando a cópia por `(dx, dy)`.
     ///
     /// Preserva os campos que o editor não conhece. IDs e referências `Pai` internas são remapeados para os novos

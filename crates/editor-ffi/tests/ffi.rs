@@ -158,6 +158,38 @@ fn duplicar_como_irmao_pela_abi() {
 }
 
 #[test]
+fn definir_pai_pela_abi() {
+    let e = ef_novo();
+    assert_eq!(abrir(e, &fixture()), EF_OK);
+    let mut pai = 99u64;
+    unsafe {
+        // heroi(11) e bloco_a(1) são raízes; a espada(12) é filha do heroi
+        assert_eq!(ef_definir_pai(e, 1, 11), EF_OK);
+        assert_eq!(ef_pai(e, 1, &mut pai), EF_OK);
+        assert_eq!(pai, 11);
+        assert_eq!(ef_alterado(e), 1);
+        // a posição visual não mudou (bloco_a: centro 200,330, 60x40 -> topo-esquerda 170,310)
+        let (_, it) = itens(e, false);
+        let b = it
+            .chunks(ITEM_FLOATS as usize)
+            .find(|c| c[0] == 1.0)
+            .unwrap();
+        assert_eq!((b[1], b[2]), (170.0, 310.0));
+        // ciclo: o heroi não pode ser filho do próprio descendente
+        assert_eq!(ef_definir_pai(e, 11, 1), EF_RECUSADO);
+        assert_eq!(ef_definir_pai(e, 11, 12), EF_RECUSADO);
+        assert!(erro(e).contains("ciclo"));
+        // tirar do pai (0 = raiz)
+        assert_eq!(ef_definir_pai(e, 1, 0), EF_OK);
+        assert_eq!(ef_pai(e, 1, &mut pai), EF_OK);
+        assert_eq!(pai, 0);
+        assert_eq!(ef_alterado(e), 0, "voltou ao estado salvo");
+        assert_eq!(ef_definir_pai(e, 999, 11), EF_RECUSADO);
+        ef_liberar(e);
+    }
+}
+
+#[test]
 fn erros_tem_codigo_e_mensagem_recuperavel() {
     let e = ef_novo();
     let c = "/nao/existe/cena.json";

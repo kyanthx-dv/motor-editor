@@ -1049,3 +1049,16 @@ pub unsafe extern "C" fn ef_cena_definir_inicial(e: *mut Editor, p: *const u8, n
         recusa(proj.definir_cena_inicial(nome))
     })
 }
+
+/// Muda o Pai de `id` sem mexer na posição visual; `pai == 0` tira a entidade do pai (vira raiz). `EF_RECUSADO` para
+/// ciclo, pai inexistente ou sem `Transform`, ou entidade inexistente.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_definir_pai(e: *mut Editor, id: u64, pai: u64) -> c_int {
+    com(e, |ed| {
+        let p = if pai == 0 { None } else { Some(pai) };
+        editar(ed, |d| d.definir_pai(id, p))
+    })
+}
