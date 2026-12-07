@@ -49,6 +49,20 @@ void main() {
 
     await t.tap(find.text('Apagar'));
     await t.pump();
+    expect(find.text('APAGAR OBJETO'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pump();
+    expect(ed.itensDocumento().n, antes + 1);
+    await t.tap(find.text('Apagar'));
+    await t.pump();
+    await t.tap(find.text('Apagar').last);
+    await t.pump();
+    expect(ed.itensDocumento().n, antes);
+    await t.tap(find.text('Desfazer'));
+    await t.pump();
+    expect(ed.itensDocumento().n, antes + 1);
+    await t.tap(find.text('Refazer'));
+    await t.pump();
     expect(ed.itensDocumento().n, antes);
 
     await t.tap(find.text('Prévia'));
@@ -123,6 +137,8 @@ void main() {
     await criar();
     expect(find.textContaining('não salvo'), findsOneWidget);
     await t.tap(find.text('Apagar'));
+    await t.pump();
+    await t.tap(find.text('Apagar').last);
     await t.pump();
     expect(find.textContaining('não salvo'), findsNothing);
 

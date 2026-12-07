@@ -67,6 +67,7 @@ pub const EF_NAO_ENCONTRADO: c_int = 5;
 
 const MAX_PASSOS: u32 = 4;
 const MAX_ATRASO: f64 = 0.25;
+const MAX_HISTORICO: usize = 100;
 
 pub struct Editor {
     doc: Documento,
@@ -85,6 +86,8 @@ pub struct Editor {
     undo: Vec<Value>,
     /// Snapshots retirados pelo desfazer, para refazer.
     redo: Vec<Value>,
+    /// Snapshot inicial de uma edição contínua (por exemplo, um arrasto do mouse).
+    grupo: Option<Value>,
     quebrado: bool,
 }
 
@@ -148,16 +151,24 @@ fn editar<T>(
     ed.previa = None;
     ed.acc = 0.0;
     let resultado = recusa(f(&mut ed.doc));
-    if resultado.is_ok() && !ed.doc.mesmo_conteudo(&antes) {
-        ed.undo.push(antes);
-        ed.redo.clear();
+    if resultado.is_ok() && !ed.doc.mesmo_conteudo(&antes) && ed.grupo.is_none() {
+        registrar_undo(ed, antes);
     }
     resultado
+}
+
+fn registrar_undo(ed: &mut Editor, antes: Value) {
+    ed.undo.push(antes);
+    if ed.undo.len() > MAX_HISTORICO {
+        ed.undo.remove(0);
+    }
+    ed.redo.clear();
 }
 
 fn limpar_historico(ed: &mut Editor) {
     ed.undo.clear();
     ed.redo.clear();
+    ed.grupo = None;
 }
 
 #[no_mangle]
@@ -202,6 +213,7 @@ pub extern "C" fn ef_novo() -> *mut Editor {
             recentes: None,
             undo: Vec::new(),
             redo: Vec::new(),
+            grupo: None,
             quebrado: false,
         }))
     })
@@ -336,6 +348,38 @@ pub unsafe extern "C" fn ef_pode_refazer(e: *mut Editor) -> c_int {
     }
 }
 
+/// Começa uma edição contínua. Alterações feitas até `ef_historico_concluir` viram uma única entrada.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_historico_iniciar(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        if ed.grupo.is_some() {
+            return Err((EF_RECUSADO, "já há uma edição contínua em andamento".to_string()));
+        }
+        ed.grupo = Some(ed.doc.json().clone());
+        Ok(())
+    })
+}
+
+/// Finaliza uma edição contínua, registrando no máximo uma entrada se o conteúdo mudou.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_historico_concluir(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        let Some(antes) = ed.grupo.take() else {
+            return Ok(());
+        };
+        if !ed.doc.mesmo_conteudo(&antes) {
+            registrar_undo(ed, antes);
+        }
+        Ok(())
+    })
+}
+
 /// Desfaz a última edição que mudou o documento.
 ///
 /// # Safety
@@ -353,6 +397,9 @@ pub unsafe extern "C" fn ef_desfazer(e: *mut Editor) -> c_int {
             return Err((EF_RECUSADO, m));
         }
         ed.redo.push(atual);
+        if ed.redo.len() > MAX_HISTORICO {
+            ed.redo.remove(0);
+        }
         ed.previa = None;
         ed.acc = 0.0;
         Ok(())
@@ -376,6 +423,9 @@ pub unsafe extern "C" fn ef_refazer(e: *mut Editor) -> c_int {
             return Err((EF_RECUSADO, m));
         }
         ed.undo.push(atual);
+        if ed.undo.len() > MAX_HISTORICO {
+            ed.undo.remove(0);
+        }
         ed.previa = None;
         ed.acc = 0.0;
         Ok(())

@@ -644,13 +644,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (previa || s == null) return;
     final confirmar = await showDialog<bool>(
       context: context,
-      builder: (_) => AlertDialog(
-        title: const Text('Apagar objeto?'),
-        content: const Text('O objeto selecionado e seus dependentes serão apagados.'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancelar')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('Apagar')),
-        ],
+      builder: (_) => const _DialogoConfirmar(
+        titulo: 'APAGAR OBJETO',
+        texto: 'Apagar o objeto selecionado e seus dependentes? Essa ação poderá ser desfeita.',
+        rotuloOk: 'Apagar',
       ),
     );
     if (!mounted || confirmar != true || previa || sel != s) return;
@@ -710,6 +707,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         sel = id;
         prop = id == null ? null : ed.propriedades(id);
         _arrastando = id != null;
+        if (_arrastando) ed.iniciarHistorico();
         if (prop != null) _agarre = Offset(p.dx - prop!.x, p.dy - prop!.y);
       } on ErroEditor catch (er) {
         _msg(er.mensagem, erro: true);
@@ -734,6 +732,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _soltar() {
+    if (_arrastando) {
+      try {
+        ed.concluirHistorico();
+      } on ErroEditor catch (er) {
+        _msg(er.mensagem, erro: true);
+      }
+    }
     _panning = false;
     _arrastando = false;
   }

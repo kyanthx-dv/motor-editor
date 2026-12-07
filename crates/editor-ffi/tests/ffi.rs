@@ -146,6 +146,46 @@ fn undo_respeita_o_estado_de_nao_salvo_do_ultimo_salvamento() {
 }
 
 #[test]
+fn historico_agrupa_movimentos_continuos_em_uma_entrada() {
+    let e = ef_novo();
+    let mut id = 0;
+    unsafe {
+        assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK);
+        assert_eq!(ef_historico_iniciar(e), EF_OK);
+        assert_eq!(ef_mover(e, id, 20.0, 30.0), EF_OK);
+        assert_eq!(ef_mover(e, id, 30.0, 40.0), EF_OK);
+        assert_eq!(ef_mover(e, id, 40.0, 50.0), EF_OK);
+        assert_eq!(ef_historico_concluir(e), EF_OK);
+        assert_eq!(ef_desfazer(e), EF_OK);
+        let mut p = [0f64; 9];
+        assert_eq!(ef_propriedades(e, id, p.as_mut_ptr(), 9), EF_OK);
+        assert_eq!((p[0], p[1]), (10.0, 20.0));
+        assert_eq!(ef_pode_desfazer(e), 1, "a criação continua sendo uma entrada separada");
+        ef_liberar(e);
+    }
+}
+
+#[test]
+fn historico_mantem_no_maximo_cem_entradas() {
+    let e = ef_novo();
+    let mut id = 0;
+    unsafe {
+        assert_eq!(ef_criar(e, 0.0, 0.0, &mut id), EF_OK);
+        for i in 1..=101 {
+            assert_eq!(ef_mover(e, id, i as f64, 0.0), EF_OK);
+        }
+        for _ in 0..100 {
+            assert_eq!(ef_desfazer(e), EF_OK);
+        }
+        assert_eq!(ef_pode_desfazer(e), 0, "a entrada mais antiga foi descartada");
+        let mut p = [0f64; 9];
+        assert_eq!(ef_propriedades(e, id, p.as_mut_ptr(), 9), EF_OK);
+        assert_eq!(p[0], 1.0);
+        ef_liberar(e);
+    }
+}
+
+#[test]
 fn duplicar_pela_abi_devolve_novo_id_e_preserva_hierarquia() {
     let e = ef_novo();
     assert_eq!(abrir(e, &fixture()), EF_OK);
