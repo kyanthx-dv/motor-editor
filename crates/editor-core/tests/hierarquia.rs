@@ -124,7 +124,10 @@ fn pai_girado_com_girar_usa_a_rotacao_inversa_e_mantem_a_posicao() {
         e["Pai"]["dy"].as_f64().unwrap(),
     );
     assert!(perto(dx, 0.0) && perto(dy, -20.0), "{dx},{dy}");
-    let (c, s) = (1.5707963267948966f64.cos(), 1.5707963267948966f64.sin());
+    let (c, s) = (
+        std::f64::consts::FRAC_PI_2.cos(),
+        std::f64::consts::FRAC_PI_2.sin(),
+    );
     assert!(perto(dx * c - dy * s, 20.0) && perto(dx * s + dy * c, 0.0));
     assert_eq!(e["Pai"]["girar"], true);
     assert_eq!(
