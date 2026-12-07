@@ -160,7 +160,11 @@ fn historico_agrupa_movimentos_continuos_em_uma_entrada() {
         let mut p = [0f64; 9];
         assert_eq!(ef_propriedades(e, id, p.as_mut_ptr(), 9), EF_OK);
         assert_eq!((p[0], p[1]), (10.0, 20.0));
-        assert_eq!(ef_pode_desfazer(e), 1, "a criação continua sendo uma entrada separada");
+        assert_eq!(
+            ef_pode_desfazer(e),
+            1,
+            "a criação continua sendo uma entrada separada"
+        );
         ef_liberar(e);
     }
 }
@@ -177,7 +181,11 @@ fn historico_mantem_no_maximo_cem_entradas() {
         for _ in 0..100 {
             assert_eq!(ef_desfazer(e), EF_OK);
         }
-        assert_eq!(ef_pode_desfazer(e), 0, "a entrada mais antiga foi descartada");
+        assert_eq!(
+            ef_pode_desfazer(e),
+            0,
+            "a entrada mais antiga foi descartada"
+        );
         let mut p = [0f64; 9];
         assert_eq!(ef_propriedades(e, id, p.as_mut_ptr(), 9), EF_OK);
         assert_eq!(p[0], 1.0);
