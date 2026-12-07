@@ -151,3 +151,30 @@ fn ir_e_voltar_deixa_o_documento_igual_ao_salvo() {
     assert!(!d.alterado());
     assert_eq!(ent(&d, 3)["Pai"]["dx"].as_f64(), Some(10.0));
 }
+
+#[test]
+fn repetir_um_pai_invalido_do_documento_tambem_e_recusado() {
+    // o documento já chega com Pai.id inexistente (99) ou apontando para entidade sem Transform (6)
+    let json = r#"{ "versao": 1, "entidades": [
+      { "id": 1, "nome": "a", "Transform": { "x": 0.0, "y": 0.0 } },
+      { "id": 2, "nome": "orfa", "Pai": { "id": 99, "dx": 1.0, "dy": 1.0 }, "Transform": { "x": 1.0, "y": 1.0 } },
+      { "id": 3, "nome": "sem", "Pai": { "id": 6 }, "Transform": { "x": 2.0, "y": 2.0 } },
+      { "id": 6, "nome": "sem-transform" } ] }"#;
+    let mut d = Documento::de_texto(json).unwrap();
+    let antes = d.json().clone();
+    assert!(
+        d.definir_pai(2, Some(99)).is_err(),
+        "pai inexistente, mesmo sendo o atual"
+    );
+    assert!(
+        d.definir_pai(3, Some(6)).is_err(),
+        "pai sem Transform, mesmo sendo o atual"
+    );
+    assert_eq!(d.json(), &antes);
+    assert!(!d.alterado());
+    // tirar do pai inválido ou trocar para um válido continua funcionando
+    d.definir_pai(2, None).unwrap();
+    d.definir_pai(3, Some(1)).unwrap();
+    assert_eq!(d.pai(2).unwrap(), None);
+    assert_eq!(d.pai(3).unwrap(), Some(1));
+}

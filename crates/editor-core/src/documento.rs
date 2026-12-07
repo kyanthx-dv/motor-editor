@@ -277,9 +277,7 @@ impl Documento {
     /// `Transform`, pai inexistente ou sem `Transform`, ser pai de si mesma e ciclo (pai que é descendente de `id`).
     pub fn definir_pai(&mut self, id: u64, pai: Option<u64>) -> R<()> {
         let (ex, ey) = self.posicao(id)?;
-        if self.pai(id)? == pai {
-            return Ok(());
-        }
+        let atual = self.pai(id)?;
         let novo = match pai {
             None => None,
             Some(p) => {
@@ -303,6 +301,10 @@ impl Documento {
                 Some((p, px, py, prot))
             }
         };
+        // Só depois de validar o pai pedido: repetir um `Pai.id` que não existe (ou sem `Transform`) também é recusado.
+        if atual == pai {
+            return Ok(());
+        }
         let e = self.ent_mut(id)?;
         match novo {
             None => {
