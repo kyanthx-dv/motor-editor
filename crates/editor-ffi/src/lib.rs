@@ -356,7 +356,10 @@ pub unsafe extern "C" fn ef_pode_refazer(e: *mut Editor) -> c_int {
 pub unsafe extern "C" fn ef_historico_iniciar(e: *mut Editor) -> c_int {
     com(e, |ed| {
         if ed.grupo.is_some() {
-            return Err((EF_RECUSADO, "já há uma edição contínua em andamento".to_string()));
+            return Err((
+                EF_RECUSADO,
+                "já há uma edição contínua em andamento".to_string(),
+            ));
         }
         ed.grupo = Some(ed.doc.json().clone());
         Ok(())
