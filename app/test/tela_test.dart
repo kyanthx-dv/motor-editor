@@ -387,6 +387,7 @@ void main() {
     await t.pump();
     expect(ed.pai(1), 0);
     expect(ed.podeDesfazer, isTrue);
+    await t.pump(const Duration(milliseconds: 400)); // encerra o temporizador do duplo clique
   });
 
   testWidgets('árvore: recolher/expandir, renomear (duplo clique e F2) e setas do teclado', (t) async {
