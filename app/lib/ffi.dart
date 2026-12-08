@@ -135,6 +135,8 @@ class EditorNativo {
       int Function(_P, int, double, double, Pointer<Uint64>)>('ef_duplicar_como_irmao');
   late final _pai = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint64>),
       int Function(_P, int, Pointer<Uint64>)>('ef_pai');
+  late final _definirPai = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint64),
+      int Function(_P, int, int)>('ef_definir_pai');
   late final _mover = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
       int Function(_P, int, double, double)>('ef_mover');
   late final _cor = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint8, Uint8, Uint8),
@@ -281,6 +283,9 @@ class EditorNativo {
     _ok(_pai(_h, id, _out64));
     return _out64.value;
   }
+
+  /// Muda o Pai de `id` sem mover visualmente; `pai == 0` tira do pai. O Rust recusa ciclos.
+  void definirPai(int id, int pai) => _ok(_definirPai(_h, id, pai));
 
   void mover(int id, double x, double y) => _ok(_mover(_h, id, x, y));
   void cor(int id, int r, int g, int b) => _ok(_cor(_h, id, r, g, b));

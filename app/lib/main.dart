@@ -245,6 +245,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   late final double telaW, telaH;
   Quadro? quadro;
   List<String> nomes = [];
+
+  /// Linhas da árvore (índice no quadro + profundidade), na ordem de exibição. Só apresentação: quem decide o
+  /// Pai, os ciclos e a posição é o `editor-core`.
+  List<({int i, int nivel})> linhas = [];
+  List<int> pais = [];
   int? sel;
   Propriedades? prop;
   bool previa = false;
@@ -313,7 +318,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _atualizar({bool nomesTambem = false}) {
     try {
       quadro = previa ? ed.itensPrevia() : ed.itensDocumento();
-      if (nomesTambem && !previa) nomes = ed.nomesDocumento();
+      if (nomesTambem && !previa) {
+        nomes = ed.nomesDocumento();
+        _montarArvore();
+      }
       final s = sel;
       prop = (s != null && !previa) ? ed.propriedades(s) : null;
     } on ErroEditor catch (e) {
@@ -322,6 +330,103 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _msg(e.mensagem, erro: true);
     }
     if (mounted) setState(() {});
+  }
+
+  void _montarArvore() {
+    final q = quadro;
+    final n = q == null ? 0 : q.n.clamp(0, nomes.length);
+    final indice = <int, int>{for (var i = 0; i < n; i++) q!.id(i): i};
+    pais = [for (var i = 0; i < n; i++) ed.pai(q!.id(i))];
+    final filhos = <int, List<int>>{};
+    final raizes = <int>[];
+    for (var i = 0; i < n; i++) {
+      final p = pais[i];
+      if (p != 0 && indice.containsKey(p)) {
+        (filhos[p] ??= []).add(i);
+      } else {
+        raizes.add(i);
+      }
+    }
+    final r = <({int i, int nivel})>[];
+    void visita(int i, int nivel) {
+      r.add((i: i, nivel: nivel));
+      for (final f in filhos[q!.id(i)] ?? const <int>[]) {
+        if (nivel < 64) visita(f, nivel + 1);
+      }
+    }
+
+    for (final i in raizes) {
+      visita(i, 0);
+    }
+    linhas = r;
+  }
+
+  /// Torna `id` filho de `pai` (0 = raiz). A posição visual é preservada pelo Rust.
+  void _reparentar(int id, int pai) {
+    if (previa || id == pai) return;
+    _tentar(() {
+      ed.definirPai(id, pai);
+      sel = id;
+    }, ok: pai == 0 ? 'Removido do pai' : 'Agora é filho de ${_nomeDe(pai)}', nomesTambem: true);
+  }
+
+  String _nomeDe(int id) {
+    final q = quadro;
+    if (q == null) return '$id';
+    for (var i = 0; i < nomes.length && i < q.n; i++) {
+      if (q.id(i) == id) return nomes[i];
+    }
+    return '$id';
+  }
+
+  Future<void> _menuDe(int id, Offset pos) async {
+    if (previa) return;
+    _selecionarId(id);
+    final tem = ed.pai(id) != 0;
+    const estilo = TextStyle(fontSize: 12);
+    final r = await showMenu<String>(
+      context: context,
+      color: Cores.painel,
+      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx + 1, pos.dy + 1),
+      items: [
+        const PopupMenuItem(value: 'dup', height: 30, child: Text('Duplicar', style: estilo)),
+        const PopupMenuItem(value: 'del', height: 30, child: Text('Apagar…', style: estilo)),
+        const PopupMenuDivider(height: 6),
+        const PopupMenuItem(value: 'filho', height: 30, child: Text('Tornar filho de…', style: estilo)),
+        PopupMenuItem(value: 'raiz', height: 30, enabled: tem, child: const Text('Remover do pai', style: estilo)),
+      ],
+    );
+    if (!mounted || r == null) return;
+    switch (r) {
+      case 'dup':
+        _duplicarSel();
+      case 'del':
+        _apagarSel();
+      case 'raiz':
+        _reparentar(id, 0);
+      case 'filho':
+        final q = quadro!;
+        final cand = <(int, String)>[
+          for (var i = 0; i < nomes.length && i < q.n; i++)
+            if (q.id(i) != id && q.id(i) != ed.pai(id)) (q.id(i), nomes[i]),
+        ];
+        if (cand.isEmpty) {
+          _msg('Não há outro objeto para ser pai', erro: true);
+          return;
+        }
+        final esc = await showMenu<int>(
+          context: context,
+          color: Cores.painel,
+          shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+          position: RelativeRect.fromLTRB(pos.dx + 20, pos.dy + 20, pos.dx + 21, pos.dy + 21),
+          items: [
+            for (final (cid, nome) in cand)
+              PopupMenuItem(value: cid, height: 28, child: Text('$nome  #$cid', style: estilo)),
+          ],
+        );
+        if (esc != null && mounted) _reparentar(id, esc);
+    }
   }
 
   void _tentar(void Function() f, {String? ok, bool nomesTambem = false}) {
@@ -937,9 +1042,60 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
+  Widget _linha(Quadro q, int i, int nivel) {
+    final id = q.id(i);
+    final nome = i < nomes.length ? nomes[i] : '';
+    final s = id == sel;
+    final conteudo = Container(
+      decoration: BoxDecoration(
+        color: s ? const Color(0xFF332C1D) : Colors.transparent,
+        border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
+      ),
+      padding: EdgeInsets.only(left: 6 + 14.0 * nivel, right: 8),
+      child: Row(children: [
+        if (nivel > 0) Text('└ ', style: mono(10, Cores.fraco)),
+        Container(width: 8, height: 8, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i))),
+        const SizedBox(width: 8),
+        Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: mono(11.5, s ? Cores.acento : Cores.texto))),
+        Text('$id', style: mono(10, Cores.fraco)),
+      ]),
+    );
+    final alvo = DragTarget<int>(
+      onWillAcceptWithDetails: (d) => !previa && d.data != id,
+      onAcceptWithDetails: (d) => _reparentar(d.data, id),
+      builder: (_, cand, __) => Container(
+        color: cand.isNotEmpty ? const Color(0xFF3A3220) : null,
+        child: conteudo,
+      ),
+    );
+    final arrastavel = previa
+        ? alvo
+        : Draggable<int>(
+            data: id,
+            maxSimultaneousDrags: 1,
+            feedback: Material(
+              color: Colors.transparent,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.acento)),
+                child: Text(nome, style: mono(11.5, Cores.acento)),
+              ),
+            ),
+            childWhenDragging: Opacity(opacity: 0.4, child: alvo),
+            child: alvo,
+          );
+    return GestureDetector(
+      onTap: () => _selecionarId(id),
+      onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
+      child: arrastavel,
+    );
+  }
+
   Widget _hierarquia() {
     final q = quadro;
     final n = (previa ? nomes.length : q?.n ?? 0).clamp(0, q?.n ?? 0);
+    // na prévia a lista é plana (cópia congelada); no documento é a árvore
+    final lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0)] : linhas;
     return Container(
       color: Cores.painel,
       child: Column(children: [
@@ -950,34 +1106,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   padding: const EdgeInsets.all(10),
                   child: Text('Cena vazia. Use “+ Retângulo”.', style: mono(11, Cores.fraco)),
                 )
-              : ListView.builder(
-                  itemCount: n,
-                  itemExtent: 22,
-                  itemBuilder: (_, i) {
-                    final id = q!.id(i);
-                    final nome = i < nomes.length ? nomes[i] : '';
-                    final s = id == sel;
-                    return GestureDetector(
-                      onTap: () => _selecionarId(id),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: s ? const Color(0xFF332C1D) : Colors.transparent,
-                          border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
-                        ),
-                        padding: const EdgeInsets.only(left: 6, right: 8),
-                        child: Row(children: [
-                          Container(
-                            width: 8,
-                            height: 8,
-                            color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i)),
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: mono(11.5, s ? Cores.acento : Cores.texto))),
-                          Text('$id', style: mono(10, Cores.fraco)),
-                        ]),
-                      ),
-                    );
-                  },
+              : DragTarget<int>(
+                  // soltar numa área livre da lista tira do pai
+                  onWillAcceptWithDetails: (d) => !previa && ed.pai(d.data) != 0,
+                  onAcceptWithDetails: (d) => _reparentar(d.data, 0),
+                  builder: (_, cand, __) => Container(
+                    decoration: BoxDecoration(
+                      border: Border.all(color: cand.isNotEmpty ? Cores.acento : Colors.transparent),
+                    ),
+                    child: ListView.builder(
+                      itemCount: lista.length,
+                      itemExtent: 22,
+                      itemBuilder: (_, k) => _linha(q!, lista[k].i, lista[k].nivel),
+                    ),
+                  ),
                 ),
         ),
       ]),
