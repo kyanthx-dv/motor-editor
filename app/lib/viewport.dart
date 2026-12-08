@@ -15,12 +15,17 @@ class PintorViewport extends CustomPainter {
     required this.telaW,
     required this.telaH,
     required this.previa,
+    this.extras = const {},
+    this.caixa,
   });
   final Quadro? quadro;
   final int? sel;
   final VistaViewport vp;
   final double telaW, telaH;
   final bool previa;
+  /// Outros ids selecionados (além de `sel`) e a caixa de seleção em curso (coordenadas de mundo).
+  final Set<int> extras;
+  final Rect? caixa;
 
   // Tudo é desenhado direto em pixels de tela, com as bordas arredondadas para pixels inteiros: linhas e retângulos
   // ficam nítidos e não "tremem" quando o zoom ou o pan mudam.
@@ -73,6 +78,30 @@ class PintorViewport extends CustomPainter {
         ..strokeWidth = 1
         ..color = previa ? Cores.ok : const Color(0xFF5A5F65),
     );
+
+    if (q != null && !previa && extras.isNotEmpty) {
+      final contorno = Paint()
+        ..isAntiAlias = false
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Cores.acento.withValues(alpha: 0.65);
+      for (var i = 0; i < q.n; i++) {
+        if (!extras.contains(q.id(i))) continue;
+        canvas.drawRect(_r(q.x(i), q.y(i), q.w(i), q.h(i)).inflate(1).deflate(0.5), contorno);
+      }
+    }
+    if (caixa != null && !previa) {
+      final c = _r(caixa!.left, caixa!.top, caixa!.width, caixa!.height);
+      canvas.drawRect(c, Paint()..color = Cores.acento.withValues(alpha: 0.12));
+      canvas.drawRect(
+        c,
+        Paint()
+          ..isAntiAlias = false
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1
+          ..color = Cores.acento,
+      );
+    }
 
     if (q != null && !previa && sel != null) {
       for (var i = 0; i < q.n; i++) {

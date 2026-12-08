@@ -446,4 +446,63 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('RENOMEAR OBJETO'), findsOneWidget);
   });
+
+  testWidgets('multisseleção: Ctrl+clique, duplicar e apagar em grupo com um único desfazer', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
+    Future<void> ctrl(LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(k);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+    }
+
+    int total() => ed.nomesDocumento().length;
+    expect(total(), 12);
+
+    // clique simples + Ctrl+clique: dois selecionados (contador do painel)
+    await t.tap(linha('bloco_a'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.tap(linha('heroi'));
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('2/12'), findsOneWidget);
+
+    // Ctrl+D duplica o grupo (bloco_a + heroi com a espada): 12 -> 15, e um único desfazer volta a 12
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(total(), 15);
+    await ctrl(LogicalKeyboardKey.keyZ);
+    expect(total(), 12);
+    await ctrl(LogicalKeyboardKey.keyY);
+    expect(total(), 15);
+    await ctrl(LogicalKeyboardKey.keyZ);
+    expect(total(), 12);
+
+    // Ctrl+A e Delete: confirma uma vez, apaga tudo, um único desfazer restaura
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(find.text('12/12'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pumpAndSettle();
+    expect(find.text('APAGAR OBJETOS'), findsOneWidget);
+    await t.tap(find.text('Apagar').last);
+    await t.pumpAndSettle();
+    expect(total(), 0);
+    await ctrl(LogicalKeyboardKey.keyZ);
+    expect(total(), 12);
+    await t.pump(const Duration(milliseconds: 400));
+  });
 }
