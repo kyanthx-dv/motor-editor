@@ -458,7 +458,7 @@ void main() {
     await t.pump();
     Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
     int total() => ed.itensDocumento().n;
-    expect(total(), 3);
+    expect(total(), 12);
 
     // clique simples + Ctrl+clique: dois selecionados (contador do painel)
     await t.tap(linha('bloco_a'));
@@ -467,26 +467,26 @@ void main() {
     await t.tap(linha('heroi'));
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pump(const Duration(milliseconds: 400));
-    expect(find.text('2/3'), findsOneWidget);
+    expect(find.text('2/12'), findsOneWidget);
 
-    // Ctrl+D duplica o grupo (bloco_a + heroi com a espada): 3 -> 6, e um único desfazer volta a 3
+    // Ctrl+D duplica o grupo (bloco_a + heroi com a espada): 12 -> 15, e um único desfazer volta a 12
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.keyD);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pump();
-    expect(total(), 6);
+    expect(total(), 15);
     ed.desfazer();
-    expect(total(), 3);
+    expect(total(), 12);
     ed.refazer();
     ed.desfazer();
-    expect(total(), 3);
+    expect(total(), 12);
 
     // Ctrl+A e Delete: confirma uma vez, apaga tudo, um único desfazer restaura
     await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await t.sendKeyEvent(LogicalKeyboardKey.keyA);
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pump();
-    expect(find.text('3/3'), findsOneWidget);
+    expect(find.text('12/12'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.delete);
     await t.pumpAndSettle();
     expect(find.text('APAGAR OBJETOS'), findsOneWidget);
@@ -494,7 +494,7 @@ void main() {
     await t.pumpAndSettle();
     expect(total(), 0);
     ed.desfazer();
-    expect(total(), 3);
+    expect(total(), 12);
     await t.pump(const Duration(milliseconds: 400));
   });
 }
