@@ -379,6 +379,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return '$id';
   }
 
+  RelativeRect _posMenu(Offset p) =>
+      RelativeRect.fromRect(Rect.fromLTWH(p.dx, p.dy, 1, 1), Offset.zero & MediaQuery.of(context).size);
+
   Future<void> _menuDe(int id, Offset pos) async {
     if (previa) return;
     _selecionarId(id);
@@ -388,7 +391,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       context: context,
       color: Cores.painel,
       shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
-      position: RelativeRect.fromLTRB(pos.dx, pos.dy, pos.dx + 1, pos.dy + 1),
+      position: _posMenu(pos),
       items: [
         const PopupMenuItem(value: 'dup', height: 30, child: Text('Duplicar', style: estilo)),
         const PopupMenuItem(value: 'del', height: 30, child: Text('Apagar…', style: estilo)),
@@ -419,7 +422,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           context: context,
           color: Cores.painel,
           shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
-          position: RelativeRect.fromLTRB(pos.dx + 20, pos.dy + 20, pos.dx + 21, pos.dy + 21),
+          position: _posMenu(pos + const Offset(20, 20)),
           items: [
             for (final (cid, nome) in cand)
               PopupMenuItem(value: cid, height: 28, child: Text('$nome  #$cid', style: estilo)),
