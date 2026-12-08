@@ -457,7 +457,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
     Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
-    int total() => ed.itensDocumento().n;
+    int total() => ed.nomesDocumento().length;
     expect(total(), 12);
 
     // clique simples + Ctrl+clique: dois selecionados (contador do painel)
