@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
@@ -386,5 +387,63 @@ void main() {
     await t.pump();
     expect(ed.pai(1), 0);
     expect(ed.podeDesfazer, isTrue);
+    await t.pump(const Duration(milliseconds: 400)); // encerra o temporizador do duplo clique
+  });
+
+  testWidgets('árvore: recolher/expandir, renomear (duplo clique e F2) e setas do teclado', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
+
+    // espada (12) é filha de heroi (11): visível; recolher esconde
+    expect(linha('espada'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('no-11')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(linha('espada'), findsNothing);
+    expect(ed.alterado, isFalse, reason: 'recolher é só apresentação');
+    expect(ed.podeDesfazer, isFalse);
+    await t.tap(find.byKey(const ValueKey('no-11')));
+    await t.pump(const Duration(milliseconds: 400));
+    expect(linha('espada'), findsOneWidget);
+
+    // duplo clique abre o diálogo e renomeia pelo núcleo
+    await t.tap(linha('bloco_a'));
+    await t.pump(const Duration(milliseconds: 50));
+    await t.tap(linha('bloco_a'));
+    await t.pumpAndSettle();
+    expect(find.text('RENOMEAR OBJETO'), findsOneWidget);
+    await t.enterText(find.byType(TextField).last, 'caixa');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(ed.nomesDocumento(), contains('caixa'));
+    expect(ed.nomesDocumento(), isNot(contains('bloco_a')));
+    expect(ed.podeDesfazer, isTrue);
+
+    // setas: seleciona a linha seguinte; Esquerda recolhe o pai, Direita expande
+    await t.tap(linha('heroi'));
+    await t.pump(const Duration(milliseconds: 400));
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pump();
+    expect(linha('espada'), findsNothing);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump();
+    expect(linha('espada'), findsOneWidget);
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await t.pump();
+    // agora a espada está selecionada; Esquerda volta ao pai
+    await t.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+    await t.pump();
+    expect(linha('espada'), findsOneWidget);
+
+    // F2 renomeia a seleção
+    await t.sendKeyEvent(LogicalKeyboardKey.f2);
+    await t.pumpAndSettle();
+    expect(find.text('RENOMEAR OBJETO'), findsOneWidget);
   });
 }

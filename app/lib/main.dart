@@ -257,6 +257,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Pai, os ciclos e a posição é o `editor-core`.
   List<({int i, int nivel})> linhas = [];
   List<int> pais = [];
+  /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
+  final Set<int> recolhidos = {};
+  final Set<int> comFilhos = {};
   int? sel;
   Propriedades? prop;
   bool previa = false;
@@ -355,9 +358,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       }
     }
     final r = <({int i, int nivel})>[];
+    comFilhos
+      ..clear()
+      ..addAll(filhos.keys);
+    recolhidos.retainAll(comFilhos);
     void visita(int i, int nivel) {
       r.add((i: i, nivel: nivel));
-      for (final f in filhos[q!.id(i)] ?? const <int>[]) {
+      if (recolhidos.contains(q!.id(i))) return;
+      for (final f in filhos[q.id(i)] ?? const <int>[]) {
         if (nivel < 64) visita(f, nivel + 1);
       }
     }
@@ -366,6 +374,98 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       visita(i, 0);
     }
     linhas = r;
+  }
+
+  /// Recolhe/expande um nó. Recolher um nó que esconde a seleção passa a seleção para ele.
+  void _alternarNo(int id, {bool? recolher}) {
+    if (previa || !comFilhos.contains(id)) return;
+    final r = recolher ?? !recolhidos.contains(id);
+    if (r) {
+      recolhidos.add(id);
+      final s = sel;
+      if (s != null && s != id && _descendeDe(s, id)) sel = id;
+    } else {
+      recolhidos.remove(id);
+    }
+    _atualizar(nomesTambem: true);
+  }
+
+  bool _descendeDe(int id, int ancestral) {
+    final q = quadro;
+    if (q == null) return false;
+    final pai = {for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
+    var x = pai[id] ?? 0;
+    for (var k = 0; x != 0 && k < 64; k++) {
+      if (x == ancestral) return true;
+      x = pai[x] ?? 0;
+    }
+    return false;
+  }
+
+  /// Expande os ancestrais de `id` para que a linha fique visível.
+  void _revelar(int id) {
+    final q = quadro;
+    if (q == null || recolhidos.isEmpty) return;
+    final pai = {for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
+    var x = pai[id] ?? 0;
+    var mudou = false;
+    for (var k = 0; x != 0 && k < 64; k++) {
+      mudou = recolhidos.remove(x) || mudou;
+      x = pai[x] ?? 0;
+    }
+    if (mudou) _montarArvore();
+  }
+
+  /// Seta cima/baixo: seleciona a linha anterior/seguinte da árvore.
+  void _moverSel(int d) {
+    if (previa || linhas.isEmpty) return;
+    final q = quadro;
+    if (q == null) return;
+    final ids = [for (final l in linhas) q.id(l.i)];
+    final k = sel == null ? -1 : ids.indexOf(sel!);
+    final alvo = k < 0 ? (d > 0 ? 0 : ids.length - 1) : (k + d).clamp(0, ids.length - 1);
+    _selecionarId(ids[alvo]);
+  }
+
+  void _setaLado(bool direita) {
+    final s = sel;
+    if (previa || s == null) return;
+    if (direita) {
+      if (recolhidos.contains(s)) {
+        _alternarNo(s, recolher: false);
+      } else if (comFilhos.contains(s)) {
+        _moverSel(1);
+      }
+    } else if (comFilhos.contains(s) && !recolhidos.contains(s)) {
+      _alternarNo(s, recolher: true);
+    } else {
+      final i = _indiceDe(s);
+      final p = i < 0 ? 0 : pais[i];
+      if (p != 0) _selecionarId(p);
+    }
+  }
+
+  int _indiceDe(int id) {
+    final q = quadro;
+    if (q == null) return -1;
+    for (var i = 0; i < q.n && i < pais.length; i++) {
+      if (q.id(i) == id) return i;
+    }
+    return -1;
+  }
+
+  Future<void> _renomear(int id) async {
+    if (previa) return;
+    final i = _indiceDe(id);
+    final atual = i >= 0 && i < nomes.length ? nomes[i] : '';
+    final novo = await _pedirNome('Renomear objeto', atual);
+    if (novo == null || novo == atual || !mounted) return;
+    _tentar(() => ed.nome(id, novo), nomesTambem: true);
+  }
+
+  void _renomearSel() {
+    final s = sel;
+    if (s != null) _renomear(s);
   }
 
   /// Torna `id` filho de `pai` (0 = raiz). A posição visual é preservada pelo Rust.
@@ -852,6 +952,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       try {
         final id = ed.escolher(p.dx, p.dy);
         sel = id;
+        if (id != null) _revelar(id);
         prop = id == null ? null : ed.propriedades(id);
         _arrastando = id != null;
         if (_arrastando) ed.iniciarHistorico();
@@ -1095,7 +1196,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ),
       padding: EdgeInsets.only(left: 6 + 14.0 * nivel, right: 8),
       child: Row(children: [
-        if (nivel > 0) Text('└ ', style: mono(10, Cores.fraco)),
+        if (!previa && comFilhos.contains(id))
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _alternarNo(id),
+            child: SizedBox(
+              key: ValueKey('no-$id'),
+              width: 16,
+              child: Text(recolhidos.contains(id) ? '▸' : '▾', style: mono(11, Cores.acento)),
+            ),
+          )
+        else if (nivel > 0)
+          Text('└ ', style: mono(10, Cores.fraco)),
         Container(width: 8, height: 8, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i))),
         const SizedBox(width: 8),
         Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: mono(11.5, s ? Cores.acento : Cores.texto))),
@@ -1126,10 +1238,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             childWhenDragging: Opacity(opacity: 0.4, child: alvo),
             child: alvo,
           );
-    return GestureDetector(
-      onTap: () => _selecionarId(id),
-      onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
-      child: arrastavel,
+    // seleciona já no toque (sem esperar o fim do duplo clique)
+    return Listener(
+      onPointerDown: (e) {
+        if ((e.buttons & kPrimaryButton) != 0) _selecionarId(id);
+      },
+      child: GestureDetector(
+        onDoubleTap: () => _renomear(id),
+        onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
+        child: arrastavel,
+      ),
     );
   }
 
@@ -1182,6 +1300,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             const SingleActivator(LogicalKeyboardKey.keyY, control: true): _refazer,
             const SingleActivator(LogicalKeyboardKey.escape): _esc,
             const SingleActivator(LogicalKeyboardKey.home): _enquadrar,
+            const SingleActivator(LogicalKeyboardKey.f2): _renomearSel,
+            const SingleActivator(LogicalKeyboardKey.arrowUp): () => _moverSel(-1),
+            const SingleActivator(LogicalKeyboardKey.arrowDown): () => _moverSel(1),
+            const SingleActivator(LogicalKeyboardKey.arrowLeft): () => _setaLado(false),
+            const SingleActivator(LogicalKeyboardKey.arrowRight): () => _setaLado(true),
           },
           child: Focus(
             focusNode: _focoVp,
