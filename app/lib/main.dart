@@ -1238,11 +1238,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             childWhenDragging: Opacity(opacity: 0.4, child: alvo),
             child: alvo,
           );
-    return GestureDetector(
-      onTap: () => _selecionarId(id),
-      onDoubleTap: () => _renomear(id),
-      onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
-      child: arrastavel,
+    // seleciona já no toque (sem esperar o fim do duplo clique)
+    return Listener(
+      onPointerDown: (e) {
+        if ((e.buttons & kPrimaryButton) != 0) _selecionarId(id);
+      },
+      child: GestureDetector(
+        onDoubleTap: () => _renomear(id),
+        onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
+        child: arrastavel,
+      ),
     );
   }
 
