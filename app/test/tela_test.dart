@@ -338,4 +338,53 @@ void main() {
     await t.tap(find.text('Parar'));
     await t.pump();
   });
+
+  testWidgets('árvore: arrastar para tornar filho, ciclo recusado e menu de botão direito', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
+
+    expect(ed.pai(1), 0);
+    expect(ed.pai(12), 11);
+
+    // arrasta bloco_a (1) sobre heroi (11): vira filho, posição visual intacta
+    final antes = ed.propriedades(1);
+    final g = await t.startGesture(t.getCenter(linha('bloco_a')));
+    await g.moveBy(const Offset(0, 5));
+    await t.pump();
+    await g.moveTo(t.getCenter(linha('heroi')));
+    await t.pump();
+    await g.up();
+    await t.pump();
+    expect(ed.pai(1), 11);
+    expect(ed.propriedades(1).x, antes.x);
+    expect(ed.propriedades(1).y, antes.y);
+    expect(ed.alterado, isTrue);
+
+    // ciclo: heroi sobre o próprio filho é recusado, nada muda
+    final g2 = await t.startGesture(t.getCenter(linha('heroi')));
+    await g2.moveBy(const Offset(0, 5));
+    await t.pump();
+    await g2.moveTo(t.getCenter(linha('bloco_a')));
+    await t.pump();
+    await g2.up();
+    await t.pump();
+    expect(ed.pai(11), 0);
+
+    // botão direito -> Remover do pai
+    final r = await t.startGesture(t.getCenter(linha('bloco_a')), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await r.up();
+    await t.pump();
+    await t.tap(find.text('Remover do pai'));
+    await t.pump();
+    await t.pump();
+    expect(ed.pai(1), 0);
+    expect(ed.podeDesfazer, isTrue);
+  });
 }
