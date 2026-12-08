@@ -111,6 +111,18 @@ class EditorNativo {
       int Function(_P, Pointer<Uint8>, int)>('ef_salvar');
   late final _validar = _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_validar');
   late final _alterado = _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_alterado');
+  late final _podeDesfazer =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_pode_desfazer');
+  late final _podeRefazer =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_pode_refazer');
+  late final _desfazer =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_desfazer');
+  late final _refazer =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_refazer');
+  late final _historicoIniciar =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_historico_iniciar');
+  late final _historicoConcluir =
+      _lib.lookupFunction<Int32 Function(_P), int Function(_P)>('ef_historico_concluir');
   late final _criar = _lib.lookupFunction<Int32 Function(_P, Double, Double, Pointer<Uint64>),
       int Function(_P, double, double, Pointer<Uint64>)>('ef_criar');
   late final _apagar =
@@ -240,6 +252,12 @@ class EditorNativo {
 
   void validar() => _ok(_validar(_h));
   bool get alterado => _alterado(_h) == 1;
+  bool get podeDesfazer => _podeDesfazer(_h) == 1;
+  bool get podeRefazer => _podeRefazer(_h) == 1;
+  void desfazer() => _ok(_desfazer(_h));
+  void refazer() => _ok(_refazer(_h));
+  void iniciarHistorico() => _ok(_historicoIniciar(_h));
+  void concluirHistorico() => _ok(_historicoConcluir(_h));
 
   int criar(double x, double y) {
     _ok(_criar(_h, x, y, _out64));

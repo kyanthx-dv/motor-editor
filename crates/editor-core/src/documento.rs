@@ -139,6 +139,24 @@ impl Documento {
         &self.raiz
     }
 
+    /// Compara o conteúdo ignorando diferenças de representação numérica, como `5` e `5.0`.
+    pub fn mesmo_conteudo(&self, outro: &Value) -> bool {
+        semelhante(&self.raiz, outro)
+    }
+
+    /// Substitui o conteúdo em memória por um snapshot já validado estruturalmente.
+    /// O baseline salvo não é alterado: undo/redo deve continuar refletindo se o conteúdo
+    /// atual difere do último salvamento.
+    pub fn restaurar_json(&mut self, raiz: Value) -> R<()> {
+        match raiz.get("entidades") {
+            Some(Value::Array(l)) if l.iter().all(Value::is_object) && raiz.is_object() => {}
+            _ => return Err("o snapshot precisa ter \"entidades\": lista de objetos".into()),
+        }
+        self.raiz = raiz;
+        self.tocou();
+        Ok(())
+    }
+
     pub fn validar(&self, v: &dyn ValidadorContrato) -> R<()> {
         v.validar(&self.raiz)
     }

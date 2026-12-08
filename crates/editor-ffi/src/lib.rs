@@ -44,6 +44,7 @@
 use editor_core::{Documento, Projeto, Recentes};
 use editor_previa::{Previa, DT};
 use editor_validador::ValidadorRuntime;
+use serde_json::Value;
 use std::os::raw::c_int;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -66,6 +67,7 @@ pub const EF_NAO_ENCONTRADO: c_int = 5;
 
 const MAX_PASSOS: u32 = 4;
 const MAX_ATRASO: f64 = 0.25;
+const MAX_HISTORICO: usize = 100;
 
 pub struct Editor {
     doc: Documento,
@@ -80,6 +82,12 @@ pub struct Editor {
     /// Nome da cena aberta (só com projeto).
     cena: Option<String>,
     recentes: Option<Recentes>,
+    /// Snapshots anteriores do documento; o estado salvo continua sendo responsabilidade do Documento.
+    undo: Vec<Value>,
+    /// Snapshots retirados pelo desfazer, para refazer.
+    redo: Vec<Value>,
+    /// Snapshot inicial de uma edição contínua (por exemplo, um arrasto do mouse).
+    grupo: Option<Value>,
     quebrado: bool,
 }
 
@@ -139,9 +147,28 @@ fn editar<T>(
     ed: &mut Editor,
     f: impl FnOnce(&mut Documento) -> Result<T, String>,
 ) -> Result<T, (c_int, String)> {
+    let antes = ed.doc.json().clone();
     ed.previa = None;
     ed.acc = 0.0;
-    recusa(f(&mut ed.doc))
+    let resultado = recusa(f(&mut ed.doc));
+    if resultado.is_ok() && !ed.doc.mesmo_conteudo(&antes) && ed.grupo.is_none() {
+        registrar_undo(ed, antes);
+    }
+    resultado
+}
+
+fn registrar_undo(ed: &mut Editor, antes: Value) {
+    ed.undo.push(antes);
+    if ed.undo.len() > MAX_HISTORICO {
+        ed.undo.remove(0);
+    }
+    ed.redo.clear();
+}
+
+fn limpar_historico(ed: &mut Editor) {
+    ed.undo.clear();
+    ed.redo.clear();
+    ed.grupo = None;
 }
 
 #[no_mangle]
@@ -184,6 +211,9 @@ pub extern "C" fn ef_novo() -> *mut Editor {
             projeto: None,
             cena: None,
             recentes: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            grupo: None,
             quebrado: false,
         }))
     })
@@ -239,6 +269,7 @@ pub unsafe extern "C" fn ef_abrir(e: *mut Editor, p: *const u8, n: usize) -> c_i
         let caminho = PathBuf::from(t);
         let d = recusa(Documento::abrir(&caminho))?;
         ed.doc = d;
+        limpar_historico(ed);
         ed.caminho = Some(caminho);
         ed.previa = None;
         ed.acc = 0.0;
@@ -289,6 +320,119 @@ pub unsafe extern "C" fn ef_alterado(e: *mut Editor) -> c_int {
         Some(ed) if ed.quebrado => -EF_PANICO,
         Some(ed) => ed.doc.alterado() as c_int,
     }
+}
+
+/// 1 se há um estado para desfazer, 0 se não, ou `-EF_*`.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_pode_desfazer(e: *mut Editor) -> c_int {
+    match e.as_ref() {
+        None => -EF_ARGUMENTO,
+        Some(ed) if ed.quebrado => -EF_PANICO,
+        Some(ed) => (!ed.undo.is_empty()) as c_int,
+    }
+}
+
+/// 1 se há um estado para refazer, 0 se não, ou `-EF_*`.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_pode_refazer(e: *mut Editor) -> c_int {
+    match e.as_ref() {
+        None => -EF_ARGUMENTO,
+        Some(ed) if ed.quebrado => -EF_PANICO,
+        Some(ed) => (!ed.redo.is_empty()) as c_int,
+    }
+}
+
+/// Começa uma edição contínua. Alterações feitas até `ef_historico_concluir` viram uma única entrada.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_historico_iniciar(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        if ed.grupo.is_some() {
+            return Err((
+                EF_RECUSADO,
+                "já há uma edição contínua em andamento".to_string(),
+            ));
+        }
+        ed.grupo = Some(ed.doc.json().clone());
+        Ok(())
+    })
+}
+
+/// Finaliza uma edição contínua, registrando no máximo uma entrada se o conteúdo mudou.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_historico_concluir(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        let Some(antes) = ed.grupo.take() else {
+            return Ok(());
+        };
+        if !ed.doc.mesmo_conteudo(&antes) {
+            registrar_undo(ed, antes);
+        }
+        Ok(())
+    })
+}
+
+/// Desfaz a última edição que mudou o documento.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_desfazer(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        let anterior = ed
+            .undo
+            .pop()
+            .ok_or((EF_RECUSADO, "não há alterações para desfazer".to_string()))?;
+        let atual = ed.doc.json().clone();
+        if let Err(m) = ed.doc.restaurar_json(anterior.clone()) {
+            ed.undo.push(anterior);
+            return Err((EF_RECUSADO, m));
+        }
+        ed.redo.push(atual);
+        if ed.redo.len() > MAX_HISTORICO {
+            ed.redo.remove(0);
+        }
+        ed.previa = None;
+        ed.acc = 0.0;
+        Ok(())
+    })
+}
+
+/// Refaz a última edição desfeita.
+///
+/// # Safety
+/// `e` é um handle válido criado por `ef_novo` e ainda não liberado.
+#[no_mangle]
+pub unsafe extern "C" fn ef_refazer(e: *mut Editor) -> c_int {
+    com(e, |ed| {
+        let seguinte = ed
+            .redo
+            .pop()
+            .ok_or((EF_RECUSADO, "não há alterações para refazer".to_string()))?;
+        let atual = ed.doc.json().clone();
+        if let Err(m) = ed.doc.restaurar_json(seguinte.clone()) {
+            ed.redo.push(seguinte);
+            return Err((EF_RECUSADO, m));
+        }
+        ed.undo.push(atual);
+        if ed.undo.len() > MAX_HISTORICO {
+            ed.undo.remove(0);
+        }
+        ed.previa = None;
+        ed.acc = 0.0;
+        Ok(())
+    })
 }
 
 /// Cria um retângulo com valores padrão com o CENTRO em `(x, y)`; devolve o id em `*out_id`.
@@ -689,6 +833,7 @@ fn adotar_projeto(ed: &mut Editor, p: Projeto) -> Result<(), (c_int, String)> {
     ed.caminho = Some(p.caminho_cena_inicial());
     ed.cena = Some(p.cena_inicial().to_string());
     ed.doc = d;
+    limpar_historico(ed);
     ed.previa = None;
     ed.acc = 0.0;
     registrar_recente(ed, p.raiz());
@@ -740,6 +885,7 @@ pub unsafe extern "C" fn ef_projeto_fechar(e: *mut Editor) -> c_int {
         ed.cena = None;
         ed.caminho = None;
         ed.doc = Documento::novo();
+        limpar_historico(ed);
         ed.previa = None;
         ed.acc = 0.0;
         Ok(())
@@ -889,6 +1035,7 @@ fn carregar_cena(ed: &mut Editor, nome: &str) -> Result<(), (c_int, String)> {
     let d = recusa(proj.abrir_cena(nome))?;
     let caminho = proj.caminho_cena(nome);
     ed.doc = d;
+    limpar_historico(ed);
     ed.caminho = Some(caminho);
     ed.cena = Some(nome.to_string());
     ed.previa = None;
