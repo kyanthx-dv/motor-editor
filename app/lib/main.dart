@@ -411,7 +411,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               itemExtent: 28,
               children: [
                 for (final it in itens)
-                  InkWell(
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
                     onTap: it.ativo ? () => Navigator.of(ctx).pop(it.valor) : null,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
