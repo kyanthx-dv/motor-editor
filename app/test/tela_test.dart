@@ -457,6 +457,13 @@ void main() {
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
     Finder linha(String nome) => find.widgetWithText(Draggable<int>, nome);
+    Future<void> ctrl(LogicalKeyboardKey k) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(k);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+    }
+
     int total() => ed.nomesDocumento().length;
     expect(total(), 12);
 
@@ -475,10 +482,11 @@ void main() {
     await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await t.pump();
     expect(total(), 15);
-    ed.desfazer();
+    await ctrl(LogicalKeyboardKey.keyZ);
     expect(total(), 12);
-    ed.refazer();
-    ed.desfazer();
+    await ctrl(LogicalKeyboardKey.keyY);
+    expect(total(), 15);
+    await ctrl(LogicalKeyboardKey.keyZ);
     expect(total(), 12);
 
     // Ctrl+A e Delete: confirma uma vez, apaga tudo, um único desfazer restaura
@@ -493,7 +501,7 @@ void main() {
     await t.tap(find.text('Apagar').last);
     await t.pumpAndSettle();
     expect(total(), 0);
-    ed.desfazer();
+    await ctrl(LogicalKeyboardKey.keyZ);
     expect(total(), 12);
     await t.pump(const Duration(milliseconds: 400));
   });
