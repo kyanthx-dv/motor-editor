@@ -381,8 +381,6 @@ void main() {
     final r = await t.startGesture(t.getCenter(linha('bloco_a')), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
     await r.up();
     await t.pump();
-    // ignore: avoid_print
-    print('DBG linha=${t.getCenter(linha('bloco_a'))} item=${t.getRect(find.text('Remover do pai'))} popup=${t.getRect(find.byType(PopupMenuItem<String>).first)} view=${t.view.physicalSize}');
     await t.tap(find.text('Remover do pai'));
     await t.pump();
     await t.pump();

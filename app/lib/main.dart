@@ -85,6 +85,13 @@ class _AppRaizState extends State<AppRaiz> {
         );
 }
 
+class _ItemMenu<T> {
+  const _ItemMenu(this.valor, this.rotulo, {this.ativo = true});
+  final T valor;
+  final String rotulo;
+  final bool ativo;
+}
+
 enum _Escolha { salvar, descartar, cancelar }
 
 enum _EscolhaPlay { salvar, semSalvar, cancelar }
@@ -379,27 +386,63 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return '$id';
   }
 
-  RelativeRect _posMenu(Offset p) =>
-      RelativeRect.fromRect(Rect.fromLTWH(p.dx, p.dy, 1, 1), Offset.zero & MediaQuery.of(context).size);
+  /// Menu de contexto no estilo do editor (sem o menu padrão do Material): posição fixa no ponto do clique, dentro da janela.
+  Future<T?> _menuContexto<T>(Offset pos, List<_ItemMenu<T>> itens, {double largura = 190}) {
+    final tela = MediaQuery.of(context).size;
+    final alt = itens.length * 28.0 + 2;
+    final x = pos.dx.clamp(0.0, (tela.width - largura).clamp(0.0, tela.width)).toDouble();
+    final y = pos.dy.clamp(0.0, (tela.height - alt).clamp(0.0, tela.height)).toDouble();
+    return showGeneralDialog<T>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'fechar',
+      barrierColor: Colors.transparent,
+      transitionDuration: Duration.zero,
+      pageBuilder: (ctx, _, __) => Stack(children: [
+        Positioned(
+          left: x,
+          top: y,
+          width: largura,
+          height: alt,
+          child: Container(
+            decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.linha)),
+            child: ListView(
+              padding: EdgeInsets.zero,
+              itemExtent: 28,
+              children: [
+                for (final it in itens)
+                  InkWell(
+                    onTap: it.ativo ? () => Navigator.of(ctx).pop(it.valor) : null,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          it.rotulo,
+                          overflow: TextOverflow.ellipsis,
+                          style: mono(11.5, it.ativo ? Cores.texto : Cores.fraco),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
 
   Future<void> _menuDe(int id, Offset pos) async {
     if (previa) return;
     _selecionarId(id);
     final tem = ed.pai(id) != 0;
-    const estilo = TextStyle(fontSize: 12);
-    final r = await showMenu<String>(
-      context: context,
-      color: Cores.painel,
-      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
-      position: _posMenu(pos),
-      items: [
-        const PopupMenuItem(value: 'dup', height: 30, child: Text('Duplicar', style: estilo)),
-        const PopupMenuItem(value: 'del', height: 30, child: Text('Apagar…', style: estilo)),
-        const PopupMenuDivider(height: 6),
-        const PopupMenuItem(value: 'filho', height: 30, child: Text('Tornar filho de…', style: estilo)),
-        PopupMenuItem(value: 'raiz', height: 30, enabled: tem, child: const Text('Remover do pai', style: estilo)),
-      ],
-    );
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu('dup', 'Duplicar'),
+      _ItemMenu('del', 'Apagar…'),
+      _ItemMenu('filho', 'Tornar filho de…'),
+      _ItemMenu('raiz', 'Remover do pai', ativo: tem),
+    ]);
     if (!mounted || r == null) return;
     switch (r) {
       case 'dup':
@@ -418,15 +461,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           _msg('Não há outro objeto para ser pai', erro: true);
           return;
         }
-        final esc = await showMenu<int>(
-          context: context,
-          color: Cores.painel,
-          shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
-          position: _posMenu(pos + const Offset(20, 20)),
-          items: [
-            for (final (cid, nome) in cand)
-              PopupMenuItem(value: cid, height: 28, child: Text('$nome  #$cid', style: estilo)),
-          ],
+        final esc = await _menuContexto<int>(
+          pos + const Offset(12, 12),
+          [for (final (cid, nome) in cand) _ItemMenu(cid, '$nome  #$cid')],
+          largura: 230,
         );
         if (esc != null && mounted) _reparentar(id, esc);
     }
