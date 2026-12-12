@@ -1086,7 +1086,9 @@ fn sprite_pela_abi_importar_definir_editar_desfazer_e_reabrir() {
         assert_eq!(ef_sprite_info(e, id, info.as_mut_ptr(), 6), EF_OK);
         assert_eq!(info, [1.0, 0.5, 0.5, 0.0, 0.0, 1.0]);
         assert_eq!(caixa(e, id), [84.0, 176.0, 32.0, 48.0]);
-        assert_eq!(ef_refazer(e), EF_OK);
+        for _ in 0..3 {
+            assert_eq!(ef_refazer(e), EF_OK);
+        }
 
         // salvar, fechar e reabrir: as dimensões voltam a ser lidas do projeto
         assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
