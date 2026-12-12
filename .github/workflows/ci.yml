@@ -180,6 +180,10 @@ jobs:
             echo "== $caso: editor (esperado) x player"; cat exportado/$caso/esperado.txt exportado/$caso/player.txt
             diff exportado/$caso/esperado.txt exportado/$caso/player.txt
           done
+      # A imagem windows-latest ficou sem `unzip`, que o setup do flutter-action usa.
+      - name: Garantir unzip no runner do Windows
+        shell: bash
+        run: command -v unzip >/dev/null || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
