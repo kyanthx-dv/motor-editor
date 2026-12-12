@@ -180,11 +180,21 @@ impl Projeto {
     }
 
     /// Copia um PNG para a raiz de `assets/` e devolve o caminho relativo (o nome do arquivo). Valida o PNG ANTES de
-    /// copiar e nunca sobrescreve: recusa se já existe um asset com esse nome (maiúsculas ignoradas, para o projeto
-    /// abrir igual no Windows e no Android).
+    /// copiar, recusa links simbólicos na origem e nunca sobrescreve: recusa se já existe um asset com esse nome
+    /// (maiúsculas ignoradas, para o projeto abrir igual no Windows e no Android). A cópia vai para um temporário
+    /// único (criado com `create_new`) e só entra no destino por `hard_link`, que falha se o destino já existe, então
+    /// nem uma corrida entre a verificação e a gravação sobrescreve um asset.
     pub fn importar_asset(&self, origem: &Path) -> R<String> {
         if !tem_extensao_png(origem) {
             return Err("só PNG pode ser importado como sprite".into());
+        }
+        let meta = std::fs::symlink_metadata(origem)
+            .map_err(|e| format!("não foi possível ler {}: {e}", origem.display()))?;
+        if meta.file_type().is_symlink() {
+            return Err("não é possível importar um link simbólico: escolha o arquivo real".into());
+        }
+        if !meta.is_file() {
+            return Err("a origem não é um arquivo regular".into());
         }
         let nome = origem
             .file_name()
@@ -206,15 +216,55 @@ impl Projeto {
             }
         }
         let destino = assets.join(&nome);
-        let tmp = assets.join(format!("{nome}.tmp"));
-        std::fs::copy(origem, &tmp).map_err(|e| {
+        let (tmp, mut saida) = Self::temporario_unico(&assets, &nome)?;
+        let copiado = std::fs::File::open(origem)
+            .and_then(|mut f| std::io::copy(&mut f, &mut saida))
+            .and_then(|_| saida.sync_all());
+        drop(saida);
+        if let Err(e) = copiado {
             let _ = std::fs::remove_file(&tmp);
-            format!("não foi possível copiar {nome}: {e}")
-        })?;
-        std::fs::rename(&tmp, &destino).map_err(|e| {
+            return Err(format!("não foi possível copiar {nome}: {e}"));
+        }
+        // o que foi copiado precisa continuar sendo um PNG válido (a origem pode ter mudado no meio)
+        if let Err(e) = inspecionar_png(&tmp) {
             let _ = std::fs::remove_file(&tmp);
-            format!("não foi possível gravar {}: {e}", destino.display())
-        })?;
+            return Err(format!("{nome}: {e}"));
+        }
+        let r = match std::fs::hard_link(&tmp, &destino) {
+            Ok(()) => Ok(()),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                Err(format!("já existe um asset chamado \"{nome}\""))
+            }
+            // sistema de arquivos sem hard link: último recurso, depois de conferir de novo que não existe
+            Err(_) if !destino.exists() => std::fs::rename(&tmp, &destino)
+                .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display())),
+            Err(e) => Err(format!(
+                "não foi possível gravar {}: {e}",
+                destino.display()
+            )),
+        };
+        let _ = std::fs::remove_file(&tmp);
+        r?;
         Ok(nome)
+    }
+
+    /// Cria, sem sobrescrever nada, um arquivo temporário de nome único dentro de `assets/`.
+    fn temporario_unico(assets: &Path, nome: &str) -> R<(PathBuf, std::fs::File)> {
+        use std::sync::atomic::{AtomicU64, Ordering};
+        static CONTADOR: AtomicU64 = AtomicU64::new(0);
+        for _ in 0..100 {
+            let n = CONTADOR.fetch_add(1, Ordering::Relaxed);
+            let tmp = assets.join(format!(".{nome}.{}.{n}.tmp", std::process::id()));
+            match std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&tmp)
+            {
+                Ok(f) => return Ok((tmp, f)),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(format!("não foi possível criar {}: {e}", tmp.display())),
+            }
+        }
+        Err("não foi possível criar um arquivo temporário".into())
     }
 }

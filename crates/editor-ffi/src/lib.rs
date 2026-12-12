@@ -1322,7 +1322,7 @@ pub unsafe extern "C" fn ef_sprite_flip(e: *mut Editor, id: u64, fx: c_int, fy: 
 /// # Safety
 /// `e` é um handle válido.
 #[no_mangle]
-pub unsafe extern "C" fn ef_escala(e: *mut Editor, id: u64, escala: f64) -> c_int {
+pub unsafe extern "C" fn ef_sprite_escala(e: *mut Editor, id: u64, escala: f64) -> c_int {
     com(e, |ed| editar(ed, |d| d.definir_escala(id, escala)))
 }
 

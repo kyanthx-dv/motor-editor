@@ -282,3 +282,48 @@ fn remover_volta_ao_retangulo_e_salvar_reabrir_preserva() {
     assert!(r.sprite(1).is_none());
     assert_eq!(r.vista(1).unwrap().retangulo(), (90.0, 240.0, 20.0, 20.0));
 }
+
+#[cfg(unix)]
+#[test]
+fn symlink_na_origem_e_dentro_de_assets_sao_recusados() {
+    use std::os::unix::fs::symlink;
+    let (t, p) = projeto();
+    let fora = t.path().join("fora");
+    fs::create_dir(&fora).unwrap();
+    let real = png(&fora, "real.png", 8, 8, 8, 6);
+    // origem que é link para um PNG válido: recusada, nada copiado
+    let ln = fora.join("atalho.png");
+    symlink(&real, &ln).unwrap();
+    assert!(p.importar_asset(&ln).is_err());
+    assert!(p.listar_assets().unwrap().is_empty());
+    // link dentro de assets/: não aparece na lista e não resolve
+    p.importar_asset(&real).unwrap();
+    symlink(&real, p.pasta_assets().join("link.png")).unwrap();
+    symlink(&fora, p.pasta_assets().join("pasta_link")).unwrap();
+    assert_eq!(p.listar_assets().unwrap(), ["real.png"]);
+    assert!(p.dimensoes_asset("link.png").is_err());
+    assert!(p.dimensoes_asset("pasta_link/real.png").is_err());
+}
+
+#[test]
+fn temporario_antigo_nao_atrapalha_e_nao_sobra_lixo() {
+    let (t, p) = projeto();
+    let fora = t.path().join("fora");
+    fs::create_dir(&fora).unwrap();
+    // um temporário "antigo" com o nome que a versão anterior usava
+    fs::write(p.pasta_assets().join("heroi.png.tmp"), b"lixo").unwrap();
+    let a = png(&fora, "heroi.png", 32, 48, 8, 6);
+    assert_eq!(p.importar_asset(&a).unwrap(), "heroi.png");
+    assert_eq!(p.listar_assets().unwrap(), ["heroi.png"]);
+    assert_eq!(
+        fs::read(p.pasta_assets().join("heroi.png.tmp")).unwrap(),
+        b"lixo"
+    );
+    for e in fs::read_dir(p.pasta_assets()).unwrap() {
+        let n = e.unwrap().file_name().to_string_lossy().into_owned();
+        assert!(
+            !(n.starts_with('.') && n.ends_with(".tmp")),
+            "sobrou temporário {n}"
+        );
+    }
+}

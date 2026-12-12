@@ -1070,13 +1070,13 @@ fn sprite_pela_abi_importar_definir_editar_desfazer_e_reabrir() {
         assert_eq!(bytes_do_buffer(r, p, n), (EF_OK, b"heroi.png".to_vec()));
 
         // escala e origem mudam a caixa; flip entra na info
-        assert_eq!(ef_escala(e, id, 2.0), EF_OK);
+        assert_eq!(ef_sprite_escala(e, id, 2.0), EF_OK);
         assert_eq!(ef_sprite_origem(e, id, 0.5, 1.0), EF_OK);
         assert_eq!(ef_sprite_flip(e, id, 1, 0), EF_OK);
         assert_eq!(caixa(e, id), [68.0, 104.0, 64.0, 96.0]);
         assert_eq!(ef_sprite_info(e, id, info.as_mut_ptr(), 6), EF_OK);
         assert_eq!(info, [1.0, 0.5, 1.0, 1.0, 0.0, 2.0]);
-        assert_eq!(ef_escala(e, id, 0.0), EF_RECUSADO);
+        assert_eq!(ef_sprite_escala(e, id, 0.0), EF_RECUSADO);
         assert_eq!(ef_sprite_origem(e, id, 2.0, 0.0), EF_RECUSADO);
 
         // cada edição é uma entrada de histórico: desfazer 3x volta ao sprite padrão
