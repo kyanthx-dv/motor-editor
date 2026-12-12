@@ -11,7 +11,7 @@ mod documento;
 mod projeto;
 mod sprite;
 
-pub use documento::{Documento, ValidadorContrato, Vista};
+pub use documento::{Documento, InfoSprite, ValidadorContrato, Vista};
 pub use projeto::{
     nome_de_arquivo_valido, Projeto, Recente, Recentes, ARQUIVO_PROJETO, CENA_PADRAO, PASTA_ASSETS,
     PASTA_CENAS, VERSAO_PROJETO,

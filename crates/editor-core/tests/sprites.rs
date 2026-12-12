@@ -144,3 +144,141 @@ fn funcoes_de_validacao_publicas() {
     let i = inspecionar_png(&f).unwrap();
     assert_eq!((i.largura, i.altura), (5, 6));
 }
+
+// ---------- componente Sprite no documento ----------
+
+use editor_core::Documento;
+use serde_json::json;
+
+fn doc() -> Documento {
+    Documento::de_texto(
+        &json!({
+            "formato": 1,
+            "estado": {},
+            "entidades": [
+                { "id": 1, "nome": "heroi", "Transform": { "x": 100, "y": 250 },
+                  "Retangulo": { "w": 20, "h": 20, "cor": [1, 2, 3] } },
+                { "id": 2, "nome": "sem_transform" }
+            ]
+        })
+        .to_string(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn sprite_novo_tem_padroes_do_contrato_e_mantem_o_retangulo() {
+    let mut d = doc();
+    d.definir_sprite(1, "personagens/heroi.png", 32, 48)
+        .unwrap();
+    assert!(d.alterado());
+    let s = d.sprite(1).unwrap();
+    assert_eq!(s.arquivo, "personagens/heroi.png");
+    assert_eq!(
+        (s.origem, s.flip_x, s.flip_y, s.escala),
+        ((0.5, 0.5), false, false, 1.0)
+    );
+    let j = d.json()["entidades"][0].clone();
+    assert!(j.get("Retangulo").is_some(), "o Retangulo não é apagado");
+    assert_eq!(j["Sprite"]["origem"], json!({ "x": 0.5, "y": 0.5 }));
+    // o tamanho vem da imagem; a posição continua sendo o centro (origem padrão)
+    let v = d.vista(1).unwrap();
+    assert_eq!((v.w, v.h), (32, 48));
+    assert_eq!(v.retangulo(), (84.0, 226.0, 32.0, 48.0));
+}
+
+#[test]
+fn escala_e_origem_mudam_a_caixa() {
+    let mut d = doc();
+    d.definir_sprite(1, "a.png", 32, 48).unwrap();
+    d.definir_escala(1, 2.0).unwrap();
+    d.definir_sprite_origem(1, 0.5, 1.0).unwrap();
+    let v = d.vista(1).unwrap();
+    assert_eq!((v.w, v.h), (64, 96));
+    // centro inferior: x - 32, y - 96
+    assert_eq!(v.retangulo(), (68.0, 154.0, 64.0, 96.0));
+    d.definir_sprite_origem(1, 0.0, 0.0).unwrap();
+    assert_eq!(d.vista(1).unwrap().retangulo(), (100.0, 250.0, 64.0, 96.0));
+}
+
+#[test]
+fn sprite_sem_dimensoes_conhecidas_cai_no_retangulo() {
+    let t = json!({
+        "formato": 1, "estado": {},
+        "entidades": [ { "id": 1, "Transform": { "x": 10, "y": 10 },
+            "Retangulo": { "w": 20, "h": 20 }, "Sprite": { "arquivo": "x.png" } } ]
+    })
+    .to_string();
+    let mut d = Documento::de_texto(&t).unwrap();
+    assert_eq!(d.vista(1).unwrap().retangulo(), (0.0, 0.0, 20.0, 20.0));
+    assert_eq!(d.sprites_usados(), ["x.png"]);
+    d.registrar_dimensoes("x.png", 8, 8);
+    assert_eq!(d.vista(1).unwrap().retangulo(), (6.0, 6.0, 8.0, 8.0));
+    assert!(!d.alterado(), "registrar dimensões não altera o documento");
+}
+
+#[test]
+fn trocar_o_arquivo_preserva_origem_flip_e_campos_desconhecidos() {
+    let t = json!({
+        "formato": 1, "estado": {},
+        "entidades": [ { "id": 1, "Transform": { "x": 0, "y": 0 },
+            "Sprite": { "arquivo": "a.png", "origem": { "x": 0.5, "y": 1, "extra": 7 },
+                        "flip_x": true, "campo_futuro": "preservar" } } ]
+    })
+    .to_string();
+    let mut d = Documento::de_texto(&t).unwrap();
+    d.definir_sprite(1, "b.png", 4, 4).unwrap();
+    let s = &d.json()["entidades"][0]["Sprite"];
+    assert_eq!(s["arquivo"], "b.png");
+    assert_eq!(s["origem"]["extra"], 7);
+    assert_eq!(s["flip_x"], true);
+    assert_eq!(s["campo_futuro"], "preservar");
+    d.definir_sprite_origem(1, 0.0, 0.5).unwrap();
+    assert_eq!(d.json()["entidades"][0]["Sprite"]["origem"]["extra"], 7);
+    d.definir_sprite_flip(1, false, true).unwrap();
+    let s = d.sprite(1).unwrap();
+    assert_eq!((s.flip_x, s.flip_y, s.origem), (false, true, (0.0, 0.5)));
+}
+
+#[test]
+fn recusas_do_documento() {
+    let mut d = doc();
+    // caminho inseguro, dimensões zero, entidade sem Transform ou inexistente
+    for ruim in ["../a.png", "/a.png", "a\\b.png", "C:a.png", ""] {
+        assert!(d.definir_sprite(1, ruim, 8, 8).is_err(), "aceitou {ruim:?}");
+    }
+    assert!(d.definir_sprite(1, "a.png", 0, 8).is_err());
+    assert!(d.definir_sprite(2, "a.png", 8, 8).is_err());
+    assert!(d.definir_sprite(99, "a.png", 8, 8).is_err());
+    assert!(!d.alterado(), "recusas não alteram o documento");
+    // sem Sprite não há origem, flip, escala nem remoção
+    assert!(d.definir_sprite_origem(1, 0.5, 0.5).is_err());
+    assert!(d.definir_sprite_flip(1, true, false).is_err());
+    assert!(d.definir_escala(1, 2.0).is_err());
+    assert!(d.remover_sprite(1).is_err());
+    d.definir_sprite(1, "a.png", 8, 8).unwrap();
+    for (x, y) in [
+        (-0.1, 0.5),
+        (0.5, 1.1),
+        (f64::NAN, 0.5),
+        (0.5, f64::INFINITY),
+    ] {
+        assert!(d.definir_sprite_origem(1, x, y).is_err());
+    }
+    for e in [0.0, -1.0, f64::NAN, 100.5] {
+        assert!(d.definir_escala(1, e).is_err(), "aceitou escala {e}");
+    }
+}
+
+#[test]
+fn remover_volta_ao_retangulo_e_salvar_reabrir_preserva() {
+    let mut d = doc();
+    d.definir_sprite(1, "a.png", 32, 48).unwrap();
+    d.definir_escala(1, 1.5).unwrap();
+    let texto = d.para_texto();
+    let mut r = Documento::de_texto(&texto).unwrap();
+    assert_eq!(r.sprite(1).unwrap().escala, 1.5);
+    r.remover_sprite(1).unwrap();
+    assert!(r.sprite(1).is_none());
+    assert_eq!(r.vista(1).unwrap().retangulo(), (90.0, 240.0, 20.0, 20.0));
+}
