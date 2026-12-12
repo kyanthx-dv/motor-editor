@@ -974,3 +974,131 @@ fn cenas_erro_de_escrita_nao_perde_alteracoes_pela_abi() {
         ef_liberar(e);
     }
 }
+
+// ---------- sprites pela ABI ----------
+
+fn escrever_png(dir: &std::path::Path, nome: &str, w: u32, h: u32) -> String {
+    let mut b = vec![137u8, 80, 78, 71, 13, 10, 26, 10];
+    b.extend_from_slice(&13u32.to_be_bytes());
+    b.extend_from_slice(b"IHDR");
+    b.extend_from_slice(&w.to_be_bytes());
+    b.extend_from_slice(&h.to_be_bytes());
+    b.extend_from_slice(&[8, 6, 0, 0, 0]);
+    b.extend_from_slice(&[0; 4]);
+    let p = dir.join(nome);
+    std::fs::write(&p, b).unwrap();
+    p.to_string_lossy().into_owned()
+}
+
+fn bytes_do_buffer(r: c_int, p: *const u8, n: usize) -> (c_int, Vec<u8>) {
+    let v = if n == 0 {
+        vec![]
+    } else {
+        unsafe { std::slice::from_raw_parts(p, n) }.to_vec()
+    };
+    (r, v)
+}
+
+fn caixa(e: *mut Editor, id: u64) -> [f32; 4] {
+    let (_, v) = itens(e, false);
+    let s = ITEM_FLOATS as usize;
+    for k in 0..v.len() / s {
+        if v[k * s] as u64 == id {
+            return [v[k * s + 1], v[k * s + 2], v[k * s + 3], v[k * s + 4]];
+        }
+    }
+    panic!("entidade {id} não está no quadro");
+}
+
+#[test]
+fn sprite_pela_abi_importar_definir_editar_desfazer_e_reabrir() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = dir
+        .path()
+        .join("cfg/recentes.json")
+        .to_string_lossy()
+        .into_owned();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let png = escrever_png(dir.path(), "heroi.png", 32, 48);
+    let e = ef_novo();
+    unsafe {
+        // sem projeto não há assets
+        assert_eq!(
+            ef_sprite_definir(e, 1, "heroi.png".as_ptr(), 9),
+            EF_RECUSADO
+        );
+        let (mut p, mut n) = (std::ptr::null(), 0usize);
+        assert_eq!(ef_assets_listar(e, &mut p, &mut n), EF_RECUSADO);
+
+        assert_eq!(ef_recentes_config(e, cfg.as_ptr(), cfg.len()), EF_OK);
+        let nome = "Jogo";
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), nome.as_ptr(), nome.len()),
+            EF_OK
+        );
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 100.0, 200.0, &mut id), EF_OK);
+
+        // importar: devolve o nome relativo e aparece na lista
+        let r = ef_asset_importar(e, png.as_ptr(), png.len(), &mut p, &mut n);
+        assert_eq!(bytes_do_buffer(r, p, n), (EF_OK, b"heroi.png".to_vec()));
+        let r = ef_assets_listar(e, &mut p, &mut n);
+        let (r, buf) = bytes_do_buffer(r, p, n);
+        assert_eq!(r, EF_OK);
+        assert_eq!(buf, [&9u32.to_le_bytes()[..], b"heroi.png"].concat());
+        // importar de novo é recusado (não sobrescreve)
+        assert_eq!(
+            ef_asset_importar(e, png.as_ptr(), png.len(), &mut p, &mut n),
+            EF_RECUSADO
+        );
+
+        // definir: caixa 32x48 centrada em (100,200)
+        assert_eq!(
+            ef_sprite_definir(e, id, "../x.png".as_ptr(), 8),
+            EF_RECUSADO
+        );
+        assert_eq!(
+            ef_sprite_definir(e, id, "Heroi.png".as_ptr(), 9),
+            EF_RECUSADO
+        );
+        assert_eq!(ef_sprite_definir(e, id, "heroi.png".as_ptr(), 9), EF_OK);
+        assert_eq!(caixa(e, id), [84.0, 176.0, 32.0, 48.0]);
+        let mut info = [0f64; 6];
+        assert_eq!(ef_sprite_info(e, id, info.as_mut_ptr(), 6), EF_OK);
+        assert_eq!(info, [1.0, 0.5, 0.5, 0.0, 0.0, 1.0]);
+        let r = ef_sprite_arquivo(e, id, &mut p, &mut n);
+        assert_eq!(bytes_do_buffer(r, p, n), (EF_OK, b"heroi.png".to_vec()));
+
+        // escala e origem mudam a caixa; flip entra na info
+        assert_eq!(ef_escala(e, id, 2.0), EF_OK);
+        assert_eq!(ef_sprite_origem(e, id, 0.5, 1.0), EF_OK);
+        assert_eq!(ef_sprite_flip(e, id, 1, 0), EF_OK);
+        assert_eq!(caixa(e, id), [68.0, 104.0, 64.0, 96.0]);
+        assert_eq!(ef_sprite_info(e, id, info.as_mut_ptr(), 6), EF_OK);
+        assert_eq!(info, [1.0, 0.5, 1.0, 1.0, 0.0, 2.0]);
+        assert_eq!(ef_escala(e, id, 0.0), EF_RECUSADO);
+        assert_eq!(ef_sprite_origem(e, id, 2.0, 0.0), EF_RECUSADO);
+
+        // cada edição é uma entrada de histórico: desfazer 3x volta ao sprite padrão
+        for _ in 0..3 {
+            assert_eq!(ef_desfazer(e), EF_OK);
+        }
+        assert_eq!(ef_sprite_info(e, id, info.as_mut_ptr(), 6), EF_OK);
+        assert_eq!(info, [1.0, 0.5, 0.5, 0.0, 0.0, 1.0]);
+        assert_eq!(caixa(e, id), [84.0, 176.0, 32.0, 48.0]);
+        assert_eq!(ef_refazer(e), EF_OK);
+
+        // salvar, fechar e reabrir: as dimensões voltam a ser lidas do projeto
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
+        let raiz = texto_do_handle(e, 1).1;
+        assert_eq!(ef_projeto_fechar(e), EF_OK);
+        assert_eq!(ef_projeto_abrir(e, raiz.as_ptr(), raiz.len()), EF_OK);
+        assert_eq!(caixa(e, id), [68.0, 104.0, 64.0, 96.0]);
+
+        // remover volta ao visual do Retangulo
+        assert_eq!(ef_sprite_remover(e, id), EF_OK);
+        assert_eq!(ef_sprite_remover(e, id), EF_RECUSADO);
+        assert_eq!(caixa(e, id), [90.0, 190.0, 20.0, 20.0]);
+        ef_liberar(e);
+    }
+}
