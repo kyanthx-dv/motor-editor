@@ -1767,7 +1767,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? Cores.texto : Cores.fraco.withValues(alpha: 0.6))),
-                Text(detalhe, style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
+                Text(detalhe,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
               ]),
             ),
             if (!on) Text(indisponivel, style: rotulo()),
@@ -1801,7 +1804,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 }),
                 _itemAdd(
                   'Sprite',
-                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'imagem de assets/ (exige projeto)',
+                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'imagem de assets/',
                   indisponivel: 'PROJETO',
                   aoEscolher: ed.projetoAtivo
                       ? () {
