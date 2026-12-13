@@ -2,6 +2,7 @@
 // (editor-ffi); o Play exporta o pacote e abre o player nativo numa janela separada.
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'dart:ui' show AppExitResponse;
 
 import 'package:file_selector/file_selector.dart';
@@ -129,6 +130,64 @@ class _DialogoPlay extends StatelessWidget {
 }
 
 /// Pede um nome (nova cena, renomear).
+/// Escolha de arquivo PNG do computador (trocável nos testes).
+Future<String?> Function() escolherPng = () async {
+  final f = await openFile(
+    acceptedTypeGroups: const [XTypeGroup(label: 'PNG', extensions: ['png'])],
+    confirmButtonText: 'Importar',
+  );
+  return f?.path;
+};
+
+/// Lista os PNGs de `assets/` do projeto. Devolve o caminho escolhido, '' para "importar um PNG novo" ou null (cancelou).
+class _DialogoSprite extends StatelessWidget {
+  const _DialogoSprite({required this.assets});
+  final List<String> assets;
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        child: Container(
+          width: 420,
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('ESCOLHER SPRITE', style: rotulo(Cores.acento)),
+            const SizedBox(height: 10),
+            if (assets.isEmpty)
+              Text('Nenhum PNG em assets/ ainda. Importe um.', style: mono(11, Cores.fraco))
+            else
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 260),
+                child: ListView(shrinkWrap: true, children: [
+                  for (final a in assets)
+                    GestureDetector(
+                      key: ValueKey('asset-$a'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () => Navigator.of(context).pop(a),
+                      child: MouseRegion(
+                        cursor: SystemMouseCursors.click,
+                        child: Container(
+                          height: 28,
+                          alignment: Alignment.centerLeft,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                          child: Text(a, style: mono(11.5, Cores.texto)),
+                        ),
+                      ),
+                    ),
+                ]),
+              ),
+            const SizedBox(height: 14),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
+              const SizedBox(width: 6),
+              Botao('Importar PNG…', destaque: true, onPressed: () => Navigator.of(context).pop('')),
+            ]),
+          ]),
+        ),
+      );
+}
+
 class _DialogoNome extends StatefulWidget {
   const _DialogoNome({required this.titulo, required this.inicial});
   final String titulo;
@@ -260,6 +319,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
   final Set<int> recolhidos = {};
   final Set<int> comFilhos = {};
+  /// Sprites das entidades (lidos do Rust a cada atualização estrutural) e as imagens já decodificadas.
+  final Map<int, InfoSprite> sprites = {};
+  final Map<String, ui.Image> imagens = {};
+  final Set<String> _lendo = {};
+  String _raizImagens = '';
   int? sel;
   /// Outros objetos selecionados além de `sel` (seleção múltipla). Só apresentação: as operações em grupo passam
   /// pelo mesmo `editor-core`, agrupadas numa única entrada de histórico.
@@ -316,6 +380,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   @override
   void dispose() {
     _jogo?.kill();
+    for (final i in imagens.values) {
+      i.dispose();
+    }
     _ticker.dispose();
     _tickZoom.dispose();
     _ciclo.dispose();
@@ -338,6 +405,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (nomesTambem && !previa) {
         nomes = ed.nomesDocumento();
         _montarArvore();
+        _lerSprites();
       }
       if (!previa && quadro != null) {
         final q = quadro!;
@@ -430,6 +498,144 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ..clear()
       ..addAll(ids.take(ids.length - 1));
     _atualizar();
+  }
+
+  void _lerSprites() {
+    sprites.clear();
+    final q = quadro;
+    if (q == null || previa || !ed.projetoAtivo) return;
+    final raiz = ed.projetoTexto(1);
+    if (raiz != _raizImagens) {
+      for (final i in imagens.values) {
+        i.dispose();
+      }
+      imagens.clear();
+      _raizImagens = raiz;
+    }
+    for (var i = 0; i < q.n; i++) {
+      final id = q.id(i);
+      final sp = ed.sprite(id);
+      if (sp == null) continue;
+      sprites[id] = sp;
+      _carregarImagem(raiz, sp.arquivo);
+    }
+  }
+
+  /// Lê e decodifica o PNG uma vez; até lá (ou se falhar) a caixa continua desenhada como retângulo.
+  Future<void> _carregarImagem(String raiz, String rel) async {
+    if (imagens.containsKey(rel) || !_lendo.add(rel)) return;
+    try {
+      final bytes = await File('$raiz/assets/$rel').readAsBytes();
+      final codec = await ui.instantiateImageCodec(bytes);
+      final quadroImg = await codec.getNextFrame();
+      if (!mounted || raiz != _raizImagens) {
+        quadroImg.image.dispose();
+        return;
+      }
+      setState(() => imagens[rel] = quadroImg.image);
+    } catch (_) {
+      // sem imagem: fica o retângulo
+    } finally {
+      _lendo.remove(rel);
+    }
+  }
+
+  /// Pergunta qual PNG usar (lista de `assets/` ou importar um novo). Devolve o caminho relativo.
+  Future<String?> _pedirAsset() async {
+    final List<String> lista;
+    try {
+      lista = ed.assets();
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return null;
+    }
+    if (!mounted) return null;
+    final r = await showDialog<String>(context: context, builder: (_) => _DialogoSprite(assets: lista));
+    if (r == null || !mounted) return null;
+    if (r.isNotEmpty) return r;
+    final arq = await escolherPng();
+    if (arq == null || !mounted) return null;
+    try {
+      return ed.importarAsset(arq);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return null;
+    }
+  }
+
+  Future<void> _definirSprite(int id) async {
+    if (previa) return;
+    final rel = await _pedirAsset();
+    if (rel == null || !mounted || previa) return;
+    _tentar(() => ed.spriteDefinir(id, rel), nomesTambem: true);
+  }
+
+  Future<void> _adicionarSprite() async {
+    if (previa) return;
+    final rel = await _pedirAsset();
+    if (rel == null || !mounted || previa) return;
+    final c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+    _grupo(() {
+      sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble());
+      ed.spriteDefinir(sel!, rel);
+    }, nomesTambem: true);
+    extras.clear();
+  }
+
+  List<Widget> _blocoSprite(int s, bool habil) {
+    if (!ed.projetoAtivo) return const [];
+    final sp = sprites[s];
+    if (sp == null) {
+      return [
+        _secao('Sprite'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Botao('Definir sprite…', onPressed: habil ? () => _definirSprite(s) : null),
+        ),
+      ];
+    }
+    bool perto(double a, double b) => (a - b).abs() < 1e-9;
+    Widget origem(String t, double x, double y) => Botao(
+          t,
+          ativo: perto(sp.origemX, x) && perto(sp.origemY, y),
+          onPressed: habil ? () => _tentar(() => ed.spriteOrigem(s, x, y), nomesTambem: true) : null,
+        );
+    return [
+      _secao('Sprite'),
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Text(sp.arquivo, style: mono(11, Cores.texto)),
+      ),
+      Row(children: [
+        Botao('Trocar…', onPressed: habil ? () => _definirSprite(s) : null),
+        const SizedBox(width: 6),
+        Botao('Remover', onPressed: habil ? () => _tentar(() => ed.spriteRemover(s), nomesTambem: true) : null),
+      ]),
+      CampoNum(
+        key: ValueKey('escala$s'),
+        rotulo: 'escala',
+        valor: sp.escala,
+        min: 0.01,
+        max: 100,
+        habilitado: habil,
+        onValor: (v) => _tentar(() => ed.spriteEscala(s, v), nomesTambem: true),
+      ),
+      Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('origem', style: mono(10, Cores.fraco))),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        origem('centro', 0.5, 0.5),
+        origem('canto', 0, 0),
+        origem('base', 0.5, 1),
+      ]),
+      const SizedBox(height: 6),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        Botao('flip x',
+            ativo: sp.flipX,
+            onPressed: habil ? () => _tentar(() => ed.spriteFlip(s, !sp.flipX, sp.flipY), nomesTambem: true) : null),
+        Botao('flip y',
+            ativo: sp.flipY,
+            onPressed: habil ? () => _tentar(() => ed.spriteFlip(s, sp.flipX, !sp.flipY), nomesTambem: true) : null),
+      ]),
+    ];
   }
 
   /// Recolhe/expande um nó. Recolher um nó que esconde a seleção passa a seleção para ele.
@@ -1474,6 +1680,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       telaW: telaW,
                       telaH: telaH,
                       previa: previa,
+                      sprites: sprites,
+                      imagens: imagens,
                     ),
                   ),
                 ),
@@ -1519,6 +1727,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _secao('Transform'),
         CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
         CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
+        ..._blocoSprite(s, habil),
         _secao('Retângulo'),
         CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
         CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
@@ -1544,7 +1753,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
-  Widget _itemAdd(String nome, String detalhe, {VoidCallback? aoEscolher}) {
+  Widget _itemAdd(String nome, String detalhe, {VoidCallback? aoEscolher, String indisponivel = 'FUTURO'}) {
     final on = aoEscolher != null;
     return GestureDetector(
       onTap: aoEscolher,
@@ -1558,10 +1767,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? Cores.texto : Cores.fraco.withValues(alpha: 0.6))),
-                Text(detalhe, style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
+                Text(detalhe,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
               ]),
             ),
-            if (!on) Text('FUTURO', style: rotulo()),
+            if (!on) Text(indisponivel, style: rotulo()),
           ]),
         ),
       ),
@@ -1590,7 +1802,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   setState(() => _menuAdd = false);
                   _criar();
                 }),
-                _itemAdd('Sprite', 'imagem dos assets'),
+                _itemAdd(
+                  'Sprite',
+                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'imagem de assets/',
+                  indisponivel: 'PROJETO',
+                  aoEscolher: ed.projetoAtivo
+                      ? () {
+                          setState(() => _menuAdd = false);
+                          _adicionarSprite();
+                        }
+                      : null,
+                ),
                 _itemAdd('Texto', 'rótulo e HUD do jogo'),
                 _itemAdd('Corpo físico', 'colisão e gravidade'),
               ]),

@@ -141,4 +141,42 @@ void main() {
     expect(c.length, 1);
     expect([c.first.nome, c.first.inicial, c.first.aberta], ['menu', true, true]);
   });
+
+  test('sprite: importar PNG, definir, editar e desfazer pela FFI real', () {
+    final tmp = Directory.systemTemp.createTempSync('editor_sprite_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final png = File('${tmp.path}/heroi.png')
+      ..writeAsBytesSync([
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82, // assinatura + IHDR
+        0, 0, 0, 32, 0, 0, 0, 48, 8, 6, 0, 0, 0, 0, 0, 0, 0, // 32x48, RGBA 8 bits
+      ]);
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    addTearDown(ed.liberar);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    final id = ed.criar(100, 200);
+    expect(ed.sprite(id), isNull);
+    expect(ed.assets(), isEmpty);
+
+    expect(ed.importarAsset(png.path), 'heroi.png');
+    expect(ed.assets(), ['heroi.png']);
+    expect(() => ed.importarAsset(png.path), throwsA(isA<ErroEditor>()));
+    expect(() => ed.spriteDefinir(id, '../heroi.png'), throwsA(isA<ErroEditor>()));
+
+    ed.spriteDefinir(id, 'heroi.png');
+    var sp = ed.sprite(id)!;
+    expect([sp.arquivo, sp.origemX, sp.origemY, sp.flipX, sp.flipY, sp.escala], ['heroi.png', 0.5, 0.5, false, false, 1.0]);
+    expect(ed.itensDocumento().w(0), 32);
+    ed.spriteEscala(id, 2);
+    ed.spriteOrigem(id, 0.5, 1);
+    ed.spriteFlip(id, true, false);
+    sp = ed.sprite(id)!;
+    expect([sp.origemY, sp.flipX, sp.escala], [1.0, true, 2.0]);
+    expect(() => ed.spriteEscala(id, 0), throwsA(isA<ErroEditor>()));
+
+    ed.desfazer(); // flip
+    expect(ed.sprite(id)!.flipX, isFalse);
+
+    ed.spriteRemover(id);
+    expect(ed.sprite(id), isNull);
+  });
 }

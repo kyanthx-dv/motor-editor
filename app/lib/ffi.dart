@@ -55,6 +55,14 @@ class Cena {
   final bool aberta;
 }
 
+/// Dados do `Sprite` de uma entidade (contrato Sprite v1). `escala` é a `Transform.escala`.
+class InfoSprite {
+  InfoSprite(this.arquivo, this.origemX, this.origemY, this.flipX, this.flipY, this.escala);
+  final String arquivo;
+  final double origemX, origemY, escala;
+  final bool flipX, flipY;
+}
+
 class Propriedades {
   Propriedades(this.x, this.y, this.w, this.h, this.r, this.g, this.b, this.vx, this.vy);
   final double x, y, w, h, vx, vy;
@@ -135,6 +143,27 @@ class EditorNativo {
       int Function(_P, int, double, double, Pointer<Uint64>)>('ef_duplicar_como_irmao');
   late final _pai = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint64>),
       int Function(_P, int, Pointer<Uint64>)>('ef_pai');
+  late final _assetsListar = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_assets_listar');
+  late final _assetImportar = _lib.lookupFunction<
+      Int32 Function(_P, Pointer<Uint8>, IntPtr, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, Pointer<Uint8>, int, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_asset_importar');
+  late final _spriteDefinir = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint8>, IntPtr),
+      int Function(_P, int, Pointer<Uint8>, int)>('ef_sprite_definir');
+  late final _spriteRemover =
+      _lib.lookupFunction<Int32 Function(_P, Uint64), int Function(_P, int)>('ef_sprite_remover');
+  late final _spriteOrigem = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
+      int Function(_P, int, double, double)>('ef_sprite_origem');
+  late final _spriteFlip = _lib.lookupFunction<Int32 Function(_P, Uint64, Int32, Int32),
+      int Function(_P, int, int, int)>('ef_sprite_flip');
+  late final _spriteEscala = _lib.lookupFunction<Int32 Function(_P, Uint64, Double),
+      int Function(_P, int, double)>('ef_sprite_escala');
+  late final _spriteInfo = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Double>, IntPtr),
+      int Function(_P, int, Pointer<Double>, int)>('ef_sprite_info');
+  late final _spriteArquivo = _lib.lookupFunction<
+      Int32 Function(_P, Uint64, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
+      int Function(_P, int, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_sprite_arquivo');
   late final _definirPai = _lib.lookupFunction<Int32 Function(_P, Uint64, Uint64),
       int Function(_P, int, int)>('ef_definir_pai');
   late final _mover = _lib.lookupFunction<Int32 Function(_P, Uint64, Double, Double),
@@ -286,6 +315,68 @@ class EditorNativo {
 
   /// Muda o Pai de `id` sem mover visualmente; `pai == 0` tira do pai. O Rust recusa ciclos.
   void definirPai(int id, int pai) => _ok(_definirPai(_h, id, pai));
+
+  // ---------- sprites e assets do projeto ----------
+
+  String _bufferTexto(int Function(Pointer<Pointer<Uint8>>, Pointer<IntPtr>) chamar) {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(chamar(dados, len));
+      if (len.value == 0) return '';
+      return utf8.decode(dados.value.asTypedList(len.value), allowMalformed: true);
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
+
+  /// PNGs de `assets/` do projeto (caminhos relativos com `/`). Exige projeto aberto.
+  List<String> assets() {
+    final dados = calloc<Pointer<Uint8>>();
+    final len = calloc<IntPtr>();
+    try {
+      _ok(_assetsListar(_h, dados, len));
+      if (len.value == 0) return [];
+      final b = Uint8List.fromList(dados.value.asTypedList(len.value));
+      final bd = ByteData.sublistView(b);
+      final r = <String>[];
+      var i = 0;
+      while (i + 4 <= b.length) {
+        final t = bd.getUint32(i, Endian.little);
+        r.add(utf8.decode(b.sublist(i + 4, i + 4 + t), allowMalformed: true));
+        i += 4 + t;
+      }
+      return r;
+    } finally {
+      calloc.free(dados);
+      calloc.free(len);
+    }
+  }
+
+  /// Copia um PNG para `assets/` (o Rust valida e nunca sobrescreve). Devolve o caminho relativo.
+  String importarAsset(String caminho) =>
+      _bufferTexto((d, l) => _comTexto(caminho, (p, n) => _assetImportar(_h, p, n, d, l)));
+
+  void spriteDefinir(int id, String arquivo) =>
+      _ok(_comTexto(arquivo, (p, n) => _spriteDefinir(_h, id, p, n)));
+  void spriteRemover(int id) => _ok(_spriteRemover(_h, id));
+  void spriteOrigem(int id, double x, double y) => _ok(_spriteOrigem(_h, id, x, y));
+  void spriteFlip(int id, bool x, bool y) => _ok(_spriteFlip(_h, id, x ? 1 : 0, y ? 1 : 0));
+  void spriteEscala(int id, double escala) => _ok(_spriteEscala(_h, id, escala));
+
+  /// `null` se a entidade não tem `Sprite`.
+  InfoSprite? sprite(int id) {
+    final out = calloc<Double>(6);
+    try {
+      _ok(_spriteInfo(_h, id, out, 6));
+      if (out[0] == 0) return null;
+      final arquivo = _bufferTexto((d, l) => _spriteArquivo(_h, id, d, l));
+      return InfoSprite(arquivo, out[1], out[2], out[3] != 0, out[4] != 0, out[5]);
+    } finally {
+      calloc.free(out);
+    }
+  }
 
   void mover(int id, double x, double y) => _ok(_mover(_h, id, x, y));
   void cor(int id, int r, int g, int b) => _ok(_cor(_h, id, r, g, b));
