@@ -52,7 +52,8 @@ fn abrir_editar_salvar_e_reabrir() {
             h: 30,
             cor: [10, 20, 30],
             vx: 5.0,
-            vy: -2.0
+            vy: -2.0,
+            origem: (0.5, 0.5)
         }
     );
     // o dependente (espada, Pai = 11) andou o mesmo deslocamento: de (118,250) para (168,260)

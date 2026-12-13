@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: c49effd9ab387894b75da0f9beb8477b8f79ae00
+  MOTOR_RUNTIME_REF: 03349f18a7f757569dc63f69084dd40f87d3944b
 
 jobs:
   editor-core:
@@ -180,6 +180,10 @@ jobs:
             echo "== $caso: editor (esperado) x player"; cat exportado/$caso/esperado.txt exportado/$caso/player.txt
             diff exportado/$caso/esperado.txt exportado/$caso/player.txt
           done
+      # A imagem windows-latest ficou sem `unzip`, que o setup do flutter-action usa.
+      - name: Garantir unzip no runner do Windows
+        shell: bash
+        run: command -v unzip >/dev/null || choco install unzip -y --no-progress
       - uses: subosito/flutter-action@v2
         with:
           channel: stable

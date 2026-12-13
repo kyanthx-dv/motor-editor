@@ -1,4 +1,5 @@
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 /// Quem decide se o JSON respeita o contrato. O editor não reimplementa essas regras.
@@ -22,15 +23,30 @@ pub struct Vista {
     pub cor: [u8; 3],
     pub vx: f64,
     pub vy: f64,
+    /// Ponto da imagem que fica em `(x, y)`, de 0 a 1. `(0.5, 0.5)` (o padrão, e o do `Retangulo`) é o centro.
+    pub origem: (f64, f64),
 }
 
 impl Vista {
-    /// Retângulo de desenho `(esquerda, topo, largura, altura)`, com a posição sendo o centro.
+    /// Retângulo de desenho `(esquerda, topo, largura, altura)`; a posição é o ponto de `origem` (o centro, por padrão).
+    /// A rotação não entra: é a caixa de seleção sem girar.
     pub fn retangulo(&self) -> (f64, f64, f64, f64) {
         let (w, h) = (self.w as f64, self.h as f64);
-        (self.x - w / 2.0, self.y - h / 2.0, w, h)
+        (self.x - w * self.origem.0, self.y - h * self.origem.1, w, h)
     }
 }
+
+/// Dados do componente `Sprite` (contrato Sprite v1) e a escala do `Transform`.
+#[derive(Debug, Clone, PartialEq)]
+pub struct InfoSprite {
+    pub arquivo: String,
+    pub origem: (f64, f64),
+    pub flip_x: bool,
+    pub flip_y: bool,
+    pub escala: f64,
+}
+
+const ESCALA_MAX: f64 = 100.0;
 
 const LADO_PADRAO: u32 = 20;
 const LADO_MAX: u32 = 1000;
@@ -44,6 +60,9 @@ pub struct Documento {
     /// Conteúdo no último salvamento (ou abertura), para comparar.
     salvo: Value,
     alterado: bool,
+    /// Dimensões (largura, altura) em pixels dos PNGs usados por `Sprite.arquivo`. Quem abre a cena (que conhece o
+    /// projeto) registra; o documento só usa para calcular a caixa de seleção. Não faz parte do arquivo.
+    dims: BTreeMap<String, (u32, u32)>,
 }
 
 /// Igualdade de conteúdo: números comparam por valor (100 e 100.0 são o mesmo), o resto estruturalmente.
@@ -72,6 +91,7 @@ impl Documento {
             salvo: raiz.clone(),
             raiz,
             alterado: false,
+            dims: BTreeMap::new(),
         }
     }
 
@@ -96,6 +116,7 @@ impl Documento {
             salvo: raiz.clone(),
             raiz,
             alterado: false,
+            dims: BTreeMap::new(),
         })
     }
 
@@ -211,14 +232,17 @@ impl Documento {
 
     /// Entidades com `Transform`, na ordem do arquivo (a ordem é a de desenho).
     pub fn lista(&self) -> Vec<Vista> {
-        self.ents().iter().filter_map(vista_de).collect()
+        self.ents()
+            .iter()
+            .filter_map(|e| vista_de(e, &self.dims))
+            .collect()
     }
 
     pub fn vista(&self, id: u64) -> Option<Vista> {
         self.ents()
             .iter()
             .find(|e| Self::id_de(e) == Some(id))
-            .and_then(vista_de)
+            .and_then(|e| vista_de(e, &self.dims))
     }
 
     // ---- edição ----
@@ -534,6 +558,141 @@ impl Documento {
         Ok(())
     }
 
+    // ---- sprites (contrato Sprite v1) ----
+
+    /// Registra as dimensões de um PNG (usadas só para a caixa de seleção; não alteram o documento).
+    pub fn registrar_dimensoes(&mut self, arquivo: &str, largura: u32, altura: u32) {
+        if largura > 0 && altura > 0 {
+            self.dims.insert(arquivo.to_string(), (largura, altura));
+        }
+    }
+
+    /// Caminhos distintos de `Sprite.arquivo` usados na cena, na ordem em que aparecem.
+    pub fn sprites_usados(&self) -> Vec<String> {
+        let mut v: Vec<String> = Vec::new();
+        for e in self.ents() {
+            if let Some(a) = e
+                .get("Sprite")
+                .and_then(|s| s.get("arquivo"))
+                .and_then(Value::as_str)
+            {
+                if !v.iter().any(|x| x == a) {
+                    v.push(a.to_string());
+                }
+            }
+        }
+        v
+    }
+
+    /// Dados do `Sprite` da entidade, com os padrões do contrato (origem centro, flips falsos, escala 1).
+    pub fn sprite(&self, id: u64) -> Option<InfoSprite> {
+        let e = self.ents().iter().find(|e| Self::id_de(e) == Some(id))?;
+        info_sprite(e)
+    }
+
+    /// Dá um `Sprite` à entidade (precisa de `Transform`). Se já tem, troca só o `arquivo` e preserva origem, flips e
+    /// campos desconhecidos. O `Retangulo`, se existir, fica no arquivo (o sprite tem prioridade ao desenhar).
+    /// `largura`/`altura` são as do PNG, lidas por quem conhece o projeto.
+    pub fn definir_sprite(&mut self, id: u64, arquivo: &str, largura: u32, altura: u32) -> R<()> {
+        crate::validar_caminho(arquivo)?;
+        if largura == 0 || altura == 0 {
+            return Err("as dimensões do sprite precisam ser maiores que zero".into());
+        }
+        let e = self.ent_mut(id)?;
+        if !e.contains_key("Transform") {
+            return Err(format!("a entidade {id} não tem Transform"));
+        }
+        match e.get_mut("Sprite") {
+            Some(Value::Object(s)) => {
+                s.insert("arquivo".into(), json!(arquivo));
+            }
+            Some(_) => return Err(format!("entidade {id}: Sprite precisa ser um objeto")),
+            None => {
+                e.insert(
+                    "Sprite".into(),
+                    json!({
+                        "arquivo": arquivo,
+                        "origem": { "x": 0.5, "y": 0.5 },
+                        "flip_x": false,
+                        "flip_y": false,
+                    }),
+                );
+            }
+        }
+        self.dims.insert(arquivo.to_string(), (largura, altura));
+        self.tocou();
+        Ok(())
+    }
+
+    /// Tira o `Sprite` (o `Retangulo`, se havia, volta a ser o visual).
+    pub fn remover_sprite(&mut self, id: u64) -> R<()> {
+        let e = self.ent_mut(id)?;
+        if e.remove("Sprite").is_none() {
+            return Err(format!("a entidade {id} não tem Sprite"));
+        }
+        self.tocou();
+        Ok(())
+    }
+
+    fn sprite_mut(&mut self, id: u64) -> R<&mut Map<String, Value>> {
+        let e = self.ent_mut(id)?;
+        match e.get_mut("Sprite") {
+            Some(Value::Object(s)) => Ok(s),
+            Some(_) => Err(format!("entidade {id}: Sprite precisa ser um objeto")),
+            None => Err(format!("a entidade {id} não tem Sprite")),
+        }
+    }
+
+    /// Origem normalizada (0 a 1 em cada eixo). Preserva campos desconhecidos de `origem`.
+    pub fn definir_sprite_origem(&mut self, id: u64, x: f64, y: f64) -> R<()> {
+        finito("origem x", x)?;
+        finito("origem y", y)?;
+        if !(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y) {
+            return Err("a origem precisa estar entre 0 e 1".into());
+        }
+        let s = self.sprite_mut(id)?;
+        let o = s
+            .entry("origem")
+            .or_insert_with(|| json!({ "x": 0.5, "y": 0.5 }));
+        let o = o
+            .as_object_mut()
+            .ok_or_else(|| format!("entidade {id}: Sprite.origem precisa ser um objeto"))?;
+        o.insert("x".into(), json!(x));
+        o.insert("y".into(), json!(y));
+        self.tocou();
+        Ok(())
+    }
+
+    pub fn definir_sprite_flip(&mut self, id: u64, flip_x: bool, flip_y: bool) -> R<()> {
+        let s = self.sprite_mut(id)?;
+        s.insert("flip_x".into(), json!(flip_x));
+        s.insert("flip_y".into(), json!(flip_y));
+        self.tocou();
+        Ok(())
+    }
+
+    /// `Transform.escala` (uniforme, maior que zero). Só para quem tem `Sprite`; não é herdada pelos filhos.
+    pub fn definir_escala(&mut self, id: u64, escala: f64) -> R<()> {
+        finito("escala", escala)?;
+        if escala <= 0.0 || escala > ESCALA_MAX {
+            return Err(format!(
+                "a escala precisa estar entre 0 (exclusivo) e {ESCALA_MAX}"
+            ));
+        }
+        let e = self.ent_mut(id)?;
+        if !e.contains_key("Sprite") {
+            return Err(format!("a entidade {id} não tem Sprite"));
+        }
+        match e.get_mut("Transform") {
+            Some(Value::Object(t)) => {
+                t.insert("escala".into(), json!(escala));
+            }
+            _ => return Err(format!("a entidade {id} não tem Transform")),
+        }
+        self.tocou();
+        Ok(())
+    }
+
     /// `Retangulo` da entidade; cria o componente (padrão) se a entidade ainda não tiver.
     fn retangulo_mut(&mut self, id: u64) -> R<&mut Map<String, Value>> {
         let e = self.ent_mut(id)?;
@@ -568,7 +727,31 @@ fn nome_valido(n: &str) -> R<()> {
     }
 }
 
-fn vista_de(e: &Value) -> Option<Vista> {
+fn info_sprite(e: &Value) -> Option<InfoSprite> {
+    let s = e.get("Sprite")?.as_object()?;
+    let o = s.get("origem").and_then(Value::as_object);
+    let eixo = |k: &str| {
+        o.and_then(|o| o.get(k))
+            .and_then(Value::as_f64)
+            .filter(|v| v.is_finite())
+            .map_or(0.5, |v| v.clamp(0.0, 1.0))
+    };
+    let escala = e
+        .get("Transform")
+        .and_then(|t| t.get("escala"))
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0)
+        .unwrap_or(1.0);
+    Some(InfoSprite {
+        arquivo: s.get("arquivo")?.as_str()?.to_string(),
+        origem: (eixo("x"), eixo("y")),
+        flip_x: s.get("flip_x").and_then(Value::as_bool).unwrap_or(false),
+        flip_y: s.get("flip_y").and_then(Value::as_bool).unwrap_or(false),
+        escala,
+    })
+}
+
+fn vista_de(e: &Value, dims: &BTreeMap<String, (u32, u32)>) -> Option<Vista> {
     let t = e.get("Transform")?.as_object()?;
     let r = e.get("Retangulo").and_then(Value::as_object);
     let v = e.get("Velocity").and_then(Value::as_object);
@@ -586,6 +769,16 @@ fn vista_de(e: &Value) -> Option<Vista> {
             [c(0), c(1), c(2)]
         })
         .unwrap_or([200, 200, 200]);
+    // Sprite tem prioridade sobre o Retangulo (contrato); o tamanho vem da imagem x escala.
+    let sprite = info_sprite(e).and_then(|i| {
+        let (w, h) = *dims.get(&i.arquivo)?;
+        let lado = |n: u32| ((n as f64 * i.escala).round().max(1.0)) as u32;
+        Some((lado(w), lado(h), i.origem))
+    });
+    let (w, h, origem) = match sprite {
+        Some((w, h, o)) => (w, h, o),
+        None => (lado("w"), lado("h"), (0.5, 0.5)),
+    };
     Some(Vista {
         id: e.get("id")?.as_u64()?,
         nome: e
@@ -595,10 +788,11 @@ fn vista_de(e: &Value) -> Option<Vista> {
             .to_string(),
         x: num(t, "x"),
         y: num(t, "y"),
-        w: lado("w"),
-        h: lado("h"),
+        w,
+        h,
         cor,
         vx: v.map_or(0.0, |v| num(v, "vx")),
         vy: v.map_or(0.0, |v| num(v, "vy")),
+        origem,
     })
 }

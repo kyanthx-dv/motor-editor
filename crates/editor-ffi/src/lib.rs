@@ -838,7 +838,21 @@ fn adotar_projeto(ed: &mut Editor, p: Projeto) -> Result<(), (c_int, String)> {
     ed.acc = 0.0;
     registrar_recente(ed, p.raiz());
     ed.projeto = Some(p);
+    carregar_dimensoes(ed);
     Ok(())
+}
+
+/// Com projeto, registra no documento as dimensões dos PNGs usados pelos `Sprite` (só para a caixa de seleção).
+/// Asset ausente ou inválido não é erro aqui: a caixa cai no `Retangulo` e a validação do contrato avisa ao exportar.
+fn carregar_dimensoes(ed: &mut Editor) {
+    let Some(proj) = ed.projeto.as_ref() else {
+        return;
+    };
+    for a in ed.doc.sprites_usados() {
+        if let Ok(i) = proj.dimensoes_asset(&a) {
+            ed.doc.registrar_dimensoes(&a, i.largura, i.altura);
+        }
+    }
 }
 
 /// Cria o projeto `<pai>/<nome>` (projeto.json, cenas/principal.json, assets/), abre a cena inicial e o torna o atual.
@@ -1040,6 +1054,7 @@ fn carregar_cena(ed: &mut Editor, nome: &str) -> Result<(), (c_int, String)> {
     ed.cena = Some(nome.to_string());
     ed.previa = None;
     ed.acc = 0.0;
+    carregar_dimensoes(ed);
     Ok(())
 }
 
@@ -1194,6 +1209,180 @@ pub unsafe extern "C" fn ef_cena_definir_inicial(e: *mut Editor, p: *const u8, n
             .as_mut()
             .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
         recusa(proj.definir_cena_inicial(nome))
+    })
+}
+
+/// Lista os PNGs de `assets/` do projeto no buffer `texto` do handle: para cada um, 4 bytes little-endian + caminho
+/// relativo UTF-8 (com `/`).
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_assets_listar(
+    e: *mut Editor,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        let lista = recusa(projeto_atual(ed)?.listar_assets())?;
+        let mut buf = Vec::new();
+        for n in lista {
+            buf.extend_from_slice(&(n.len() as u32).to_le_bytes());
+            buf.extend_from_slice(n.as_bytes());
+        }
+        ed.texto = buf;
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
+    })
+}
+
+/// Copia um PNG para `assets/` do projeto (valida antes; nunca sobrescreve). Devolve o caminho relativo no buffer
+/// `texto`. Não é uma edição da cena: não entra no histórico nem encerra a prévia.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis; `out_dados` e `out_len` para memória gravável.
+#[no_mangle]
+pub unsafe extern "C" fn ef_asset_importar(
+    e: *mut Editor,
+    p: *const u8,
+    n: usize,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
+        let nome = recusa(projeto_atual(ed)?.importar_asset(&PathBuf::from(t)))?;
+        ed.texto = nome.into_bytes();
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
+    })
+}
+
+/// Dá um `Sprite` à entidade com o asset `arquivo` (caminho relativo a `assets/`). As dimensões vêm do PNG no projeto.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_definir(
+    e: *mut Editor,
+    id: u64,
+    p: *const u8,
+    n: usize,
+) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n).ok_or((EF_ARGUMENTO, "caminho inválido".to_string()))?;
+        let info = recusa(projeto_atual(ed)?.dimensoes_asset(t))?;
+        editar(ed, |d| d.definir_sprite(id, t, info.largura, info.altura))
+    })
+}
+
+/// Tira o `Sprite` da entidade.
+///
+/// # Safety
+/// `e` é um handle válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_remover(e: *mut Editor, id: u64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.remover_sprite(id)))
+}
+
+/// Origem do sprite, de 0 a 1 em cada eixo.
+///
+/// # Safety
+/// `e` é um handle válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_origem(e: *mut Editor, id: u64, x: f64, y: f64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.definir_sprite_origem(id, x, y)))
+}
+
+/// Espelhamentos do sprite (`!= 0` liga).
+///
+/// # Safety
+/// `e` é um handle válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_flip(e: *mut Editor, id: u64, fx: c_int, fy: c_int) -> c_int {
+    com(e, |ed| {
+        editar(ed, |d| d.definir_sprite_flip(id, fx != 0, fy != 0))
+    })
+}
+
+/// `Transform.escala` (uniforme, > 0) de uma entidade com `Sprite`.
+///
+/// # Safety
+/// `e` é um handle válido.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_escala(e: *mut Editor, id: u64, escala: f64) -> c_int {
+    com(e, |ed| editar(ed, |d| d.definir_escala(id, escala)))
+}
+
+/// Dados do sprite em `out[0..6]` (doubles): `[tem (0/1), origem_x, origem_y, flip_x, flip_y, escala]`. Sem `Sprite`,
+/// `tem = 0` e o resto é o padrão. `cap` precisa ser >= 6.
+///
+/// # Safety
+/// `e` válido; `out` aponta para `cap` doubles graváveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_info(
+    e: *mut Editor,
+    id: u64,
+    out: *mut f64,
+    cap: usize,
+) -> c_int {
+    if out.is_null() || cap < 6 {
+        return EF_ARGUMENTO;
+    }
+    com(e, |ed| {
+        let a = match ed.doc.sprite(id) {
+            Some(s) => [
+                1.0,
+                s.origem.0,
+                s.origem.1,
+                f64::from(u8::from(s.flip_x)),
+                f64::from(u8::from(s.flip_y)),
+                s.escala,
+            ],
+            None => [0.0, 0.5, 0.5, 0.0, 0.0, 1.0],
+        };
+        std::ptr::copy_nonoverlapping(a.as_ptr(), out, 6);
+        Ok(())
+    })
+}
+
+/// Caminho do asset do sprite da entidade no buffer `texto` (vazio se não tem `Sprite`).
+///
+/// # Safety
+/// `e` válido; `out_dados` e `out_len` apontam para memória gravável do tipo certo.
+#[no_mangle]
+pub unsafe extern "C" fn ef_sprite_arquivo(
+    e: *mut Editor,
+    id: u64,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        ed.texto = ed
+            .doc
+            .sprite(id)
+            .map(|s| s.arquivo.into_bytes())
+            .unwrap_or_default();
+        *out_dados = ed.texto.as_ptr();
+        *out_len = ed.texto.len();
+        Ok(())
     })
 }
 
