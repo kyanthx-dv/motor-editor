@@ -817,7 +817,23 @@ pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> 
         if t.is_empty() {
             return Err((EF_ARGUMENTO, "pasta inválida".to_string()));
         }
-        recusa(ed.doc.exportar(&PathBuf::from(t), &ValidadorRuntime))
+        let pasta = PathBuf::from(t);
+        // Sprites precisam dos PNGs do projeto: confere tudo antes de gravar qualquer coisa e copia depois da cena.
+        let usados = ed.doc.sprites_usados();
+        if !usados.is_empty() {
+            let proj = ed.projeto.as_ref().ok_or((
+                EF_RECUSADO,
+                "a cena usa Sprite: abra um projeto para exportar com os assets".to_string(),
+            ))?;
+            recusa(proj.conferir_assets(&usados))?;
+        }
+        recusa(ed.doc.exportar(&pasta, &ValidadorRuntime))?;
+        if !usados.is_empty() {
+            if let Some(proj) = ed.projeto.as_ref() {
+                recusa(proj.exportar_assets(&pasta, &usados))?;
+            }
+        }
+        Ok(())
     })
 }
 

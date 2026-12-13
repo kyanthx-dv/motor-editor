@@ -1097,6 +1097,26 @@ fn sprite_pela_abi_importar_definir_editar_desfazer_e_reabrir() {
         assert_eq!(ef_projeto_abrir(e, raiz.as_ptr(), raiz.len()), EF_OK);
         assert_eq!(caixa(e, id), [68.0, 104.0, 64.0, 96.0]);
 
+        // exportar: o pacote leva cena.json e o PNG usado, na subpasta certa
+        let pacote = dir.path().join("pacote");
+        let pp = pacote.to_string_lossy().into_owned();
+        assert_eq!(ef_exportar(e, pp.as_ptr(), pp.len()), EF_OK);
+        assert!(std::fs::read_to_string(pacote.join("cena.json"))
+            .unwrap()
+            .contains("\"Sprite\""));
+        assert_eq!(
+            std::fs::metadata(pacote.join("assets/heroi.png"))
+                .unwrap()
+                .len(),
+            std::fs::metadata(&png).unwrap().len()
+        );
+        // asset apagado do projeto: a exportação é recusada e não cria o pacote novo
+        std::fs::remove_file(texto_do_handle(e, 1).1 + "/assets/heroi.png").unwrap();
+        let pacote2 = dir.path().join("pacote2");
+        let pp2 = pacote2.to_string_lossy().into_owned();
+        assert_eq!(ef_exportar(e, pp2.as_ptr(), pp2.len()), EF_RECUSADO);
+        assert!(!pacote2.join("cena.json").exists());
+
         // remover volta ao visual do Retangulo
         assert_eq!(ef_sprite_remover(e, id), EF_OK);
         assert_eq!(ef_sprite_remover(e, id), EF_RECUSADO);
