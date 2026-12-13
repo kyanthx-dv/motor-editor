@@ -1,5 +1,6 @@
 // Pintura do viewport: grade, moldura da tela lógica, retângulos e seleção. Só apresentação; as posições vêm do Rust.
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -17,6 +18,8 @@ class PintorViewport extends CustomPainter {
     required this.previa,
     this.extras = const {},
     this.caixa,
+    this.sprites = const {},
+    this.imagens = const {},
   });
   final Quadro? quadro;
   final int? sel;
@@ -26,6 +29,9 @@ class PintorViewport extends CustomPainter {
   /// Outros ids selecionados (além de `sel`) e a caixa de seleção em curso (coordenadas de mundo).
   final Set<int> extras;
   final Rect? caixa;
+  /// Sprites por id de entidade e as imagens já decodificadas (por caminho em `assets/`). Sem imagem, vale o retângulo.
+  final Map<int, InfoSprite> sprites;
+  final Map<String, ui.Image> imagens;
 
   // Tudo é desenhado direto em pixels de tela, com as bordas arredondadas para pixels inteiros: linhas e retângulos
   // ficam nítidos e não "tremem" quando o zoom ou o pan mudam.
@@ -66,8 +72,15 @@ class PintorViewport extends CustomPainter {
       final p = Paint()..isAntiAlias = false;
       // O buffer já traz o canto superior esquerdo (a posição do runtime é o centro; a conversão é do Rust).
       for (var i = 0; i < q.n; i++) {
+        final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
+        final sp = previa ? null : sprites[q.id(i)];
+        final img = sp == null ? null : imagens[sp.arquivo];
+        if (sp != null && img != null) {
+          _imagem(canvas, img, r, sp);
+          continue;
+        }
         p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
-        canvas.drawRect(_r(q.x(i), q.y(i), q.w(i), q.h(i)), p);
+        canvas.drawRect(r, p);
       }
     }
     canvas.drawRect(
@@ -147,6 +160,22 @@ class PintorViewport extends CustomPainter {
     for (var y = (m0.dy / passo).floorToDouble() * passo; y <= m1.dy; y += passo) {
       c.drawRect(Rect.fromLTWH(0, _sy(y), largura, 1), p);
     }
+  }
+
+  /// Imagem esticada na caixa (já com tamanho x escala), com os espelhamentos do `Sprite`. Sem suavização: pixel art.
+  void _imagem(Canvas canvas, ui.Image img, Rect r, InfoSprite sp) {
+    canvas.save();
+    canvas.translate(r.center.dx, r.center.dy);
+    canvas.scale(sp.flipX ? -1 : 1, sp.flipY ? -1 : 1);
+    canvas.drawImageRect(
+      img,
+      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height),
+      Paint()
+        ..filterQuality = FilterQuality.none
+        ..isAntiAlias = false,
+    );
+    canvas.restore();
   }
 
   @override

@@ -505,4 +505,58 @@ void main() {
     expect(total(), 12);
     await t.pump(const Duration(milliseconds: 400));
   });
+
+  testWidgets('sprite: definir por importação, escala, origem, flip, desfazer e remover', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+
+    final tmp = Directory.systemTemp.createTempSync('editor_sprite_ui_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final png = File('${tmp.path}/heroi.png')
+      ..writeAsBytesSync([
+        137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82,
+        0, 0, 0, 32, 0, 0, 0, 48, 8, 6, 0, 0, 0, 0, 0, 0, 0,
+      ]);
+    escolherPng = () async => png.path;
+    addTearDown(() => escolherPng = () async => null);
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    final id = ed.criar(100, 80);
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+
+    await t.tap(find.byType(Draggable<int>).first);
+    await t.pump(const Duration(milliseconds: 400));
+    expect(find.text('Definir sprite…'), findsOneWidget);
+    await t.tap(find.text('Definir sprite…'));
+    await t.pumpAndSettle();
+    expect(find.text('ESCOLHER SPRITE'), findsOneWidget);
+    await t.tap(find.text('Importar PNG…'));
+    await t.pumpAndSettle();
+    expect(ed.assets(), ['heroi.png']);
+    expect(ed.sprite(id)?.arquivo, 'heroi.png');
+    expect(find.text('Trocar…'), findsOneWidget);
+
+    await t.tap(find.text('base'));
+    await t.pump();
+    expect(ed.sprite(id)!.origemY, 1.0);
+    await t.tap(find.text('flip x'));
+    await t.pump();
+    expect(ed.sprite(id)!.flipX, isTrue);
+
+    // Ctrl+Z desfaz o flip (uma entrada de histórico por ação)
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyZ);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(ed.sprite(id)!.flipX, isFalse);
+
+    await t.tap(find.text('Remover'));
+    await t.pump();
+    expect(ed.sprite(id), isNull);
+    expect(find.text('Definir sprite…'), findsOneWidget);
+    await t.pump(const Duration(milliseconds: 400));
+  });
 }
