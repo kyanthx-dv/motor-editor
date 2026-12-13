@@ -235,17 +235,45 @@ impl Projeto {
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
                 Err(format!("já existe um asset chamado \"{nome}\""))
             }
-            // sistema de arquivos sem hard link: último recurso, depois de conferir de novo que não existe
-            Err(_) if !destino.exists() => std::fs::rename(&tmp, &destino)
-                .map_err(|e| format!("não foi possível gravar {}: {e}", destino.display())),
-            Err(e) => Err(format!(
-                "não foi possível gravar {}: {e}",
-                destino.display()
-            )),
+            // sem hard link (ex.: FAT/exFAT): cria o destino com `create_new` (falha se existir, sem corrida) e copia
+            Err(_) => Self::gravar_novo(&tmp, &destino, &nome),
         };
         let _ = std::fs::remove_file(&tmp);
         r?;
         Ok(nome)
+    }
+
+    /// Copia `tmp` para `destino` criando o destino com `create_new` (nunca sobrescreve, mesmo numa corrida). Se a cópia
+    /// falhar, remove o destino parcial que ela mesma criou.
+    fn gravar_novo(tmp: &Path, destino: &Path, nome: &str) -> R<()> {
+        let mut d = match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(destino)
+        {
+            Ok(d) => d,
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Err(format!("já existe um asset chamado \"{nome}\""))
+            }
+            Err(e) => {
+                return Err(format!(
+                    "não foi possível gravar {}: {e}",
+                    destino.display()
+                ))
+            }
+        };
+        let r = std::fs::File::open(tmp)
+            .and_then(|mut f| std::io::copy(&mut f, &mut d))
+            .and_then(|_| d.sync_all());
+        drop(d);
+        if let Err(e) = r {
+            let _ = std::fs::remove_file(destino);
+            return Err(format!(
+                "não foi possível gravar {}: {e}",
+                destino.display()
+            ));
+        }
+        Ok(())
     }
 
     /// Cria, sem sobrescrever nada, um arquivo temporário de nome único dentro de `assets/`.
