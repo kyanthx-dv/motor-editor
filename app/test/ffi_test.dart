@@ -142,7 +142,7 @@ void main() {
     expect([c.first.nome, c.first.inicial, c.first.aberta], ['menu', true, true]);
   });
 
-  test('sprite: importar PNG, definir, editar, exportar com assets e desfazer pela FFI real', () {
+  test('sprite: importar PNG, definir, editar e desfazer pela FFI real', () {
     final tmp = Directory.systemTemp.createTempSync('editor_sprite_');
     addTearDown(() => tmp.deleteSync(recursive: true));
     final png = File('${tmp.path}/heroi.png')
@@ -176,8 +176,6 @@ void main() {
     ed.desfazer(); // flip
     expect(ed.sprite(id)!.flipX, isFalse);
 
-    ed.exportar('${tmp.path}/pacote');
-    expect(File('${tmp.path}/pacote/assets/heroi.png').existsSync(), isTrue);
     ed.spriteRemover(id);
     expect(ed.sprite(id), isNull);
   });

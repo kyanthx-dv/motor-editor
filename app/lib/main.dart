@@ -1801,7 +1801,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 }),
                 _itemAdd(
                   'Sprite',
-                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'abra um projeto para usar assets',
+                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'imagem de assets/ (exige projeto)',
                   indisponivel: 'PROJETO',
                   aoEscolher: ed.projetoAtivo
                       ? () {

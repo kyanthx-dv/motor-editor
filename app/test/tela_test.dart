@@ -32,7 +32,8 @@ void main() {
     await t.tap(find.text('+ Adicionar objeto'));
     await t.pump();
     expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
-    expect(find.text('FUTURO'), findsNWidgets(3)); // sprite, texto, corpo físico: ainda desativados
+    expect(find.text('FUTURO'), findsNWidgets(2)); // texto e corpo físico: ainda desativados
+    expect(find.text('PROJETO'), findsOneWidget); // sprite precisa de projeto aberto
     await t.tap(find.text('Sprite')); // desativado: não cria nada
     await t.pump();
     expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
