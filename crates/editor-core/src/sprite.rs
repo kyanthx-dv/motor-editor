@@ -276,6 +276,36 @@ impl Projeto {
         Ok(())
     }
 
+    /// Confere (sem gravar nada) que todos os assets existem com o nome exato e são PNGs válidos. Devolve o caminho real
+    /// de cada um, na mesma ordem.
+    pub fn conferir_assets(&self, usados: &[String]) -> R<Vec<PathBuf>> {
+        usados
+            .iter()
+            .map(|rel| {
+                let p = self.resolver_asset(rel)?;
+                inspecionar_png(&p).map_err(|e| format!("{rel}: {e}"))?;
+                Ok(p)
+            })
+            .collect()
+    }
+
+    /// Copia os assets usados para `<destino>/assets/<caminho relativo>` (mantendo subpastas), para o pacote exportado
+    /// rodar sozinho no player. Confere todos ANTES de copiar o primeiro; no pacote o arquivo pode ser regravado
+    /// (o pacote é gerado de novo a cada exportação).
+    pub fn exportar_assets(&self, destino: &Path, usados: &[String]) -> R<()> {
+        let origens = self.conferir_assets(usados)?;
+        for (rel, origem) in usados.iter().zip(origens) {
+            let alvo = destino.join("assets").join(rel);
+            if let Some(pai) = alvo.parent() {
+                std::fs::create_dir_all(pai)
+                    .map_err(|e| format!("não foi possível criar {}: {e}", pai.display()))?;
+            }
+            std::fs::copy(&origem, &alvo)
+                .map_err(|e| format!("não foi possível copiar {rel} para o pacote: {e}"))?;
+        }
+        Ok(())
+    }
+
     /// Cria, sem sobrescrever nada, um arquivo temporário de nome único dentro de `assets/`.
     fn temporario_unico(assets: &Path, nome: &str) -> R<(PathBuf, std::fs::File)> {
         use std::sync::atomic::{AtomicU64, Ordering};

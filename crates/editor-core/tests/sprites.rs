@@ -327,3 +327,32 @@ fn temporario_antigo_nao_atrapalha_e_nao_sobra_lixo() {
         );
     }
 }
+
+#[test]
+fn exportar_assets_copia_com_subpastas_e_confere_antes_de_gravar() {
+    let (t, p) = projeto();
+    let fora = t.path().join("fora");
+    fs::create_dir(&fora).unwrap();
+    p.importar_asset(&png(&fora, "heroi.png", 32, 48, 8, 6))
+        .unwrap();
+    let sub = p.pasta_assets().join("cenarios");
+    fs::create_dir(&sub).unwrap();
+    png(&sub, "fundo.png", 64, 36, 8, 2);
+    let pacote = t.path().join("pacote");
+    let usados = vec!["heroi.png".to_string(), "cenarios/fundo.png".to_string()];
+    p.exportar_assets(&pacote, &usados).unwrap();
+    assert!(pacote.join("assets/heroi.png").is_file());
+    assert!(pacote.join("assets/cenarios/fundo.png").is_file());
+    // refazer a exportação sobre o mesmo pacote é permitido
+    p.exportar_assets(&pacote, &usados).unwrap();
+    // um asset ruim (ausente, caixa errada, caminho inseguro) impede a cópia de TODOS
+    let outro = t.path().join("outro");
+    for ruim in ["nao_existe.png", "Heroi.png", "../x.png"] {
+        let lista = vec!["heroi.png".to_string(), ruim.to_string()];
+        assert!(
+            p.exportar_assets(&outro, &lista).is_err(),
+            "aceitou {ruim:?}"
+        );
+        assert!(!outro.exists(), "copiou algo apesar de {ruim:?}");
+    }
+}
