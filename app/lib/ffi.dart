@@ -387,6 +387,9 @@ class EditorNativo {
   String lerScript(String nome) => avancado(6, a: nome);
   void gravarScript(String nome, String texto) => avancado(7, a: nome, b: texto);
 
+  /// Cria um script novo; recusa nome que já existe.
+  void criarScript(String nome, String texto) => avancado(11, a: nome, b: texto);
+
   /// Copia um arquivo para `assets/<categoria>/` (sons, fontes, scripts) e devolve o caminho em `assets/`.
   String importarArquivo(String categoria, String caminho) => avancado(8, a: categoria, b: caminho);
 

@@ -184,3 +184,38 @@ fn exportar_tudo_copia_a_pasta_assets_inteira_menos_temporarios() {
     assert!(destino.join("assets/sons/s.wav").is_file());
     assert!(!destino.join("assets/.segredo.tmp").exists());
 }
+
+#[test]
+fn criar_script_nao_sobrescreve_e_scripts_grandes_nao_entram_por_importacao() {
+    let (t, p) = projeto();
+    p.criar_script("nave.rhai", "// um").unwrap();
+    assert!(p
+        .criar_script("nave.rhai", "// dois")
+        .unwrap_err()
+        .contains("já existe"));
+    assert!(
+        p.criar_script("NAVE.rhai", "// dois").is_err(),
+        "sem diferenciar maiúsculas"
+    );
+    assert_eq!(p.ler_script("nave.rhai").unwrap(), "// um");
+    let grande = t.path().join("grande.rhai");
+    fs::write(&grande, "a".repeat(editor_core::MAX_SCRIPT_BYTES + 1)).unwrap();
+    assert!(p.importar_arquivo(&grande, "scripts").is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn assets_que_e_link_simbolico_e_recusado() {
+    let (t, p) = projeto();
+    let fora = t.path().join("fora");
+    fs::create_dir_all(&fora).unwrap();
+    let scripts = p.pasta_assets().join("scripts");
+    fs::create_dir_all(p.pasta_assets()).unwrap();
+    std::os::unix::fs::symlink(&fora, &scripts).unwrap();
+    assert!(p.gravar_script("a.rhai", "x").is_err());
+    assert!(p.criar_script("a.rhai", "x").is_err());
+    assert!(
+        fs::read_dir(&fora).unwrap().next().is_none(),
+        "nada pode cair fora do projeto"
+    );
+}

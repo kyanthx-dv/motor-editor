@@ -31,6 +31,18 @@ impl Projeto {
         self.pasta_assets().join(categoria)
     }
 
+    /// Recusa `assets/` ou `assets/<categoria>` que sejam links simbólicos (o projeto pode vir de um zip alheio).
+    fn conferir_pasta(&self, categoria: &str) -> R<()> {
+        for p in [self.pasta_assets(), self.pasta_categoria(categoria)] {
+            if let Ok(m) = std::fs::symlink_metadata(&p) {
+                if m.file_type().is_symlink() || !m.is_dir() {
+                    return Err(format!("{} precisa ser uma pasta comum", p.display()));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// `assets/scripts/<nome>`; o nome é só o arquivo (sem pastas) e termina em `.rhai`.
     fn caminho_script(&self, nome: &str) -> R<PathBuf> {
         nome_de_arquivo_valido(nome).map_err(|e| format!("nome de script inválido: {e}"))?;
@@ -64,6 +76,7 @@ impl Projeto {
 
     pub fn ler_script(&self, nome: &str) -> R<String> {
         let p = self.caminho_script(nome)?;
+        self.conferir_pasta("scripts")?;
         let meta = std::fs::symlink_metadata(&p).map_err(|e| format!("script \"{nome}\": {e}"))?;
         if !meta.is_file() || meta.len() > MAX_SCRIPT_BYTES as u64 {
             return Err(format!(
@@ -73,17 +86,44 @@ impl Projeto {
         std::fs::read_to_string(&p).map_err(|e| format!("script \"{nome}\": {e}"))
     }
 
-    /// Cria ou troca o script (grava por um temporário e renomeia).
+    /// Cria um script novo; recusa se já existe um com esse nome (sem diferenciar maiúsculas).
+    pub fn criar_script(&self, nome: &str, texto: &str) -> R<()> {
+        let p = self.caminho_script(nome)?;
+        self.conferir_pasta("scripts")?;
+        let minusculo = nome.to_lowercase();
+        if self
+            .listar_scripts()?
+            .iter()
+            .any(|n| n.to_lowercase() == minusculo)
+            || std::fs::symlink_metadata(&p).is_ok()
+        {
+            return Err(format!("já existe o script \"{nome}\""));
+        }
+        self.gravar_script(nome, texto)
+    }
+
+    /// Troca o conteúdo de um script (ou cria, se não existe). Grava por um temporário exclusivo e renomeia.
     pub fn gravar_script(&self, nome: &str, texto: &str) -> R<()> {
         let p = self.caminho_script(nome)?;
         if texto.len() > MAX_SCRIPT_BYTES {
             return Err(format!("o script passa de {MAX_SCRIPT_BYTES} bytes"));
         }
+        self.conferir_pasta("scripts")?;
         let pasta = self.pasta_categoria("scripts");
         std::fs::create_dir_all(&pasta)
             .map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
-        let tmp = pasta.join(format!(".{nome}.tmp"));
-        std::fs::write(&tmp, texto).map_err(|e| format!("não foi possível gravar {nome}: {e}"))?;
+        let tmp = pasta.join(format!(".{}.{}.tmp", std::process::id(), nome));
+        let mut f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)
+            .map_err(|e| format!("não foi possível gravar {nome}: {e}"))?;
+        let r = std::io::Write::write_all(&mut f, texto.as_bytes()).and_then(|_| f.sync_all());
+        drop(f);
+        if let Err(e) = r {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("não foi possível gravar {nome}: {e}"));
+        }
         std::fs::rename(&tmp, &p).map_err(|e| {
             let _ = std::fs::remove_file(&tmp);
             format!("não foi possível gravar {nome}: {e}")
@@ -105,9 +145,15 @@ impl Projeto {
         if meta.file_type().is_symlink() || !meta.is_file() {
             return Err("escolha um arquivo comum (sem links simbólicos)".into());
         }
-        if meta.len() > MAX_ARQUIVO_BYTES {
-            return Err(format!("o arquivo passa de {MAX_ARQUIVO_BYTES} bytes"));
+        let teto = if categoria == "scripts" {
+            MAX_SCRIPT_BYTES as u64
+        } else {
+            MAX_ARQUIVO_BYTES
+        };
+        if meta.len() > teto {
+            return Err(format!("o arquivo passa de {teto} bytes"));
         }
+        self.conferir_pasta(categoria)?;
         let nome = origem
             .file_name()
             .and_then(|n| n.to_str())
@@ -156,7 +202,7 @@ impl Projeto {
 
 fn copiar_pasta(de: &Path, para: &Path, nivel: usize) -> R<()> {
     if nivel > 8 {
-        return Ok(());
+        return Err("pastas fundo demais em assets/ (máximo 8 níveis)".into());
     }
     std::fs::create_dir_all(para)
         .map_err(|e| format!("não foi possível criar {}: {e}", para.display()))?;

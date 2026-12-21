@@ -856,7 +856,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           );
           if (nome == null || !mounted) return;
           try {
-            ed.gravarScript(nome, modeloScript);
+            ed.criarScript(nome, modeloScript);
           } on ErroEditor catch (e) {
             _msg(e.mensagem, erro: true);
             return;

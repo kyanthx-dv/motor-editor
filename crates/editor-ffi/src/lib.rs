@@ -1432,6 +1432,7 @@ pub unsafe extern "C" fn ef_definir_pai(e: *mut Editor, id: u64, pai: u64) -> c_
 /// | 7  | grava um script                                       | nome         | texto      | -                  |
 /// | 8  | importa arquivo (categoria sons/fontes/scripts)       | categoria    | caminho    | caminho em assets/ |
 /// | 9  | `Sprite.quadro` (`b` vazio remove)                    | "w,h" ou ""  | -          | -                  |
+/// | 11 | cria um script novo (recusa nome existente)           | nome         | texto      | -                  |
 /// | 10 | lê o `Sprite.quadro`                                  | -            | -          | "w,h" ou vazio     |
 ///
 /// # Safety
@@ -1499,6 +1500,10 @@ pub unsafe extern "C" fn ef_avancado(
             8 => Some(recusa(
                 projeto_atual(ed)?.importar_arquivo(&PathBuf::from(b), a),
             )?),
+            11 => {
+                recusa(projeto_atual(ed)?.criar_script(a, b))?;
+                None
+            }
             9 => {
                 let q = if a.trim().is_empty() {
                     None
