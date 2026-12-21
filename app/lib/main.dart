@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'avancado.dart';
 import 'ffi.dart';
+import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
 import 'vista.dart';
@@ -784,6 +785,28 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         },
       ),
     );
+  }
+
+  /// Diálogo "Tela e controles": modo de tela, resoluções, tela cheia e controles de toque, com prévia.
+  Future<void> _abrirTelaControles() async {
+    if (previa) return;
+    Map<String, dynamic> estado;
+    try {
+      estado = _objetoJson(ed.estadoJson());
+    } on ErroEditor {
+      estado = <String, dynamic>{};
+    }
+    final r = await showDialog<TelaControles>(
+      context: context,
+      builder: (_) => DialogoTelaControles(inicial: TelaControles.deEstado(estado)),
+    );
+    if (r == null || !mounted) return;
+    _tentar(() {
+      final t = r.telaJson();
+      ed.definirEstado('tela', t == null ? '' : jsonEncode(t));
+      final c = r.controlesJson();
+      ed.definirEstado('controles', c == null ? '' : jsonEncode(c));
+    }, ok: 'Tela e controles aplicados.');
   }
 
   /// Escolhe um arquivo do computador (som, fonte ou script) e o copia para `assets/<categoria>/`.
@@ -1641,6 +1664,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
           const SizedBox(width: 4),
           Botao('Jogo…', onPressed: previa ? null : _abrirEstado, dica: 'Variáveis, regras, HUD, sons e música da cena'),
+          const SizedBox(width: 4),
+          Botao('Tela…', onPressed: previa ? null : _abrirTelaControles, dica: 'Modo de tela, resoluções e controles de toque'),
           const SizedBox(width: 4),
           Botao('Scripts…', onPressed: previa ? null : _abrirScripts, dica: 'Scripts Rhai, sons e fontes do projeto'),
               ]),

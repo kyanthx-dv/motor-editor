@@ -35,6 +35,17 @@ const modelosEstado = <(String, String, String)>[
   ('sons', 'nome do som e arquivo .wav', '{"tiro": "sons/tiro.wav"}'),
   ('musica', 'som que toca em loop', '"musica"'),
   ('botao_acao', 'botão de ação no toque', 'true'),
+  ('tela', 'modo de tela, resoluções e tela cheia', '{"modo": "caber", "resolucoes": [[800, 450], [1280, 720]]}'),
+  (
+    'controles',
+    'controles de toque (também em "Tela…")',
+    '[{"tipo": "direcional", "x": 0.14, "y": 0.74, "raio": 0.13}, {"tipo": "botao", "nome": "acao", "x": 0.88, "y": 0.76, "raio": 0.11}]'
+  ),
+  (
+    'menus',
+    'início, pausa e configurações (botões)',
+    '{"inicio": "principal", "pausa": "pausa", "telas": {"principal": {"titulo": "Meu jogo", "botoes": [{"texto": "Jogar", "acao": "jogar"}, {"texto": "Sair", "acao": "sair"}]}, "pausa": {"titulo": "Pausado", "botoes": [{"texto": "Continuar", "acao": "continuar"}, {"texto": "Reiniciar", "acao": "reiniciar"}]}}}'
+  ),
   ('gravidade', 'gravidade da física', '{"x": 0, "y": 0}'),
 ];
 
