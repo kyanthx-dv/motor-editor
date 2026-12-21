@@ -57,8 +57,11 @@ class Cena {
 
 /// Dados do `Sprite` de uma entidade (contrato Sprite v1). `escala` é a `Transform.escala`.
 class InfoSprite {
-  InfoSprite(this.arquivo, this.origemX, this.origemY, this.flipX, this.flipY, this.escala);
+  InfoSprite(this.arquivo, this.origemX, this.origemY, this.flipX, this.flipY, this.escala, [this.quadro]);
   final String arquivo;
+
+  /// Tamanho de um quadro da folha de sprites (`Sprite.quadro`); `null` = imagem inteira.
+  final (int, int)? quadro;
   final double origemX, origemY, escala;
   final bool flipX, flipY;
 }
@@ -149,6 +152,11 @@ class EditorNativo {
   late final _assetImportar = _lib.lookupFunction<
       Int32 Function(_P, Pointer<Uint8>, IntPtr, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
       int Function(_P, Pointer<Uint8>, int, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_asset_importar');
+  late final _avancado = _lib.lookupFunction<
+      Int32 Function(_P, Int32, Uint64, Pointer<Uint8>, IntPtr, Pointer<Uint8>, IntPtr, Pointer<Pointer<Uint8>>,
+          Pointer<IntPtr>),
+      int Function(_P, int, int, Pointer<Uint8>, int, Pointer<Uint8>, int, Pointer<Pointer<Uint8>>,
+          Pointer<IntPtr>)>('ef_avancado');
   late final _spriteDefinir = _lib.lookupFunction<Int32 Function(_P, Uint64, Pointer<Uint8>, IntPtr),
       int Function(_P, int, Pointer<Uint8>, int)>('ef_sprite_definir');
   late final _spriteRemover =
@@ -358,6 +366,36 @@ class EditorNativo {
   String importarAsset(String caminho) =>
       _bufferTexto((d, l) => _comTexto(caminho, (p, n) => _assetImportar(_h, p, n, d, l)));
 
+  /// Modo avançado (ver `ef_avancado` no Rust). Devolve o texto do resultado, se a operação tem um.
+  String avancado(int op, {int id = 0, String a = '', String b = ''}) => _bufferTexto((d, l) => _comTexto(
+      a,
+      (pa, na) => _comTexto(b, (pb, nb) => _avancado(_h, op, id, pa, na, pb, nb, d, l))));
+
+  /// Componentes que o painel da entidade não edita campo a campo, como texto JSON.
+  String componentesJson(int id) => avancado(0, id: id);
+  void definirComponente(int id, String nome, String json) => avancado(1, id: id, a: nome, b: json);
+  void removerComponente(int id, String nome) => avancado(2, id: id, a: nome);
+  String estadoJson() => avancado(3);
+
+  /// Define a chave de `estado`; [json] vazio remove a chave.
+  void definirEstado(String chave, String json) => avancado(4, a: chave, b: json);
+  List<String> scripts() {
+    final t = avancado(5);
+    return t.isEmpty ? [] : t.split('\n');
+  }
+
+  String lerScript(String nome) => avancado(6, a: nome);
+  void gravarScript(String nome, String texto) => avancado(7, a: nome, b: texto);
+
+  /// Cria um script novo; recusa nome que já existe.
+  void criarScript(String nome, String texto) => avancado(11, a: nome, b: texto);
+
+  /// Copia um arquivo para `assets/<categoria>/` (sons, fontes, scripts) e devolve o caminho em `assets/`.
+  String importarArquivo(String categoria, String caminho) => avancado(8, a: categoria, b: caminho);
+
+  /// `Sprite.quadro`: [w] e [h] nulos tiram o campo.
+  void spriteQuadro(int id, int? w, int? h) => avancado(9, id: id, a: (w == null || h == null) ? '' : '$w,$h');
+
   void spriteDefinir(int id, String arquivo) =>
       _ok(_comTexto(arquivo, (p, n) => _spriteDefinir(_h, id, p, n)));
   void spriteRemover(int id) => _ok(_spriteRemover(_h, id));
@@ -372,7 +410,10 @@ class EditorNativo {
       _ok(_spriteInfo(_h, id, out, 6));
       if (out[0] == 0) return null;
       final arquivo = _bufferTexto((d, l) => _spriteArquivo(_h, id, d, l));
-      return InfoSprite(arquivo, out[1], out[2], out[3] != 0, out[4] != 0, out[5]);
+      final q = avancado(10, id: id).split(',');
+      final quadro = q.length == 2 ? (int.tryParse(q[0]) ?? 0, int.tryParse(q[1]) ?? 0) : null;
+      return InfoSprite(arquivo, out[1], out[2], out[3] != 0, out[4] != 0, out[5],
+          (quadro != null && quadro.$1 > 0 && quadro.$2 > 0) ? quadro : null);
     } finally {
       calloc.free(out);
     }

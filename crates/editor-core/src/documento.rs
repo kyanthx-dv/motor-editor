@@ -44,6 +44,32 @@ pub struct InfoSprite {
     pub flip_x: bool,
     pub flip_y: bool,
     pub escala: f64,
+    /// Tamanho de um quadro (folha de sprites animada); `None` = a imagem inteira.
+    pub quadro: Option<(u32, u32)>,
+}
+
+/// Componentes que a interface edita campo a campo: o modo avançado (JSON) não mexe neles.
+const COMPONENTES_DA_INTERFACE: [&str; 7] = [
+    "id",
+    "nome",
+    "Transform",
+    "Velocity",
+    "Retangulo",
+    "Sprite",
+    "Pai",
+];
+
+/// Nome de componente ou de chave de `estado`: começa com letra, só letras/dígitos/`_`, até 40 caracteres.
+fn nome_json_valido(nome: &str) -> R<()> {
+    let ok = !nome.is_empty()
+        && nome.len() <= 40
+        && nome.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+        && nome.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    if ok {
+        Ok(())
+    } else {
+        Err("o nome precisa começar com letra e ter só letras, números e _ (até 40)".into())
+    }
 }
 
 const ESCALA_MAX: f64 = 100.0;
@@ -663,6 +689,106 @@ impl Documento {
         Ok(())
     }
 
+    /// Tamanho de um quadro da folha de sprites (`Sprite.quadro`), de 1 a 4096; `None` tira o campo.
+    pub fn definir_sprite_quadro(&mut self, id: u64, quadro: Option<(u32, u32)>) -> R<()> {
+        if let Some((w, h)) = quadro {
+            if !(1..=4096).contains(&w) || !(1..=4096).contains(&h) {
+                return Err("o quadro precisa ter lados de 1 a 4096".into());
+            }
+        }
+        let s = self.sprite_mut(id)?;
+        match quadro {
+            Some((w, h)) => {
+                s.insert("quadro".into(), json!({ "w": w, "h": h }));
+            }
+            None => {
+                s.remove("quadro");
+            }
+        }
+        self.tocou();
+        Ok(())
+    }
+
+    // ---- modo avançado: componentes e estado em JSON ----
+
+    /// Componentes que a interface não edita campo a campo (`Body`, `Controller`, `Etiquetas`, `Animacao`, `Script`...),
+    /// como um objeto JSON `{ nome: valor }`.
+    pub fn componentes_avancados(&self, id: u64) -> R<Value> {
+        let e = self
+            .ents()
+            .iter()
+            .find(|e| Self::id_de(e) == Some(id))
+            .and_then(Value::as_object)
+            .ok_or_else(|| format!("entidade {id} não existe"))?;
+        let m: Map<String, Value> = e
+            .iter()
+            .filter(|(k, _)| !COMPONENTES_DA_INTERFACE.contains(&k.as_str()))
+            .map(|(k, v)| (k.clone(), v.clone()))
+            .collect();
+        Ok(Value::Object(m))
+    }
+
+    fn nome_de_componente_avancado(nome: &str) -> R<()> {
+        nome_json_valido(nome)?;
+        if COMPONENTES_DA_INTERFACE.contains(&nome) {
+            return Err(format!(
+                "\"{nome}\" é editado pelo painel da entidade, não pelo modo avançado"
+            ));
+        }
+        Ok(())
+    }
+
+    /// Cria ou troca um componente pelo JSON dado (o contrato é conferido pelo runtime ao validar ou exportar).
+    pub fn definir_componente(&mut self, id: u64, nome: &str, valor: Value) -> R<()> {
+        Self::nome_de_componente_avancado(nome)?;
+        let e = self.ent_mut(id)?;
+        e.insert(nome.to_string(), valor);
+        self.tocou();
+        Ok(())
+    }
+
+    pub fn remover_componente(&mut self, id: u64, nome: &str) -> R<()> {
+        Self::nome_de_componente_avancado(nome)?;
+        let e = self.ent_mut(id)?;
+        if e.remove(nome).is_none() {
+            return Err(format!("a entidade {id} não tem {nome}"));
+        }
+        self.tocou();
+        Ok(())
+    }
+
+    /// `estado` da cena (variáveis, câmera, regras, HUD, sons...), como JSON.
+    pub fn estado_json(&self) -> Value {
+        self.raiz
+            .get("estado")
+            .cloned()
+            .unwrap_or_else(|| json!({}))
+    }
+
+    /// Troca uma chave de `estado` (`None` remove a chave).
+    pub fn definir_estado(&mut self, chave: &str, valor: Option<Value>) -> R<()> {
+        nome_json_valido(chave)?;
+        let raiz = self
+            .raiz
+            .as_object_mut()
+            .ok_or("a raiz precisa ser um objeto")?;
+        let estado = raiz
+            .entry("estado")
+            .or_insert_with(|| json!({}))
+            .as_object_mut()
+            .ok_or("\"estado\" precisa ser um objeto")?;
+        match valor {
+            Some(v) => {
+                estado.insert(chave.to_string(), v);
+            }
+            None => {
+                estado.remove(chave);
+            }
+        }
+        self.tocou();
+        Ok(())
+    }
+
     pub fn definir_sprite_flip(&mut self, id: u64, flip_x: bool, flip_y: bool) -> R<()> {
         let s = self.sprite_mut(id)?;
         s.insert("flip_x".into(), json!(flip_x));
@@ -748,6 +874,15 @@ fn info_sprite(e: &Value) -> Option<InfoSprite> {
         flip_x: s.get("flip_x").and_then(Value::as_bool).unwrap_or(false),
         flip_y: s.get("flip_y").and_then(Value::as_bool).unwrap_or(false),
         escala,
+        quadro: s.get("quadro").and_then(|q| {
+            let lado = |k: &str| {
+                q.get(k)
+                    .and_then(Value::as_u64)
+                    .filter(|v| (1..=4096).contains(v))
+                    .map(|v| v as u32)
+            };
+            Some((lado("w")?, lado("h")?))
+        }),
     })
 }
 
@@ -772,6 +907,8 @@ fn vista_de(e: &Value, dims: &BTreeMap<String, (u32, u32)>) -> Option<Vista> {
     // Sprite tem prioridade sobre o Retangulo (contrato); o tamanho vem da imagem x escala.
     let sprite = info_sprite(e).and_then(|i| {
         let (w, h) = *dims.get(&i.arquivo)?;
+        // Folha de sprites: a caixa é a de UM quadro.
+        let (w, h) = i.quadro.unwrap_or((w, h));
         let lado = |n: u32| ((n as f64 * i.escala).round().max(1.0)) as u32;
         Some((lado(w), lado(h), i.origem))
     });

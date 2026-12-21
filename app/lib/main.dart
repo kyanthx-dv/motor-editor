@@ -11,6 +11,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'avancado.dart';
 import 'ffi.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
@@ -620,6 +621,33 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         habilitado: habil,
         onValor: (v) => _tentar(() => ed.spriteEscala(s, v), nomesTambem: true),
       ),
+      Row(children: [
+        Expanded(
+          child: CampoNum(
+            key: ValueKey('qw$s${sp.quadro?.$1}'),
+            rotulo: 'quadro w',
+            valor: (sp.quadro?.$1 ?? 0).toDouble(),
+            inteiro: true,
+            min: 0,
+            max: 4096,
+            habilitado: habil,
+            onValor: (v) => _definirQuadro(s, v.round(), sp.quadro?.$2 ?? v.round()),
+          ),
+        ),
+        const SizedBox(width: 6),
+        Expanded(
+          child: CampoNum(
+            key: ValueKey('qh$s${sp.quadro?.$2}'),
+            rotulo: 'quadro h',
+            valor: (sp.quadro?.$2 ?? 0).toDouble(),
+            inteiro: true,
+            min: 0,
+            max: 4096,
+            habilitado: habil,
+            onValor: (v) => _definirQuadro(s, sp.quadro?.$1 ?? v.round(), v.round()),
+          ),
+        ),
+      ]),
       Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('origem', style: mono(10, Cores.fraco))),
       Wrap(spacing: 4, runSpacing: 4, children: [
         origem('centro', 0.5, 0.5),
@@ -636,6 +664,212 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             onPressed: habil ? () => _tentar(() => ed.spriteFlip(s, sp.flipX, !sp.flipY), nomesTambem: true) : null),
       ]),
     ];
+  }
+
+  /// Tamanho de um quadro da folha de sprites; 0 em qualquer lado tira o campo.
+  void _definirQuadro(int s, int w, int h) =>
+      _tentar(() => ed.spriteQuadro(s, (w > 0 && h > 0) ? w : null, (w > 0 && h > 0) ? h : null), nomesTambem: true);
+
+  // ---------- modo avançado ----------
+
+  Map<String, dynamic> _objetoJson(String t) {
+    final v = t.isEmpty ? null : jsonDecode(t);
+    return v is Map<String, dynamic> ? v : <String, dynamic>{};
+  }
+
+  /// Seção "Componentes" do inspetor: Body, Controller, Etiquetas, Animacao, Script e outros, em JSON.
+  List<Widget> _blocoComponentes(int s, bool habil) {
+    Map<String, dynamic> comps;
+    try {
+      comps = _objetoJson(ed.componentesJson(s));
+    } on ErroEditor {
+      return const [];
+    }
+    return [
+      _secao('Componentes'),
+      for (final e in comps.entries)
+        Container(
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.key, style: mono(11.5, Cores.texto, FontWeight.w600)),
+                Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
+              ]),
+            ),
+            Botao('Editar', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
+            const SizedBox(width: 4),
+            Botao('×',
+                dica: 'Remover ${e.key}',
+                onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key)) : null),
+          ]),
+        ),
+      if (comps.isEmpty) Text('Nenhum (fora Transform, Retângulo e Sprite).', style: mono(10, Cores.fraco)),
+      const SizedBox(height: 4),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: Botao('+ Componente…', onPressed: habil ? () => _novoComponente(s, comps.keys.toSet()) : null),
+      ),
+    ];
+  }
+
+  Future<void> _editarComponente(int s, String nome, Object? valor) async {
+    final t = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogoCodigo(
+        titulo: 'Componente $nome',
+        dica: 'JSON do componente. O runtime confere o contrato ao validar, executar ou exportar.',
+        inicial: bonito(jsonEncode(valor)),
+        validar: erroDeJson,
+      ),
+    );
+    if (t == null || !mounted || previa) return;
+    _tentar(() => ed.definirComponente(s, nome, t));
+  }
+
+  Future<void> _novoComponente(int s, Set<String> existentes) async {
+    final nome = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogoModelos(titulo: 'Novo componente', modelos: modelosComponente, ocultos: existentes),
+    );
+    if (nome == null || !mounted || previa) return;
+    final m = modelosComponente.firstWhere((x) => x.$1 == nome);
+    _tentar(() => ed.definirComponente(s, nome, m.$3));
+    await _editarComponente(s, nome, jsonDecode(m.$3));
+  }
+
+  /// Diálogo "Jogo": variáveis, regras, HUD, sons, música e outras chaves de `estado` da cena.
+  Future<void> _abrirEstado() async {
+    if (previa) return;
+    Map<String, dynamic> estado() {
+      try {
+        return _objetoJson(ed.estadoJson());
+      } on ErroEditor {
+        return <String, dynamic>{};
+      }
+    }
+
+    Future<void> editar(String chave) async {
+      final t = await showDialog<String>(
+        context: context,
+        builder: (_) => DialogoCodigo(
+          titulo: 'Jogo · $chave',
+          dica: 'Parte de "estado" da cena (cena.json).',
+          inicial: bonito(jsonEncode(estado()[chave])),
+          validar: erroDeJson,
+        ),
+      );
+      if (t == null || !mounted) return;
+      _tentar(() => ed.definirEstado(chave, t));
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DialogoGerenciar(
+        titulo: 'Jogo (estado da cena)',
+        vazio: 'Sem variáveis, regras nem HUD. Use "+ Adicionar".',
+        rotuloNovo: '+ Adicionar',
+        carregar: () => [for (final e in estado().entries) (e.key, resumo(e.value))],
+        aoEditar: editar,
+        aoRemover: (c) async => _tentar(() => ed.definirEstado(c, '')),
+        aoNovo: () async {
+          final nome = await showDialog<String>(
+            context: context,
+            builder: (_) => DialogoModelos(titulo: 'Adicionar ao jogo', modelos: modelosEstado, ocultos: estado().keys.toSet()),
+          );
+          if (nome == null || !mounted) return;
+          final m = modelosEstado.firstWhere((x) => x.$1 == nome);
+          _tentar(() => ed.definirEstado(nome, m.$3));
+          await editar(nome);
+        },
+      ),
+    );
+  }
+
+  /// Escolhe um arquivo do computador (som, fonte ou script) e o copia para `assets/<categoria>/`.
+  Future<void> _importarArquivo(String categoria, List<String> extensoes) async {
+    final f = await openFile(
+      acceptedTypeGroups: [XTypeGroup(label: categoria, extensions: extensoes)],
+      confirmButtonText: 'Importar',
+    );
+    if (f == null || !mounted) return;
+    try {
+      final rel = ed.importarArquivo(categoria, f.path);
+      _msg('Importado: $rel (use esse nome no jogo)');
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  /// Diálogo "Scripts e arquivos": escreve scripts Rhai e importa sons e fontes para `assets/`.
+  Future<void> _abrirScripts() async {
+    if (previa) return;
+    if (!ed.projetoAtivo) {
+      _msg('Abra ou crie um projeto para ter scripts e arquivos.', erro: true);
+      return;
+    }
+    Future<void> editar(String nome) async {
+      String atual;
+      try {
+        atual = ed.lerScript(nome);
+      } on ErroEditor catch (e) {
+        _msg(e.mensagem, erro: true);
+        return;
+      }
+      if (!mounted) return;
+      final t = await showDialog<String>(
+        context: context,
+        builder: (_) => DialogoCodigo(
+          titulo: 'scripts/$nome',
+          dica: 'Rhai. Erros de script aparecem no console do player (--console) e só desligam esse script.',
+          inicial: atual,
+          rotuloOk: 'Salvar',
+        ),
+      );
+      if (t == null || !mounted) return;
+      try {
+        ed.gravarScript(nome, t);
+        _msg('Script salvo: scripts/$nome');
+      } on ErroEditor catch (e) {
+        _msg(e.mensagem, erro: true);
+      }
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (_) => DialogoGerenciar(
+        titulo: 'Scripts e arquivos',
+        vazio: 'Nenhum script ainda.',
+        rotuloNovo: '+ Novo script',
+        carregar: () {
+          try {
+            return [for (final n in ed.scripts()) (n, 'scripts/$n')];
+          } on ErroEditor {
+            return <(String, String)>[];
+          }
+        },
+        aoEditar: editar,
+        aoNovo: () async {
+          final nome = await showDialog<String>(
+            context: context,
+            builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.rhai'),
+          );
+          if (nome == null || !mounted) return;
+          try {
+            ed.criarScript(nome, modeloScript);
+          } on ErroEditor catch (e) {
+            _msg(e.mensagem, erro: true);
+            return;
+          }
+          await editar(nome);
+        },
+        extras: [
+          ('Importar som (.wav)…', () => _importarArquivo('sons', ['wav'])),
+          ('Importar fonte (.ttf)…', () => _importarArquivo('fontes', ['ttf', 'otf'])),
+          ('Importar script (.rhai)…', () => _importarArquivo('scripts', ['rhai'])),
+        ],
+      ),
+    );
   }
 
   /// Recolhe/expande um nó. Recolher um nó que esconde a seleção passa a seleção para ele.
@@ -1405,6 +1639,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ],
           const SizedBox(width: 14),
           Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
+          const SizedBox(width: 4),
+          Botao('Jogo…', onPressed: previa ? null : _abrirEstado, dica: 'Variáveis, regras, HUD, sons e música da cena'),
+          const SizedBox(width: 4),
+          Botao('Scripts…', onPressed: previa ? null : _abrirScripts, dica: 'Scripts Rhai, sons e fontes do projeto'),
               ]),
             ),
           ),
@@ -1728,6 +1966,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
         CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
         ..._blocoSprite(s, habil),
+        ..._blocoComponentes(s, habil),
         _secao('Retângulo'),
         CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
         CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),

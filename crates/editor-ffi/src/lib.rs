@@ -828,10 +828,12 @@ pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> 
             recusa(proj.conferir_assets(&usados))?;
         }
         recusa(ed.doc.exportar(&pasta, &ValidadorRuntime))?;
-        if !usados.is_empty() {
-            if let Some(proj) = ed.projeto.as_ref() {
+        if let Some(proj) = ed.projeto.as_ref() {
+            if !usados.is_empty() {
                 recusa(proj.exportar_assets(&pasta, &usados))?;
             }
+            // Sons, fontes e scripts (o que não é PNG) vão inteiros para o pacote.
+            recusa(proj.exportar_tudo(&pasta))?;
         }
         Ok(())
     })
@@ -1412,5 +1414,123 @@ pub unsafe extern "C" fn ef_definir_pai(e: *mut Editor, id: u64, pai: u64) -> c_
     com(e, |ed| {
         let p = if pai == 0 { None } else { Some(pai) };
         editar(ed, |d| d.definir_pai(id, p))
+    })
+}
+
+/// Operações do modo avançado, numa só porta. `a` e `b` são textos UTF-8 (o significado depende de `op`); o resultado
+/// (se houver) fica no buffer `texto`.
+///
+/// | op | faz                                                   | a            | b          | resultado          |
+/// |----|-------------------------------------------------------|--------------|------------|--------------------|
+/// | 0  | componentes avançados da entidade `id`                | -            | -          | JSON `{nome: valor}` |
+/// | 1  | cria/troca o componente                               | nome         | JSON       | -                  |
+/// | 2  | remove o componente                                   | nome         | -          | -                  |
+/// | 3  | `estado` da cena                                      | -            | -          | JSON               |
+/// | 4  | define a chave de `estado` (`b` vazio remove)         | chave        | JSON       | -                  |
+/// | 5  | lista os scripts                                      | -            | -          | um nome por linha  |
+/// | 6  | lê um script                                          | nome         | -          | texto              |
+/// | 7  | grava um script                                       | nome         | texto      | -                  |
+/// | 8  | importa arquivo (categoria sons/fontes/scripts)       | categoria    | caminho    | caminho em assets/ |
+/// | 9  | `Sprite.quadro` (`b` vazio remove)                    | "w,h" ou ""  | -          | -                  |
+/// | 11 | cria um script novo (recusa nome existente)           | nome         | texto      | -                  |
+/// | 10 | lê o `Sprite.quadro`                                  | -            | -          | "w,h" ou vazio     |
+///
+/// # Safety
+/// `e` válido; `a_p`/`b_p` apontam para `a_n`/`b_n` bytes legíveis; `out_dados` e `out_len` para memória gravável.
+#[no_mangle]
+#[allow(clippy::too_many_arguments)]
+pub unsafe extern "C" fn ef_avancado(
+    e: *mut Editor,
+    op: c_int,
+    id: u64,
+    a_p: *const u8,
+    a_n: usize,
+    b_p: *const u8,
+    b_n: usize,
+    out_dados: *mut *const u8,
+    out_len: *mut usize,
+) -> c_int {
+    if out_dados.is_null() || out_len.is_null() {
+        return EF_ARGUMENTO;
+    }
+    *out_dados = std::ptr::null();
+    *out_len = 0;
+    com(e, |ed| {
+        let a = texto(a_p, a_n).ok_or((EF_ARGUMENTO, "texto inválido".to_string()))?;
+        let b = texto(b_p, b_n).ok_or((EF_ARGUMENTO, "texto inválido".to_string()))?;
+        let json = |t: &str| -> Result<Value, (c_int, String)> {
+            serde_json::from_str(t).map_err(|er| {
+                (
+                    EF_RECUSADO,
+                    format!(
+                        "JSON inválido na linha {}, coluna {}",
+                        er.line(),
+                        er.column()
+                    ),
+                )
+            })
+        };
+        let saida: Option<String> = match op {
+            0 => Some(recusa(ed.doc.componentes_avancados(id))?.to_string()),
+            1 => {
+                let v = json(b)?;
+                editar(ed, |d| d.definir_componente(id, a, v))?;
+                None
+            }
+            2 => {
+                editar(ed, |d| d.remover_componente(id, a))?;
+                None
+            }
+            3 => Some(ed.doc.estado_json().to_string()),
+            4 => {
+                let v = if b.trim().is_empty() {
+                    None
+                } else {
+                    Some(json(b)?)
+                };
+                editar(ed, |d| d.definir_estado(a, v))?;
+                None
+            }
+            5 => Some(recusa(projeto_atual(ed)?.listar_scripts())?.join("\n")),
+            6 => Some(recusa(projeto_atual(ed)?.ler_script(a))?),
+            7 => {
+                recusa(projeto_atual(ed)?.gravar_script(a, b))?;
+                None
+            }
+            8 => Some(recusa(
+                projeto_atual(ed)?.importar_arquivo(&PathBuf::from(b), a),
+            )?),
+            11 => {
+                recusa(projeto_atual(ed)?.criar_script(a, b))?;
+                None
+            }
+            9 => {
+                let q = if a.trim().is_empty() {
+                    None
+                } else {
+                    let (w, h) = a
+                        .split_once(',')
+                        .and_then(|(w, h)| Some((w.trim().parse().ok()?, h.trim().parse().ok()?)))
+                        .ok_or((EF_ARGUMENTO, "quadro precisa ser \"w,h\"".to_string()))?;
+                    Some((w, h))
+                };
+                editar(ed, |d| d.definir_sprite_quadro(id, q))?;
+                None
+            }
+            10 => Some(
+                ed.doc
+                    .sprite(id)
+                    .and_then(|s| s.quadro)
+                    .map(|(w, h)| format!("{w},{h}"))
+                    .unwrap_or_default(),
+            ),
+            _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
+        };
+        if let Some(t) = saida {
+            ed.texto = t.into_bytes();
+            *out_dados = ed.texto.as_ptr();
+            *out_len = ed.texto.len();
+        }
+        Ok(())
     })
 }
