@@ -172,13 +172,17 @@ void main() {
     await t.pump();
     await t.tap(find.text('Personalizados'));
     await t.pump();
-    await t.tap(find.text('+ Direcional'));
+    await t.ensureVisible(find.text('+ Direcional'));
+    await t.tap(find.text('+ Direcional'), warnIfMissed: false);
     await t.pump();
-    await t.tap(find.text('+ Botão'));
+    await t.ensureVisible(find.text('+ Botão'));
+    await t.tap(find.text('+ Botão'), warnIfMissed: false);
     await t.pump();
     // Já existe um direcional: o botão para criar outro não faz nada.
-    await t.tap(find.text('+ Direcional'));
+    await t.ensureVisible(find.text('+ Direcional'));
+    await t.tap(find.text('+ Direcional'), warnIfMissed: false);
     await t.pump();
+    await t.ensureVisible(find.text('Aplicar'));
     await t.tap(find.text('Aplicar'));
     await t.pumpAndSettle();
     expect(saida, isNotNull);
