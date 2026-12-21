@@ -12,10 +12,10 @@ mod documento;
 mod projeto;
 mod sprite;
 
+pub use avancado::{MAX_ARQUIVO_BYTES, MAX_SCRIPT_BYTES};
 pub use documento::{Documento, InfoSprite, ValidadorContrato, Vista};
 pub use projeto::{
     nome_de_arquivo_valido, Projeto, Recente, Recentes, ARQUIVO_PROJETO, CENA_PADRAO, PASTA_ASSETS,
     PASTA_CENAS, VERSAO_PROJETO,
 };
-pub use avancado::{MAX_ARQUIVO_BYTES, MAX_SCRIPT_BYTES};
 pub use sprite::{inspecionar_png, validar_caminho, PngInfo, PNG_MAX_BYTES, PNG_MAX_LADO};

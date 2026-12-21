@@ -1472,12 +1472,12 @@ pub unsafe extern "C" fn ef_avancado(
         let saida: Option<String> = match op {
             0 => Some(recusa(ed.doc.componentes_avancados(id))?.to_string()),
             1 => {
-                let v = json(&b)?;
-                editar(ed, |d| d.definir_componente(id, &a, v))?;
+                let v = json(b)?;
+                editar(ed, |d| d.definir_componente(id, a, v))?;
                 None
             }
             2 => {
-                editar(ed, |d| d.remover_componente(id, &a))?;
+                editar(ed, |d| d.remover_componente(id, a))?;
                 None
             }
             3 => Some(ed.doc.estado_json().to_string()),
@@ -1485,19 +1485,19 @@ pub unsafe extern "C" fn ef_avancado(
                 let v = if b.trim().is_empty() {
                     None
                 } else {
-                    Some(json(&b)?)
+                    Some(json(b)?)
                 };
-                editar(ed, |d| d.definir_estado(&a, v))?;
+                editar(ed, |d| d.definir_estado(a, v))?;
                 None
             }
             5 => Some(recusa(projeto_atual(ed)?.listar_scripts())?.join("\n")),
-            6 => Some(recusa(projeto_atual(ed)?.ler_script(&a))?),
+            6 => Some(recusa(projeto_atual(ed)?.ler_script(a))?),
             7 => {
-                recusa(projeto_atual(ed)?.gravar_script(&a, &b))?;
+                recusa(projeto_atual(ed)?.gravar_script(a, b))?;
                 None
             }
             8 => Some(recusa(
-                projeto_atual(ed)?.importar_arquivo(&PathBuf::from(&b), &a),
+                projeto_atual(ed)?.importar_arquivo(&PathBuf::from(b), a),
             )?),
             9 => {
                 let q = if a.trim().is_empty() {
