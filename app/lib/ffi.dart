@@ -393,7 +393,7 @@ class EditorNativo {
   /// `Sprite.quadro`: [w] e [h] nulos tiram o campo.
   void spriteQuadro(int id, int? w, int? h) => avancado(9, id: id, a: (w == null || h == null) ? '' : '$w,$h');
 
-  void spriteDefinir(int id, String arquivo) =
+  void spriteDefinir(int id, String arquivo) =>
       _ok(_comTexto(arquivo, (p, n) => _spriteDefinir(_h, id, p, n)));
   void spriteRemover(int id) => _ok(_spriteRemover(_h, id));
   void spriteOrigem(int id, double x, double y) => _ok(_spriteOrigem(_h, id, x, y));
