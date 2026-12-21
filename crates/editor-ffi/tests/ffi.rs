@@ -1124,3 +1124,64 @@ fn sprite_pela_abi_importar_definir_editar_desfazer_e_reabrir() {
         ef_liberar(e);
     }
 }
+
+fn avancado(e: *mut Editor, op: i32, id: u64, a: &str, b: &str) -> (c_int, String) {
+    let mut p: *const u8 = std::ptr::null();
+    let mut n = 0usize;
+    let r = unsafe {
+        ef_avancado(
+            e,
+            op,
+            id,
+            a.as_ptr(),
+            a.len(),
+            b.as_ptr(),
+            b.len(),
+            &mut p,
+            &mut n,
+        )
+    };
+    let t = if p.is_null() {
+        String::new()
+    } else {
+        String::from_utf8(unsafe { std::slice::from_raw_parts(p, n) }.to_vec()).unwrap()
+    };
+    (r, t)
+}
+
+#[test]
+fn avancado_componentes_estado_e_undo() {
+    let e = ef_novo();
+    let mut id = 0u64;
+    unsafe { assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK) };
+    assert_eq!(
+        avancado(e, 1, id, "Body", r#"{"raio":8,"massa":1}"#).0,
+        EF_OK
+    );
+    assert!(avancado(e, 0, id, "", "").1.contains("\"raio\":8"));
+    // JSON inválido, nome da interface e operação inexistente são recusados sem mexer no documento
+    assert_eq!(avancado(e, 1, id, "Body", "{quebrado").0, EF_RECUSADO);
+    assert_eq!(avancado(e, 1, id, "Transform", "{}").0, EF_RECUSADO);
+    assert_eq!(avancado(e, 99, id, "", "").0, EF_ARGUMENTO);
+    // estado
+    assert_eq!(avancado(e, 4, 0, "musica", "\"musica\"").0, EF_OK);
+    assert!(avancado(e, 3, 0, "", "").1.contains("musica"));
+    assert_eq!(avancado(e, 4, 0, "musica", "").0, EF_OK);
+    assert!(!avancado(e, 3, 0, "", "").1.contains("musica"));
+    // quadro
+    assert_eq!(
+        avancado(e, 9, id, "24,24", "").0,
+        EF_RECUSADO,
+        "sem Sprite não há quadro"
+    );
+    // sem projeto, scripts são recusados
+    assert_eq!(avancado(e, 5, 0, "", "").0, EF_RECUSADO);
+    // desfazer volta o componente
+    unsafe {
+        for _ in 0..3 {
+            assert_eq!(ef_desfazer(e), EF_OK);
+        }
+    }
+    assert_eq!(avancado(e, 0, id, "", "").1, "{}");
+    unsafe { ef_liberar(e) };
+}

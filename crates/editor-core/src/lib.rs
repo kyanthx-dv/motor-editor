@@ -7,6 +7,7 @@
 //!   `estado`, campos futuros) volta idêntico ao salvar.
 //! - Sem interface ainda: a interface virá depois, em cima disto.
 
+mod avancado;
 mod documento;
 mod projeto;
 mod sprite;
@@ -16,4 +17,5 @@ pub use projeto::{
     nome_de_arquivo_valido, Projeto, Recente, Recentes, ARQUIVO_PROJETO, CENA_PADRAO, PASTA_ASSETS,
     PASTA_CENAS, VERSAO_PROJETO,
 };
+pub use avancado::{MAX_ARQUIVO_BYTES, MAX_SCRIPT_BYTES};
 pub use sprite::{inspecionar_png, validar_caminho, PngInfo, PNG_MAX_BYTES, PNG_MAX_LADO};

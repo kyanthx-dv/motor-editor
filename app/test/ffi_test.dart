@@ -179,4 +179,21 @@ void main() {
     ed.spriteRemover(id);
     expect(ed.sprite(id), isNull);
   });
+
+  test('modo avançado pela FFI real: componentes, estado e recusas', () {
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    addTearDown(ed.liberar);
+    ed.abrir('test/cena-jogo.json');
+    expect(ed.componentesJson(1), isNot(contains('Transform')));
+    ed.definirComponente(1, 'Etiquetas', '["jogador"]');
+    expect(ed.componentesJson(1), contains('jogador'));
+    expect(() => ed.definirComponente(1, 'Etiquetas', '{quebrado'), throwsA(isA<ErroEditor>()));
+    expect(() => ed.definirComponente(1, 'Transform', '{}'), throwsA(isA<ErroEditor>()));
+    ed.removerComponente(1, 'Etiquetas');
+    ed.definirEstado('vars', '{"pontos": 0}');
+    expect(ed.estadoJson(), contains('pontos'));
+    ed.definirEstado('vars', '');
+    expect(ed.estadoJson(), isNot(contains('pontos')));
+    expect(() => ed.scripts(), throwsA(isA<ErroEditor>()), reason: 'sem projeto');
+  });
 }

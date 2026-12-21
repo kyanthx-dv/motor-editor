@@ -169,7 +169,13 @@ class PintorViewport extends CustomPainter {
     canvas.scale(sp.flipX ? -1 : 1, sp.flipY ? -1 : 1);
     canvas.drawImageRect(
       img,
-      Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+      // Folha de sprites: mostra o primeiro quadro (o player anima pelos componentes Animacao).
+      Rect.fromLTWH(
+        0,
+        0,
+        sp.quadro == null ? img.width.toDouble() : sp.quadro!.$1.clamp(1, img.width).toDouble(),
+        sp.quadro == null ? img.height.toDouble() : sp.quadro!.$2.clamp(1, img.height).toDouble(),
+      ),
       Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height),
       Paint()
         ..filterQuality = FilterQuality.none
