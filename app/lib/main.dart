@@ -1,5 +1,6 @@
 // Editor desktop. Aqui só há apresentação, gestos e campos. Estado, validação, prévia e exportação são do Rust
 // (editor-ffi); o Play exporta o pacote e abre o player nativo numa janela separada.
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -12,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'avancado.dart';
+import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
@@ -356,6 +358,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Duration _ultimoZoom = Duration.zero;
   Duration _ultimo = Duration.zero;
   Process? _jogo;
+  ErrosJogo errosJogo = ErrosJogo.vazio;
+  bool _playJaRodou = false;
+  Timer? _lerErros;
   final FocusNode _focoVp = FocusNode();
   final LayerLink _linkAdd = LayerLink();
   late final AppLifecycleListener _ciclo;
@@ -381,6 +386,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    _lerErros?.cancel();
     _jogo?.kill();
     for (final i in imagens.values) {
       i.dispose();
@@ -1310,15 +1316,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       base = await Directory.systemTemp.createTemp('motor_play_');
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
-      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud']);
+      final arqErros = '${base.path}${Platform.pathSeparator}erros.json';
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros]);
       _jogo = p;
+      _iniciarLeituraErros(arqErros);
       final erro = StringBuffer();
       p.stderr.transform(utf8.decoder).listen(erro.write);
       p.stdout.drain<void>();
       _msg('Play: jogo aberto em outra janela.');
       final b = base;
       p.exitCode.then((c) async {
-        if (identical(_jogo, p)) _jogo = null;
+        if (identical(_jogo, p)) {
+          _jogo = null;
+          _lerErros?.cancel();
+          await _lerArquivoErros(arqErros);
+        }
         if (mounted) {
           _msg(c == 0 ? 'Player fechado.' : 'Player saiu com erro $c: ${erro.toString().trim()}', erro: c != 0);
         }
@@ -1334,6 +1346,34 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _limpar(base);
     }
   }
+
+  /// Zera o contador e passa a ler o arquivo de erros do player uma vez por segundo enquanto o jogo roda.
+  void _iniciarLeituraErros(String arquivo) {
+    _lerErros?.cancel();
+    errosJogo = ErrosJogo.vazio;
+    _playJaRodou = true;
+    _lerErros = Timer.periodic(const Duration(seconds: 1), (_) => _lerArquivoErros(arquivo));
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _lerArquivoErros(String arquivo) async {
+    try {
+      final f = File(arquivo);
+      if (!f.existsSync()) return;
+      final novo = ErrosJogo.ler(await f.readAsString());
+      if (novo == null || !mounted) return;
+      if (novo.total != errosJogo.total || novo.itens.length != errosJogo.itens.length) {
+        setState(() => errosJogo = novo);
+      }
+    } on IOException {
+      // o player pode estar gravando agora: tenta de novo no próximo segundo
+    }
+  }
+
+  Future<void> _mostrarErros() => showDialog<void>(
+        context: context,
+        builder: (_) => DialogoErros(erros: errosJogo, jogoAberto: _jogo != null),
+      );
 
   void _limpar(Directory? d) {
     try {
@@ -1686,6 +1726,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             dica: 'HUD de diagnóstico no Play (no player, a tecla H liga/desliga)',
             onPressed: () => setState(() => hudPlay = !hudPlay),
           ),
+          if (_playJaRodou) ...[
+            const SizedBox(width: 4),
+            Botao(
+              errosJogo.rotuloBotao,
+              ativo: errosJogo.temErros,
+              dica: 'Erros do jogo no último Play (script, componente, regra). O jogo não cai por eles.',
+              onPressed: _mostrarErros,
+            ),
+          ],
           const SizedBox(width: 4),
           Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
         ]),
