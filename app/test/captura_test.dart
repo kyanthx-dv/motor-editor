@@ -1,0 +1,78 @@
+// Gera imagens das telas do editor (só quando CAPTURA=1; o CI publica como artefato). Não compara nada.
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motor_editor_app/ffi.dart';
+import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/tema.dart';
+
+Future<void> _fonte(String familia, List<String> arquivos) async {
+  final l = FontLoader(familia);
+  var tem = false;
+  for (final a in arquivos) {
+    final f = File(a);
+    if (!f.existsSync()) continue;
+    tem = true;
+    l.addFont(Future.value(ByteData.sublistView(f.readAsBytesSync())));
+  }
+  if (tem) await l.load();
+}
+
+void main() {
+  final lib = Platform.environment['EDITOR_FFI_LIB'];
+  final ligado = Platform.environment['CAPTURA'] == '1';
+
+  testWidgets('capturas das telas', (t) async {
+    final raiz = Platform.environment['FLUTTER_ROOT'] ?? '';
+    const sistema = '/usr/share/fonts/truetype';
+    await t.runAsync(() async {
+      await _fonte('Roboto', [
+        for (final p in ['Regular', 'Medium', 'Bold']) '$raiz/bin/cache/artifacts/material_fonts/Roboto-$p.ttf',
+      ]);
+      await _fonte('Consolas', ['$sistema/dejavu/DejaVuSansMono.ttf', '$sistema/dejavu/DejaVuSansMono-Bold.ttf']);
+    });
+
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_cap_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final cfg = '${tmp.path}/recentes.json';
+
+    Future<void> foto(String nome) async {
+      await t.pump(const Duration(milliseconds: 400));
+      await expectLater(find.byType(MaterialApp), matchesGoldenFile('capturas/$nome.png'));
+    }
+
+    final pre = EditorNativo.abrirBiblioteca(caminho: lib);
+    pre.recentesConfig(cfg);
+    pre.projetoCriar(tmp.path, 'Floresta');
+    pre.liberar();
+    await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
+    await t.pump();
+    await foto('1-inicial');
+
+    await t.tap(find.text('Floresta'));
+    await t.pump();
+    await t.pump();
+    await foto('2-projeto-vazio');
+
+    for (var i = 0; i < 3; i++) {
+      await t.tap(find.text('+ Adicionar objeto'));
+      await t.pump();
+      if (i == 2) await foto('3-adicionar');
+      await t.tap(find.text('Retângulo'));
+      await t.pump();
+    }
+    await foto('4-objeto-selecionado');
+
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(theme: temaEditor(), home: TelaEditor(key: UniqueKey(), editor: ed)));
+    await t.pump();
+    await t.tap(find.text('bloco_a'));
+    await foto('5-cena-exemplo');
+  }, skip: !ligado);
+}
