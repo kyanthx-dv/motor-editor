@@ -61,6 +61,63 @@ class ControleCodigo extends TextEditingController {
   }
 }
 
+/// Onde um trecho da ajuda entra: comandos vão sempre para dentro de uma função; uma função que já
+/// existe não é repetida. Devolve o texto novo e a posição do cursor.
+(String, int) inserirTrecho(String texto, int cursor, String trecho, bool lua) {
+  cursor = cursor.clamp(0, texto.length);
+  final funcao = RegExp(r'^(?:function|fn)\s+(\w+)').firstMatch(trecho);
+  String noFim(String bloco) {
+    final sep = texto.isEmpty ? '' : (texto.endsWith('\n') ? '\n' : '\n\n');
+    return '$texto$sep$bloco';
+  }
+
+  RegExpMatch? cabecalho(String nome) =>
+      RegExp('^(?:function|fn)[ \\t]+$nome\\b[^\\n]*', multiLine: true).firstMatch(texto);
+
+  if (funcao != null) {
+    final ja = cabecalho(funcao.group(1)!);
+    if (ja != null) return (texto, ja.end);
+    final novo = noFim(trecho);
+    return (novo, novo.length);
+  }
+
+  final dentro = trecho.trimRight().split('\n').map((l) => '  $l\n').join();
+  final inicio = cursor == 0 ? 0 : texto.lastIndexOf('\n', cursor - 1) + 1;
+  var fim = texto.indexOf('\n', cursor);
+  if (fim < 0) fim = texto.length;
+  final linha = texto.substring(inicio, fim);
+
+  var emFuncao = false;
+  final antes = texto.substring(0, cursor == fim ? fim : inicio).split('\n');
+  for (final l in antes) {
+    if (RegExp(r'^(function|fn)\b').hasMatch(l)) {
+      final t = l.trimRight();
+      emFuncao = !(t.endsWith('}') || RegExp(r'\bend$').hasMatch(t));
+    } else if (RegExp(r'^(end\b|\})').hasMatch(l)) {
+      emFuncao = false;
+    }
+  }
+
+  String colocar(int de, int ate, String bloco) => texto.replaceRange(de, ate, bloco);
+  if (emFuncao) {
+    if (linha.trim().isEmpty) {
+      final ate = fim < texto.length ? fim + 1 : fim;
+      return (colocar(inicio, ate, dentro), inicio + dentro.length);
+    }
+    if (cursor == inicio) return (colocar(inicio, inicio, dentro), inicio + dentro.length);
+    if (fim == texto.length) return (colocar(fim, fim, '\n$dentro'), fim + 1 + dentro.length);
+    return (colocar(fim + 1, fim + 1, dentro), fim + 1 + dentro.length);
+  }
+  final passo = cabecalho('a_cada_passo');
+  if (passo != null && !RegExp(r'(\}|\bend)\s*$').hasMatch(passo.group(0)!)) {
+    if (passo.end == texto.length) return (colocar(passo.end, passo.end, '\n$dentro'), passo.end + 1 + dentro.length);
+    return (colocar(passo.end + 1, passo.end + 1, dentro), passo.end + 1 + dentro.length);
+  }
+  final bloco = lua ? 'function a_cada_passo(e, dt)\n${dentro}end\n' : 'fn a_cada_passo(e, dt) {\n$dentro}\n';
+  final novo = noFim(bloco);
+  return (novo, novo.length);
+}
+
 /// Um script aberto numa aba: o texto em edição e o que está gravado no disco.
 class ScriptAberto {
   ScriptAberto(this.nome, String texto)
@@ -98,7 +155,7 @@ class _RecuoAutomatico extends TextInputFormatter {
 const trechos = <(String, String, String)>[
   ('Ao começar', 'roda uma vez', 'fn ao_iniciar(e) {\n}\n'),
   ('Todo passo', 'roda o tempo todo; dt em segundos', 'fn a_cada_passo(e, dt) {\n}\n'),
-  ('Ao bater', 'quando encosta em outro objeto', 'fn ao_colidir(e, outro) {\n}\n'),
+  ('Ao bater', 'ao encostar; o objeto precisa de Física', 'fn ao_colidir(e, outro) {\n}\n'),
   ('Andar', 'segue as setas ou o joystick', 'e.vx = e.entrada_x * 150.0;\ne.vy = e.entrada_y * 150.0;\n'),
   ('Botão de ação', 'só quando o botão está apertado', 'if e.acao {\n}\n'),
   ('Somar numa variável', 'pontos, moedas, madeira', 'e.somar("pontos", 1);\n'),
@@ -106,7 +163,7 @@ const trechos = <(String, String, String)>[
   ('Tocar som', 'nome cadastrado nos sons do jogo', 'e.emitir("moeda");\n'),
   ('Piscar', 'por meio segundo', 'e.piscar(0.5);\n'),
   ('Sumir', 'remove o objeto', 'e.destruir();\n'),
-  ('Criar cópia', 'copia o objeto chamado "modelo"', 'e.clonar("modelo", e.x, e.y);\n'),
+  ('Criar cópia', 'copia o objeto chamado "modelo"', 'if e.acao {\n  // precisa de um objeto chamado "modelo"\n  e.clonar("modelo", e.x, e.y);\n}\n'),
   ('Número sorteado', 'entre 1 e 10', 'let n = math.random(1, 10);\n'),
 ];
 
@@ -114,23 +171,24 @@ const trechos = <(String, String, String)>[
 const trechosLua = <(String, String, String)>[
   ('Ao começar', 'roda uma vez', 'function ao_iniciar(e)\nend\n'),
   ('Todo passo', 'roda o tempo todo; dt em segundos', 'function a_cada_passo(e, dt)\nend\n'),
-  ('Ao bater', 'quando encosta em outro objeto', 'function ao_colidir(e, outro)\nend\n'),
+  ('Ao bater', 'ao encostar; o objeto precisa de Física', 'function ao_colidir(e, outro)\nend\n'),
   ('Andar', 'segue as setas ou o joystick', 'e.vx = e.entrada_x * 150\ne.vy = e.entrada_y * 150\n'),
   ('Botão de ação', 'só quando o botão está apertado', 'if e.acao then\nend\n'),
   ('Somar numa variável', 'pontos, moedas, madeira', 'e:somar("pontos", 1)\n'),
-  ('Ler uma variável', 'para usar numa condição', 'if e:ler("pontos") >= 10 then\nend\n'),
+  ('Ler uma variável', 'para usar numa condição', 'if (e:ler("pontos") or 0) >= 10 then\nend\n'),
   ('Tocar som', 'nome cadastrado nos sons do jogo', 'e:emitir("moeda")\n'),
   ('Piscar', 'por meio segundo', 'e:piscar(0.5)\n'),
   ('Sumir', 'remove o objeto', 'e:destruir()\n'),
-  ('Criar cópia', 'copia o objeto chamado "modelo"', 'e:clonar("modelo", e.x, e.y)\n'),
+  ('Criar cópia', 'copia o objeto chamado "modelo"', 'if e.acao then\n  -- precisa de um objeto chamado "modelo"\n  e:clonar("modelo", e.x, e.y)\nend\n'),
   ('Número sorteado', 'entre 1 e 10', 'local n = math.random(1, 10)\n'),
 ];
 
 class EditorScript extends StatefulWidget {
-  const EditorScript({super.key, required this.script, required this.aoSalvar, required this.aoMudar});
+  const EditorScript({super.key, required this.script, required this.aoSalvar, required this.aoMudar, this.aoUsarVariavel});
   final ScriptAberto script;
   final VoidCallback aoSalvar;
   final VoidCallback aoMudar;
+  final void Function(String nome)? aoUsarVariavel;
   @override
   State<EditorScript> createState() => _EditorScriptState();
 }
@@ -157,17 +215,28 @@ class _EditorScriptState extends State<EditorScript> {
     super.dispose();
   }
 
+  void _trocar(String texto, int cursor) {
+    widget.script.controle.value = TextEditingValue(text: texto, selection: TextSelection.collapsed(offset: cursor));
+    _foco.requestFocus();
+    widget.aoMudar();
+  }
+
+  /// Tab: dois espaços no cursor.
   void _inserir(String t) {
     final c = widget.script.controle;
     final s = c.selection;
     final ini = s.isValid ? s.start : c.text.length;
     final fim = s.isValid ? s.end : c.text.length;
-    c.value = TextEditingValue(
-      text: c.text.replaceRange(ini, fim, t),
-      selection: TextSelection.collapsed(offset: ini + t.length),
-    );
-    _foco.requestFocus();
-    widget.aoMudar();
+    _trocar(c.text.replaceRange(ini, fim, t), ini + t.length);
+  }
+
+  /// Trecho da ajuda: nunca apaga a seleção.
+  void _usarTrecho(String t) {
+    final c = widget.script.controle;
+    final pos = c.selection.isValid ? c.selection.end : c.text.length;
+    final (texto, cursor) = inserirTrecho(c.text, pos, t, c.lua);
+    _trocar(texto, cursor);
+    if (t.contains('"pontos"')) widget.aoUsarVariavel?.call('pontos');
   }
 
   Widget _campo() => LayoutBuilder(builder: (context, c) {
@@ -265,7 +334,7 @@ class _EditorScriptState extends State<EditorScript> {
                     InkWell(
                       key: ValueKey('trecho-${t.$1}'),
                       hoverColor: Cores.sobre,
-                      onTap: () => _inserir(t.$3),
+                      onTap: () => _usarTrecho(t.$3),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

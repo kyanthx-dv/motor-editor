@@ -1148,6 +1148,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Future<void> _editarComponente(int s, String nome, Object? valor) async {
     final t = await showDialog<String>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => DialogoCodigo(
         titulo: 'Componente $nome',
         dica: 'JSON do componente. O runtime confere o contrato ao validar, executar ou exportar.',
@@ -1181,7 +1182,22 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
     if (nome == null || !mounted || previa) return;
     final m = modelosComponente.firstWhere((x) => x.$1 == nome);
-    _tentar(() => ed.definirComponente(s, nome, m.$3), nomesTambem: true);
+    _grupo(() {
+          var json = m.$3;
+          if (nome == 'Script') {
+            // Usa o primeiro script do projeto; sem nenhum, cria um a partir do modelo.
+            final existentes = ed.scripts();
+            final arquivo = existentes.isEmpty ? 'meu_script.luau' : existentes.first;
+            if (existentes.isEmpty) ed.criarScript(arquivo, modeloScript);
+            json = jsonEncode({'arquivo': 'scripts/$arquivo'});
+          }
+          ed.definirComponente(s, nome, json);
+          if (nome == 'Script' || nome == 'Controller') {
+            final v = ed.propriedades(s);
+            ed.velocidade(s, v.vx, v.vy);
+          }
+        }, nomesTambem: true);
+    if (nome == 'Script') return;
     if (!temFormulario(nome)) await _editarComponente(s, nome, jsonDecode(m.$3));
   }
 
@@ -1196,18 +1212,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       }
     }
 
-    Future<void> editar(String chave) async {
+    Future<void> editar(String chave, [String? modelo]) async {
       final t = await showDialog<String>(
         context: context,
+      barrierDismissible: false,
         builder: (_) => DialogoCodigo(
           titulo: 'Jogo · $chave',
           dica: 'Parte de "estado" da cena (cena.json).',
-          inicial: bonito(jsonEncode(estado()[chave])),
+          inicial: bonito(modelo ?? jsonEncode(estado()[chave])),
           validar: erroDeJson,
         ),
       );
       if (t == null || !mounted) return;
       _tentar(() => ed.definirEstado(chave, t));
+      // A regra de exemplo soma em "pontos": a variável precisa existir.
+      if (chave == 'regras' && t.contains('"pontos"')) _garantirVariavel('pontos');
     }
 
     await showDialog<void>(
@@ -1226,8 +1245,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           );
           if (nome == null || !mounted) return;
           final m = modelosEstado.firstWhere((x) => x.$1 == nome);
-          _tentar(() => ed.definirEstado(nome, m.$3));
-          await editar(nome);
+          await editar(nome, m.$3);
         },
       ),
     );
@@ -1244,6 +1262,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     final r = await showDialog<TelaControles>(
       context: context,
+      barrierDismissible: false,
       builder: (_) => DialogoTelaControles(inicial: TelaControles.deEstado(estado)),
     );
     if (r == null || !mounted) return;
@@ -1360,13 +1379,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return r == _Escolha.descartar || _gravarScripts();
   }
 
+  /// Cria a variável do jogo se ela ainda não existe (senão o script dá erro a cada passo).
+  void _garantirVariavel(String nome) {
+    _tentar(() {
+      final vars = _objetoJson(ed.estadoJson())['vars'];
+      final mapa = vars is Map ? Map<String, dynamic>.from(vars) : <String, dynamic>{};
+      if (mapa.containsKey(nome)) return;
+      mapa[nome] = 0;
+      ed.definirEstado('vars', jsonEncode(mapa));
+    });
+  }
+
   Future<void> _novoScript() async {
     if (previa) return;
-    final nome = await showDialog<String>(
+    var nome = await showDialog<String>(
       context: context,
       builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.luau', aceitos: ['.rhai']),
     );
     if (nome == null || !mounted) return;
+    // O player diferencia maiúsculas na extensão.
+    final ponto = nome.lastIndexOf('.');
+    nome = nome.substring(0, ponto) + nome.substring(ponto).toLowerCase();
     try {
       ed.criarScript(nome, ehLua(nome) ? modeloScript : modeloScriptRhai);
     } on ErroEditor catch (e) {
@@ -1619,7 +1652,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
     if (!mounted || r == null || r == _Escolha.cancelar) return false;
     if (r == _Escolha.descartar) return true;
-    await _salvar();
+    if (previa) _parar();
+    await _salvarCena();
     return !ed.alterado;
   }
 
@@ -1665,6 +1699,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _gravarScript(script);
       return;
     }
+    await _salvarCena();
+  }
+
+  Future<void> _salvarCena() async {
     if (previa) return;
     if (arquivo == null) return _salvarComo();
     _tentar(() => ed.salvar(arquivo), ok: 'Salvo (contrato válido).');
@@ -1809,6 +1847,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ('960x720', 'Tablet deitado (4:3)', Icons.tablet_android),
   ];
 
+  void _mostrarErroDoPlayer(String texto) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: Cores.painel,
+        title: const Text('O jogo não abriu ou fechou com erro'),
+        content: SizedBox(width: 560, child: SingleChildScrollView(child: SelectableText(texto, style: mono(12, Cores.texto)))),
+        actions: [Botao('Fechar', onPressed: () => Navigator.of(ctx).pop())],
+      ),
+    );
+  }
+
   Future<void> _playCelular(Offset pos) async {
     final tamanho = await _menuContexto<String>(pos, [
       const _ItemMenu.secao('Jogar no celular (simulado)'),
@@ -1854,13 +1904,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _msg('Play: jogo aberto em outra janela.');
       final b = base;
       p.exitCode.then((c) async {
-        if (identical(_jogo, p)) {
+        final atual = identical(_jogo, p);
+        if (atual) {
           _jogo = null;
           _lerErros?.cancel();
           await _lerArquivoErros(arqErros);
         }
         if (mounted) {
           _msg(c == 0 ? 'Player fechado.' : 'Player saiu com erro $c: ${erro.toString().trim()}', erro: c != 0);
+          if (c != 0 && atual) _mostrarErroDoPlayer(erro.toString().trim());
         }
         try {
           await b.delete(recursive: true);
@@ -2013,6 +2065,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           for (final e in pronto.comps.entries) {
             ed.definirComponente(id, e.key, e.value);
           }
+          if (pronto.comps.containsKey('Controller') || pronto.comps.containsKey('Script')) ed.velocidade(id, 0, 0);
         }
         if (pai != null) ed.definirPai(sel!, pai);
       }, nomesTambem: true);
@@ -3020,6 +3073,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                     script: script,
                     aoSalvar: () => _gravarScript(script),
                     aoMudar: () => setState(() {}),
+                    aoUsarVariavel: _garantirVariavel,
                   ),
           ),
         ]),
@@ -3089,7 +3143,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
         child: Row(children: [
-          Text(arquivo ?? 'sem arquivo', style: mono(10.5, Cores.fraco)),
+          Tooltip(message: arquivo ?? '', child: Text(arquivo?.split(RegExp(r'[\\/]')).last ?? 'sem arquivo', style: mono(10.5, Cores.fraco))),
           if (ed.alterado) Text('  ● não salvo', style: mono(10.5, Cores.acento)),
           const SizedBox(width: 16),
           Expanded(
