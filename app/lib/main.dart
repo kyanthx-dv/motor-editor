@@ -319,6 +319,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Linhas da árvore (índice no quadro + profundidade), na ordem de exibição. Só apresentação: quem decide o
   /// Pai, os ciclos e a posição é o `editor-core`.
   List<({int i, int nivel})> linhas = [];
+  /// Busca da hierarquia (`null` = fechada) e seções recolhidas do inspetor.
+  String? busca;
+  final Set<String> secoesFechadas = {};
   List<int> pais = [];
   /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
   final Set<int> recolhidos = {};
@@ -1915,11 +1918,48 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final q = quadro;
     final n = (previa ? nomes.length : q?.n ?? 0).clamp(0, q?.n ?? 0);
     // na prévia a lista é plana (cópia congelada); no documento é a árvore
-    final lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0)] : linhas;
+    var lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0)] : linhas;
+    final termo = busca?.trim().toLowerCase() ?? '';
+    if (termo.isNotEmpty && q != null) {
+      // procurando: lista plana com quem tem o termo no nome ou no id (inclusive os de ramos recolhidos)
+      lista = [
+        for (var i = 0; i < n; i++)
+          if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) || '${q.id(i)}' == termo) (i: i, nivel: 0)
+      ];
+    }
     return Container(
       color: Cores.painel,
       child: Column(children: [
-        TituloPainel('Hierarquia', direita: Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: mono(10, Cores.fraco))),
+        TituloPainel(
+          'Hierarquia',
+          direita: Row(mainAxisSize: MainAxisSize.min, children: [
+            GestureDetector(
+              key: const ValueKey('buscar'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => setState(() => busca = busca == null ? '' : null),
+              child: Text(busca == null ? 'buscar' : 'fechar', style: mono(10, Cores.acento)),
+            ),
+            const SizedBox(width: 10),
+            Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: mono(10, Cores.fraco)),
+          ]),
+        ),
+        if (busca != null)
+          Container(
+            height: 26,
+            color: Cores.campo,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            alignment: Alignment.centerLeft,
+            child: CallbackShortcuts(
+              bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => busca = null)},
+              child: TextField(
+                key: const ValueKey('campo-busca'),
+                autofocus: true,
+                style: mono(11.5),
+                decoration: InputDecoration.collapsed(hintText: 'nome ou id…', hintStyle: mono(11, Cores.fraco)),
+                onChanged: (t) => setState(() => busca = t),
+              ),
+            ),
+          ),
         Expanded(
           child: n == 0
               ? Padding(
@@ -2003,10 +2043,24 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         );
       });
 
-  Widget _secao(String t) => Padding(
-        padding: const EdgeInsets.only(top: 10, bottom: 6),
-        child: Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+  Widget _secao(String t) => GestureDetector(
+        key: ValueKey('secao-$t'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => setState(() {
+          if (!secoesFechadas.remove(t)) secoesFechadas.add(t);
+        }),
+        child: Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          child: Row(children: [
+            SizedBox(width: 14, child: Text(secoesFechadas.contains(t) ? '▸' : '▾', style: mono(10, Cores.fraco))),
+            Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+          ]),
+        ),
       );
+
+  /// Uma seção do inspetor (o primeiro widget é o título): recolhida, sobra só o título.
+  List<Widget> _dobravel(String t, List<Widget> bloco) =>
+      secoesFechadas.contains(t) && bloco.isNotEmpty ? [bloco.first] : bloco;
 
   Widget _inspetor() {
     final p = prop, s = sel;
@@ -2024,6 +2078,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
       final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
       corpo = ListView(padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), children: [
+        ..._dobravel('Entidade', [
         _secao('Entidade'),
         Padding(
           padding: const EdgeInsets.only(bottom: 4),
@@ -2036,11 +2091,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           habilitado: habil,
           onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
         ),
+        ]),
+        ..._dobravel('Transform', [
         _secao('Transform'),
         CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
         CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
-        ..._blocoSprite(s, habil),
-        ..._blocoComponentes(s, habil),
+        ]),
+        ..._dobravel('Sprite', _blocoSprite(s, habil)),
+        ..._dobravel('Componentes', _blocoComponentes(s, habil)),
+        ..._dobravel('Retângulo', [
         _secao('Retângulo'),
         CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
         CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
@@ -2052,9 +2111,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           Expanded(child: CampoNum(key: ValueKey('b$s'), rotulo: 'b', valor: p.b.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, p.g, v.round())))),
         ]),
         Container(height: 10, color: Color.fromARGB(255, p.r, p.g, p.b)),
+        ]),
+        ..._dobravel('Velocidade', [
         _secao('Velocidade'),
         CampoNum(key: ValueKey('vx$s'), rotulo: 'vx', valor: p.vx, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, v, p.vy))),
         CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
+        ]),
       ]);
     }
     return Container(
