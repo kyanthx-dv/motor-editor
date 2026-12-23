@@ -21,7 +21,7 @@ class ControleCodigo extends TextEditingController {
 
   static final _pedacosLua = RegExp(
     r'(--[^\n]*)'
-    r'|("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')'
+    r'|("(?:\\.|[^"\\\n])*"|\x27(?:\\.|[^\x27\\\n])*\x27)'
     r'|\b(function|end|local|if|then|else|elseif|for|in|while|do|repeat|until|return|break|continue|true|false|nil|and|or|not)\b'
     r'|\b(e|math|dados)\b(?=[.:\[])'
     r'|\b(\d+(?:\.\d+)?)\b',
