@@ -593,9 +593,9 @@ void main() {
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
-    await t.tap(find.byKey(const ValueKey('trecho-Sumir')));
+    await t.tap(find.byKey(const ValueKey('trecho-Andar')));
     await t.pump();
-    expect(find.textContaining('e.destruir();', findRichText: true), findsWidgets);
+    expect(find.textContaining('e.vx = e.entrada_x', findRichText: true), findsWidgets);
     await t.enterText(find.byKey(const ValueKey('texto-script')), '// outra');
     await t.pump();
     await t.tap(find.byKey(const ValueKey('salvar-script')));

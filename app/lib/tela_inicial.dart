@@ -161,7 +161,12 @@ class _TelaInicialState extends State<TelaInicial> {
               Row(children: [
                 Icon(Icons.sports_esports, size: 30, color: Cores.acento),
                 const SizedBox(width: 10),
-                const Text('Motor Editor', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                const Expanded(
+                  child: Text('Motor Editor',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+                ),
               ]),
               const SizedBox(height: 28),
               _acao(Icons.add_circle_outline, 'Criar projeto', 'um jogo novo numa pasta', _criar, destaque: true),
