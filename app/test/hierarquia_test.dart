@@ -36,7 +36,7 @@ void main() {
     final antes = find.text('x').evaluate().length;
     await t.tap(find.byKey(const ValueKey('secao-Transform')));
     await t.pump();
-    expect(find.text('TRANSFORM'), findsOneWidget);
+    expect(find.text('POSIÇÃO'), findsOneWidget);
     expect(find.text('x').evaluate().length, lessThan(antes));
     await t.pump(const Duration(milliseconds: 400));
   });

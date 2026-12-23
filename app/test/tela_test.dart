@@ -21,6 +21,14 @@ Future<void> fecharMenu(WidgetTester t) async {
   await t.pumpAndSettle();
 }
 
+/// Cria um retângulo pela janela "Criar objeto".
+Future<void> criarRetangulo(WidgetTester t) async {
+  await t.tap(find.byKey(const ValueKey('criar')));
+  await t.pumpAndSettle();
+  await t.tap(find.byKey(const ValueKey('opcao-retangulo')));
+  await t.pumpAndSettle();
+}
+
 Future<void> comCtrl(WidgetTester t, LogicalKeyboardKey k) async {
   await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
   await t.sendKeyEvent(k);
@@ -47,19 +55,21 @@ void main() {
 
     await t.tap(find.text('bloco_a'));
     await t.pump();
-    expect(find.text('TRANSFORM'), findsOneWidget);
+    expect(find.text('POSIÇÃO'), findsOneWidget);
 
-    await t.tap(find.text('+ Objeto'));
+    await t.tap(find.byKey(const ValueKey('criar')));
+    await t.pumpAndSettle();
+    expect(find.text('Criar objeto'), findsOneWidget);
+    expect(find.text('Precisa de um projeto aberto'), findsOneWidget); // sprite
+    await t.tap(find.byKey(const ValueKey('opcao-sprite'))); // desativado: não cria nada
+    await t.pumpAndSettle();
+    expect(find.text('Criar objeto'), findsOneWidget);
+    await t.enterText(find.byKey(const ValueKey('busca-escolha')), 'ret');
     await t.pump();
-    expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
-    expect(find.text('FUTURO'), findsNWidgets(2)); // texto e corpo físico: ainda desativados
-    expect(find.text('PROJETO'), findsOneWidget); // sprite precisa de projeto aberto
-    await t.tap(find.text('Sprite')); // desativado: não cria nada
-    await t.pump();
-    expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
-    await t.tap(find.text('Retângulo'));
-    await t.pump();
-    expect(find.text('ADICIONAR OBJETO'), findsNothing);
+    expect(find.byKey(const ValueKey('opcao-jogador')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('opcao-retangulo')));
+    await t.pumpAndSettle();
+    expect(find.text('Criar objeto'), findsNothing);
     expect(find.text('retangulo'), findsWidgets);
 
     // o nome aparece na hierarquia e no campo do inspetor: confere pelo estado, não pela contagem de textos
@@ -108,7 +118,7 @@ void main() {
 
     await t.tap(find.text('bloco_a'));
     await t.pump();
-    expect(find.text('TRANSFORM'), findsOneWidget);
+    expect(find.text('POSIÇÃO'), findsOneWidget);
 
     final antes = zoomTxt();
     final ptr = TestPointer(1, PointerDeviceKind.mouse);
@@ -123,7 +133,7 @@ void main() {
     expect(int.parse(depois.replaceAll('%', '')), greaterThan(int.parse(antes.replaceAll('%', ''))));
     // a animação passa por valores intermediários (não é salto) e a seleção continua
     expect(int.parse(meio.replaceAll('%', '')), lessThanOrEqualTo(int.parse(depois.replaceAll('%', ''))));
-    expect(find.text('TRANSFORM'), findsOneWidget);
+    expect(find.text('POSIÇÃO'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('enquadrar')));
     await t.pump();
@@ -142,10 +152,7 @@ void main() {
     expect(find.textContaining('não salvo'), findsNothing);
 
     Future<void> criar() async {
-      await t.tap(find.text('+ Objeto'));
-      await t.pump();
-      await t.tap(find.text('Retângulo'));
-      await t.pump();
+      await criarRetangulo(t);
     }
 
     // criar e apagar o criado volta ao estado salvo
@@ -217,10 +224,7 @@ void main() {
     expect(find.text('Novo'), findsNothing);
     await fecharMenu(t);
 
-    await t.tap(find.text('+ Objeto'));
-    await t.pump();
-    await t.tap(find.text('Retângulo'));
-    await t.pump();
+    await criarRetangulo(t);
     await escolher(t, 'menu', 'Fechar projeto');
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
@@ -245,6 +249,8 @@ void main() {
     ed.projetoCriar(tmp.path, 'Jogo');
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
     expect(find.text('CENAS'), findsOneWidget);
     expect(find.text('INICIAL'), findsOneWidget);
 
@@ -258,11 +264,8 @@ void main() {
     expect(find.text('menu'), findsWidgets);
 
     // com alteração pendente, abrir outra cena pergunta antes
-    await t.tap(find.text('+ Objeto'));
-    await t.pump();
-    await t.tap(find.text('Retângulo'));
-    await t.pump();
-    await t.tap(find.text('principal'));
+    await criarRetangulo(t);
+    await t.tap(find.text('principal').first);
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
@@ -279,7 +282,7 @@ void main() {
     expect(ed.alterado, isFalse);
 
     // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
-    await t.tap(find.text('menu'));
+    await t.tap(find.text('menu').first);
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await escolher(t, 'cena-acoes', 'Tornar inicial');
     await t.pump();
@@ -287,7 +290,7 @@ void main() {
     await escolher(t, 'cena-acoes', 'Excluir');
     expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: item desativado');
     await fecharMenu(t);
-    await t.tap(find.text('principal'));
+    await t.tap(find.text('principal').first);
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await escolher(t, 'cena-acoes', 'Renomear');
     await t.pump();
@@ -296,12 +299,12 @@ void main() {
     await t.pump();
     await t.pump();
     expect(ed.cenaAtual, 'fase-01');
-    await t.tap(find.text('menu'));
+    await t.tap(find.text('menu').first);
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
     await t.pump();
-    await t.tap(find.text('fase-01'));
+    await t.tap(find.text('fase-01').first);
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
     await escolher(t, 'cena-acoes', 'Excluir');
     await t.pump();
@@ -516,6 +519,90 @@ void main() {
     await ctrl(LogicalKeyboardKey.keyZ);
     expect(total(), 12);
     await t.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('objetos prontos passam na validação do runtime e filho nasce ligado ao pai', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_prontos_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+
+    for (final tipo in ['jogador', 'inimigo', 'chao', 'coletavel', 'sensor']) {
+      await t.tap(find.byKey(const ValueKey('criar')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(ValueKey('opcao-$tipo')));
+      await t.tap(find.byKey(ValueKey('opcao-$tipo')));
+      await t.pumpAndSettle();
+      expect(ed.nomesDocumento(), contains(tipo));
+    }
+    expect(ed.validar, returnsNormally);
+
+    // um único desfazer tira o objeto pronto inteiro
+    final n = ed.itensDocumento().n;
+    await comCtrl(t, LogicalKeyboardKey.keyZ);
+    expect(ed.itensDocumento().n, n - 1);
+
+    // botão direito -> Adicionar filho
+    final linha = find.widgetWithText(Draggable<int>, 'jogador');
+    final pai = ed.itensDocumento().id(ed.nomesDocumento().indexOf('jogador'));
+    final r = await t.startGesture(t.getCenter(linha), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await r.up();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Adicionar filho…'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('opcao-retangulo')));
+    await t.pumpAndSettle();
+    final filho = ed.itensDocumento().id(ed.nomesDocumento().indexOf('retangulo'));
+    expect(ed.pai(filho), pai);
+    await t.pump(const Duration(milliseconds: 400));
+  });
+
+  testWidgets('barra muda de lugar, script abre em aba e salva', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_abas_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    ed.criarScript('nave.rhai', '// nave');
+    final tema = '${tmp.path}/cfg/tema.txt';
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed, arquivoTema: tema)));
+    await t.pump();
+
+    final antes = t.getTopLeft(find.byKey(const ValueKey('criar'))).dy;
+    await t.tap(find.byKey(const ValueKey('pega-barra')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Acima da cena'));
+    await t.pumpAndSettle();
+    expect(t.getTopLeft(find.byKey(const ValueKey('criar'))).dy, greaterThan(antes));
+    expect(File('${tmp.path}/cfg/layout.json').readAsStringSync(), contains('"barra":"cena"'));
+
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-nave.rhai')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('texto-script')), '// outra');
+    await t.pump();
+    expect(find.text('nave.rhai ●'), findsOneWidget);
+
+    // fechar a aba com alteração pergunta antes
+    await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
+    await t.pumpAndSettle();
+    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    await t.tap(find.text('Cancelar'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('salvar-script')));
+    await t.pump();
+    expect(ed.lerScript('nave.rhai'), '// outra');
+    await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('texto-script')), findsNothing);
   });
 
   testWidgets('sprite: definir por importação, escala, origem, flip, desfazer e remover', (t) async {

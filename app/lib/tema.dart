@@ -1,5 +1,5 @@
-// Visual do editor: bancada de trabalho escura, bordas de 1 px, cantos retos, tipografia densa e um único sinal
-// (âmbar) para seleção e ação principal. Sem sombras, gradientes nem cantos arredondados.
+// Visual do editor: fundo escuro e calmo, cantos levemente arredondados, ícones e um único sinal (âmbar) para
+// seleção e ação principal. Sem gradientes.
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -33,9 +33,9 @@ class Paleta {
 const paletas = <Paleta>[
   Paleta(
     id: 'ambar', nome: 'Âmbar',
-    fundo: Color(0xFF1A1C1E), painel: Color(0xFF212427), campo: Color(0xFF15171A), viewport: Color(0xFF0E0F10),
-    linha: Color(0xFF383C40), texto: Color(0xFFD6D3CB), fraco: Color(0xFF8A8E93), acento: Color(0xFFE8A33D),
-    sobreAcento: Color(0xFF14110B), grade: Color(0xFF191B1D), gradeForte: Color(0xFF24272A),
+    fundo: Color(0xFF101114), painel: Color(0xFF1A1C21), campo: Color(0xFF121317), viewport: Color(0xFF141519),
+    linha: Color(0xFF2C2F37), texto: Color(0xFFE8E9EC), fraco: Color(0xFF9CA1AC), acento: Color(0xFFF2A93B),
+    sobreAcento: Color(0xFF1B1306), grade: Color(0xFF1C1E23), gradeForte: Color(0xFF272A31),
   ),
   Paleta(
     id: 'grafite', nome: 'Grafite',
@@ -152,10 +152,10 @@ class TituloPainel extends StatelessWidget {
   final Widget? direita;
   @override
   Widget build(BuildContext context) => Container(
-        height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: Cores.fundo,
+          color: Cores.painel,
           border: Border(bottom: BorderSide(color: Cores.linha)),
         ),
         child: Row(children: [
@@ -193,11 +193,12 @@ class _BotaoState extends State<Botao> {
       child: GestureDetector(
         onTap: widget.onPressed,
         child: Container(
-          height: 22,
+          height: 26,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: fundo,
+            borderRadius: BorderRadius.circular(6),
             border: Border.all(color: widget.ativo ? Cores.acento : (widget.destaque ? fundo : Cores.linha)),
           ),
           child: Text(widget.texto, style: TextStyle(fontSize: 11.5, color: cor, fontWeight: FontWeight.w600)),
@@ -213,10 +214,10 @@ InputDecoration _decoracao() => InputDecoration(
       filled: true,
       fillColor: Cores.campo,
       contentPadding: EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-      border: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: Cores.linha)),
-      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: Cores.linha)),
-      focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: Cores.acento)),
-      disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.zero, borderSide: BorderSide(color: Cores.linha)),
+      border: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(6)), borderSide: BorderSide(color: Cores.linha)),
+      enabledBorder: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(6)), borderSide: BorderSide(color: Cores.linha)),
+      focusedBorder: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(6)), borderSide: BorderSide(color: Cores.acento)),
+      disabledBorder: OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(6)), borderSide: BorderSide(color: Cores.linha)),
     );
 
 InputDecoration decoracaoCampo() => _decoracao();
