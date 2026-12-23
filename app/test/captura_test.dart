@@ -31,6 +31,7 @@ void main() {
       await _fonte('Roboto', [
         for (final p in ['Regular', 'Medium', 'Bold']) '$raiz/bin/cache/artifacts/material_fonts/Roboto-$p.ttf',
       ]);
+      await _fonte('MaterialIcons', ['$raiz/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
       await _fonte('Consolas', ['$sistema/dejavu/DejaVuSansMono.ttf', '$sistema/dejavu/DejaVuSansMono-Bold.ttf']);
     });
 
@@ -60,13 +61,21 @@ void main() {
     await foto('2-projeto-vazio');
 
     for (var i = 0; i < 3; i++) {
-      await t.tap(find.text('+ Objeto'));
-      await t.pump();
-      if (i == 2) await foto('3-adicionar');
-      await t.tap(find.text('Retângulo'));
-      await t.pump();
+      await t.tap(find.byKey(const ValueKey('criar')));
+      await t.pumpAndSettle();
+      if (i == 2) await foto('3-criar-objeto');
+      await t.tap(find.byKey(ValueKey('opcao-${['inimigo', 'jogador', 'chao'][i]}')));
+      await t.pumpAndSettle();
     }
     await foto('4-objeto-selecionado');
+    await t.tap(find.byKey(const ValueKey('adicionar-recurso')));
+    await t.pumpAndSettle();
+    await foto('4b-adicionar-recurso');
+    await t.tapAt(const Offset(10, 700));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await foto('4c-arquivos');
 
     final ed = EditorNativo.abrirBiblioteca(caminho: lib);
     ed.abrir('test/cena-jogo.json');
@@ -78,6 +87,11 @@ void main() {
     await t.pump();
     await t.tap(find.text('bloco_a'));
     await foto('5-cena-exemplo');
+    await t.tap(find.byKey(const ValueKey('menu')));
+    await t.pumpAndSettle();
+    await foto('5b-menu');
+    await t.tapAt(const Offset(1000, 600));
+    await t.pumpAndSettle();
     for (final p in paletas.skip(1)) {
       trocarTema(p);
       await foto('6-tema-${p.id}');

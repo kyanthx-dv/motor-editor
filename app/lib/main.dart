@@ -15,6 +15,8 @@ import 'package:flutter/services.dart';
 import 'avancado.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
+import 'interface.dart';
+import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
@@ -101,11 +103,65 @@ class _AppRaizState extends State<AppRaiz> {
 }
 
 class _ItemMenu<T> {
-  const _ItemMenu(this.valor, this.rotulo, {this.ativo = true});
+  const _ItemMenu(this.valor, this.rotulo, {this.ativo = true, this.icone, this.atalho});
   final T valor;
   final String rotulo;
   final bool ativo;
+  final IconData? icone;
+  final String? atalho;
 }
+
+/// Ícone de cada componente (inspetor, hierarquia e janela "Adicionar recurso").
+const _iconesComponente = <String, IconData>{
+  'Body': Icons.sports_soccer,
+  'Controller': Icons.gamepad_outlined,
+  'Etiquetas': Icons.label_outline,
+  'Animacao': Icons.movie_outlined,
+  'Script': Icons.code,
+  'IA': Icons.psychology_outlined,
+  'Coletavel': Icons.paid_outlined,
+};
+
+/// Objetos prontos da janela "Criar objeto": nome, tamanho, cor e componentes (todos conferidos pelo runtime).
+const _prontos = <String, ({String nome, int w, int h, List<int> cor, Map<String, String> comps})>{
+  'jogador': (
+    nome: 'jogador',
+    w: 32,
+    h: 48,
+    cor: [87, 179, 245],
+    comps: {
+      'Body': '{"w": 32, "h": 48, "massa": 1}',
+      'Controller': '{"aceleracao": 1700, "velMax": 270}',
+      'Etiquetas': '["jogador"]',
+    }
+  ),
+  'chao': (nome: 'chao', w: 400, h: 32, cor: [169, 129, 90], comps: {'Body': '{"w": 400, "h": 32, "massa": 0}'}),
+  'inimigo': (
+    nome: 'inimigo',
+    w: 32,
+    h: 32,
+    cor: [224, 92, 80],
+    comps: {
+      'Body': '{"w": 32, "h": 32, "massa": 1}',
+      'IA': '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}',
+      'Etiquetas': '["inimigo"]',
+    }
+  ),
+  'coletavel': (
+    nome: 'coletavel',
+    w: 16,
+    h: 16,
+    cor: [255, 214, 64],
+    comps: {'Coletavel': '{"modo": ["tocar"]}', 'Etiquetas': '["coletavel"]'}
+  ),
+  'sensor': (
+    nome: 'sensor',
+    w: 64,
+    h: 64,
+    cor: [150, 120, 220],
+    comps: {'Body': '{"w": 64, "h": 64, "massa": 0, "sensor": true}', 'Etiquetas': '["sensor"]'}
+  ),
+};
 
 enum _Escolha { salvar, descartar, cancelar }
 
@@ -277,7 +333,8 @@ class _DialogoConfirmar extends StatelessWidget {
 
 /// Aviso de alterações pendentes: salvar, descartar ou cancelar a ação.
 class _DialogoNaoSalvo extends StatelessWidget {
-  const _DialogoNaoSalvo({required this.acao, required this.arquivo});
+  const _DialogoNaoSalvo({required this.acao, required this.arquivo, this.texto});
+  final String? texto;
   final String acao;
   final String? arquivo;
   @override
@@ -291,8 +348,9 @@ class _DialogoNaoSalvo extends StatelessWidget {
             Text('ALTERAÇÕES NÃO SALVAS', style: rotulo(Cores.acento)),
             const SizedBox(height: 10),
             Text(
-              'A cena${arquivo == null ? '' : ' “$arquivo”'} tem alterações que ainda não foram gravadas.\n'
-              'O que fazer antes de $acao?',
+              texto ??
+                  'A cena${arquivo == null ? '' : ' “$arquivo”'} tem alterações que ainda não foram gravadas.\n'
+                      'O que fazer antes de $acao?',
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 16),
@@ -378,15 +436,30 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   bool _playJaRodou = false;
   Timer? _lerErros;
   final FocusNode _focoVp = FocusNode();
-  final LayerLink _linkAdd = LayerLink();
   late final AppLifecycleListener _ciclo;
-  bool _menuAdd = false;
   bool hudPlay = false;
+  late final Arrumacao arr;
+  bool _arrastandoBarra = false;
+
+  /// Painel da esquerda: objetos (false) ou arquivos (true).
+  bool abaArquivos = false;
+
+  /// Scripts abertos em abas; `aba` nulo = a cena.
+  final List<ScriptAberto> abertos = [];
+  String? aba;
+
+  /// Ícone de cada objeto na hierarquia, pelo que ele tem.
+  final Map<int, IconData> icones = {};
+
+  String? get _arquivoArrumacao => widget.arquivoTema == null
+      ? null
+      : '${File(widget.arquivoTema!).parent.path}${Platform.pathSeparator}layout.json';
 
   @override
   void initState() {
     super.initState();
     ed = widget.editor ?? EditorNativo.abrirBiblioteca();
+    arr = Arrumacao.ler(_arquivoArrumacao);
     final t = ed.tela();
     telaW = t.$1;
     telaH = t.$2;
@@ -404,6 +477,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void dispose() {
     _lerErros?.cancel();
     _jogo?.kill();
+    for (final a in abertos) {
+      a.controle.dispose();
+    }
     for (final i in imagens.values) {
       i.dispose();
     }
@@ -430,6 +506,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         nomes = ed.nomesDocumento();
         _montarArvore();
         _lerSprites();
+        _lerIcones();
       }
       if (!previa && quadro != null) {
         final q = quadro!;
@@ -478,6 +555,34 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       visita(i, 0);
     }
     linhas = r;
+  }
+
+  void _lerIcones() {
+    icones.clear();
+    final q = quadro;
+    if (q == null) return;
+    for (var i = 0; i < q.n; i++) {
+      final id = q.id(i);
+      Map<String, dynamic> c;
+      try {
+        c = _objetoJson(ed.componentesJson(id));
+      } on ErroEditor {
+        c = <String, dynamic>{};
+      }
+      final etiquetas = c['Etiquetas'];
+      final body = c['Body'];
+      icones[id] = (etiquetas is List && etiquetas.contains('jogador'))
+          ? Icons.person
+          : c.containsKey('IA')
+              ? Icons.pest_control
+              : c.containsKey('Coletavel')
+                  ? Icons.paid_outlined
+                  : (body is Map && body['sensor'] == true)
+                      ? Icons.sensors
+                      : sprites.containsKey(id)
+                          ? Icons.image_outlined
+                          : Icons.crop_square;
+    }
   }
 
   Set<int> get _todos => {if (sel != null) sel!, ...extras};
@@ -700,7 +805,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return v is Map<String, dynamic> ? v : <String, dynamic>{};
   }
 
-  /// Seção "Componentes" do inspetor: Body, Controller, Etiquetas, Animacao, Script e outros, em JSON.
+  /// Seção "Recursos" do inspetor: corpo físico, IA, script e outros componentes do objeto.
   List<Widget> _blocoComponentes(int s, bool habil) {
     Map<String, dynamic> comps;
     try {
@@ -712,28 +817,47 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _secao('Componentes'),
       for (final e in comps.entries)
         Container(
-          padding: const EdgeInsets.symmetric(vertical: 3),
+          margin: const EdgeInsets.only(bottom: 4),
+          padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
+          decoration: BoxDecoration(color: Cores.fundo, borderRadius: BorderRadius.circular(8)),
           child: Row(children: [
+            Icon(_iconesComponente[e.key] ?? Icons.extension_outlined, size: 17, color: Cores.acento),
+            const SizedBox(width: 8),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.key, style: mono(11.5, Cores.texto, FontWeight.w600)),
+                Text(e.key, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
                 Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
               ]),
             ),
-            Botao('Editar', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
-            const SizedBox(width: 4),
-            Botao('×',
+            if (e.key == 'Script' && _arquivoDoScript(e.value) != null)
+              BotaoIcone(Icons.open_in_new,
+                  key: ValueKey('abrir-${e.key}'),
+                  dica: 'Abrir o script numa aba',
+                  onPressed: habil ? () => _abrirScript(_arquivoDoScript(e.value)!) : null),
+            BotaoIcone(Icons.edit_outlined,
+                key: ValueKey('editar-${e.key}'),
+                dica: 'Editar ${e.key}',
+                onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
+            BotaoIcone(Icons.delete_outline,
+                key: ValueKey('remover-${e.key}'),
                 dica: 'Remover ${e.key}',
-                onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key)) : null),
+                onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key), nomesTambem: true) : null),
           ]),
         ),
-      if (comps.isEmpty) Text('Nenhum (fora Transform, Retângulo e Sprite).', style: mono(10, Cores.fraco)),
+      if (comps.isEmpty) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       const SizedBox(height: 4),
-      Align(
-        alignment: Alignment.centerLeft,
-        child: Botao('+ Componente…', onPressed: habil ? () => _novoComponente(s, comps.keys.toSet()) : null),
-      ),
+      BotaoIcone(Icons.add,
+          key: const ValueKey('adicionar-recurso'),
+          dica: 'Adicionar recurso ao objeto',
+          nome: 'Adicionar recurso',
+          onPressed: habil ? () => _novoComponente(s, comps.keys.toSet()) : null),
     ];
+  }
+
+  String? _arquivoDoScript(Object? v) {
+    final a = v is Map ? v['arquivo'] : null;
+    if (a is! String || !a.startsWith('scripts/')) return null;
+    return a.substring('scripts/'.length);
   }
 
   Future<void> _editarComponente(int s, String nome, Object? valor) async {
@@ -747,17 +871,32 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ),
     );
     if (t == null || !mounted || previa) return;
-    _tentar(() => ed.definirComponente(s, nome, t));
+    _tentar(() => ed.definirComponente(s, nome, t), nomesTambem: true);
   }
 
   Future<void> _novoComponente(int s, Set<String> existentes) async {
     final nome = await showDialog<String>(
       context: context,
-      builder: (_) => DialogoModelos(titulo: 'Novo componente', modelos: modelosComponente, ocultos: existentes),
+      builder: (_) => DialogoEscolha(
+        titulo: 'Adicionar recurso',
+        vazio: 'Nada encontrado.',
+        opcoes: [
+          for (final m in modelosComponente)
+            if (!existentes.contains(m.$1))
+              Opcao(
+                  m.$1,
+                  m.$1,
+                  m.$2,
+                  const {'Body': 'Física', 'Controller': 'Comportamento', 'IA': 'Comportamento', 'Script': 'Comportamento',
+                        'Coletavel': 'Comportamento'}[m.$1] ??
+                      'Aparência e nomes',
+                  _iconesComponente[m.$1] ?? Icons.extension_outlined),
+        ],
+      ),
     );
     if (nome == null || !mounted || previa) return;
     final m = modelosComponente.firstWhere((x) => x.$1 == nome);
-    _tentar(() => ed.definirComponente(s, nome, m.$3));
+    _tentar(() => ed.definirComponente(s, nome, m.$3), nomesTambem: true);
     await _editarComponente(s, nome, jsonDecode(m.$3));
   }
 
@@ -846,75 +985,110 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
   }
 
-  /// Diálogo "Scripts e arquivos": escreve scripts Rhai e importa sons e fontes para `assets/`.
-  Future<void> _abrirScripts() async {
-    if (previa) return;
-    if (!ed.projetoAtivo) {
-      _msg('Abra ou crie um projeto para ter scripts e arquivos.', erro: true);
-      return;
+  // ---------- scripts em abas ----------
+
+  List<String> _listaScripts() {
+    try {
+      return ed.projetoAtivo ? ed.scripts() : const [];
+    } on ErroEditor {
+      return const [];
     }
-    Future<void> editar(String nome) async {
-      String atual;
+  }
+
+  List<String> _listaImagens() {
+    try {
+      return ed.projetoAtivo ? ed.assets() : const [];
+    } on ErroEditor {
+      return const [];
+    }
+  }
+
+  void _abrirScript(String nome) {
+    if (!abertos.any((a) => a.nome == nome)) {
       try {
-        atual = ed.lerScript(nome);
+        abertos.add(ScriptAberto(nome, ed.lerScript(nome)));
       } on ErroEditor catch (e) {
         _msg(e.mensagem, erro: true);
         return;
       }
-      if (!mounted) return;
-      final t = await showDialog<String>(
-        context: context,
-        builder: (_) => DialogoCodigo(
-          titulo: 'scripts/$nome',
-          dica: 'Rhai. Erros de script aparecem no console do player (--console) e só desligam esse script.',
-          inicial: atual,
-          rotuloOk: 'Salvar',
-        ),
-      );
-      if (t == null || !mounted) return;
-      try {
-        ed.gravarScript(nome, t);
-        _msg('Script salvo: scripts/$nome');
-      } on ErroEditor catch (e) {
-        _msg(e.mensagem, erro: true);
-      }
     }
+    setState(() => aba = nome);
+  }
 
-    await showDialog<void>(
+  ScriptAberto? get _scriptAtual {
+    for (final a in abertos) {
+      if (a.nome == aba) return a;
+    }
+    return null;
+  }
+
+  bool _gravarScript(ScriptAberto a) {
+    try {
+      ed.gravarScript(a.nome, a.controle.text);
+      a.gravado = a.controle.text;
+      _msg('Script salvo: scripts/${a.nome}');
+      return true;
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return false;
+    }
+  }
+
+  /// Grava todos os scripts com alterações; `false` se algum falhou.
+  bool _gravarScripts() {
+    var ok = true;
+    for (final a in abertos) {
+      if (a.alterado) ok = _gravarScript(a) && ok;
+    }
+    return ok;
+  }
+
+  Future<void> _fecharAba(ScriptAberto a) async {
+    if (a.alterado) {
+      final r = await showDialog<_Escolha>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _DialogoNaoSalvo(
+            acao: 'fechar', arquivo: a.nome, texto: 'O script “${a.nome}” tem alterações que ainda não foram gravadas.'),
+      );
+      if (!mounted || r == null || r == _Escolha.cancelar) return;
+      if (r == _Escolha.salvar && !_gravarScript(a)) return;
+    }
+    setState(() {
+      abertos.remove(a);
+      if (aba == a.nome) aba = null;
+    });
+    // o campo some neste quadro; só depois o controlador pode ser liberado
+    WidgetsBinding.instance.addPostFrameCallback((_) => a.controle.dispose());
+  }
+
+  /// Antes de fechar o projeto ou sair: scripts abertos com alterações.
+  Future<bool> _resolverScripts(String acao) async {
+    if (!abertos.any((a) => a.alterado)) return true;
+    final r = await showDialog<_Escolha>(
       context: context,
-      builder: (_) => DialogoGerenciar(
-        titulo: 'Scripts e arquivos',
-        vazio: 'Nenhum script ainda.',
-        rotuloNovo: '+ Novo script',
-        carregar: () {
-          try {
-            return [for (final n in ed.scripts()) (n, 'scripts/$n')];
-          } on ErroEditor {
-            return <(String, String)>[];
-          }
-        },
-        aoEditar: editar,
-        aoNovo: () async {
-          final nome = await showDialog<String>(
-            context: context,
-            builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.rhai'),
-          );
-          if (nome == null || !mounted) return;
-          try {
-            ed.criarScript(nome, modeloScript);
-          } on ErroEditor catch (e) {
-            _msg(e.mensagem, erro: true);
-            return;
-          }
-          await editar(nome);
-        },
-        extras: [
-          ('Importar som (.wav)…', () => _importarArquivo('sons', ['wav'])),
-          ('Importar fonte (.ttf)…', () => _importarArquivo('fontes', ['ttf', 'otf'])),
-          ('Importar script (.rhai)…', () => _importarArquivo('scripts', ['rhai'])),
-        ],
-      ),
+      barrierDismissible: false,
+      builder: (_) =>
+          _DialogoNaoSalvo(acao: acao, arquivo: null, texto: 'Há scripts com alterações não gravadas. Salvar antes de $acao?'),
     );
+    if (!mounted || r == null || r == _Escolha.cancelar) return false;
+    return r == _Escolha.descartar || _gravarScripts();
+  }
+
+  Future<void> _novoScript() async {
+    if (previa) return;
+    final nome = await showDialog<String>(
+      context: context,
+      builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.rhai'),
+    );
+    if (nome == null || !mounted) return;
+    try {
+      ed.criarScript(nome, modeloScript);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return;
+    }
+    _abrirScript(nome);
   }
 
   /// Recolhe/expande um nó. Recolher um nó que esconde a seleção passa a seleção para ele.
@@ -1027,10 +1201,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return '$id';
   }
 
-  /// Menu de contexto no estilo do editor (sem o menu padrão do Material): posição fixa no ponto do clique, dentro da janela.
-  Future<T?> _menuContexto<T>(Offset pos, List<_ItemMenu<T>> itens, {double largura = 190}) {
+  /// Menu de contexto no estilo do editor: posição fixa no ponto do clique, dentro da janela. O `Material` dá o
+  /// estilo de texto certo (sem ele o Flutter sublinha tudo de amarelo).
+  Future<T?> _menuContexto<T>(Offset pos, List<_ItemMenu<T>> itens, {double largura = 230}) {
     final tela = MediaQuery.of(context).size;
-    final alt = itens.length * 28.0 + 2;
+    final alt = (itens.length * 30.0 + 10).clamp(0.0, tela.height).toDouble();
     final x = pos.dx.clamp(0.0, (tela.width - largura).clamp(0.0, tela.width)).toDouble();
     final y = pos.dy.clamp(0.0, (tela.height - alt).clamp(0.0, tela.height)).toDouble();
     return showGeneralDialog<T>(
@@ -1045,26 +1220,40 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           top: y,
           width: largura,
           height: alt,
-          child: Container(
-            decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.linha)),
+          child: Material(
+            color: Cores.painel,
+            elevation: 8,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Cores.linha)),
             child: ListView(
-              padding: EdgeInsets.zero,
-              itemExtent: 28,
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              itemExtent: 30,
               children: [
                 for (final it in itens)
-                  GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  InkWell(
+                    hoverColor: Cores.sobre,
                     onTap: it.ativo ? () => Navigator.of(ctx).pop(it.valor) : null,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          it.rotulo,
-                          overflow: TextOverflow.ellipsis,
-                          style: mono(11.5, it.ativo ? Cores.texto : Cores.fraco),
+                      child: Row(children: [
+                        SizedBox(
+                          width: 24,
+                          child: it.icone == null
+                              ? null
+                              : Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Icon(it.icone, size: 15, color: it.ativo ? Cores.texto : Cores.fraco),
+                                ),
                         ),
-                      ),
+                        Expanded(
+                          child: Text(
+                            it.rotulo,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, color: it.ativo ? Cores.texto : Cores.fraco),
+                          ),
+                        ),
+                        if (it.atalho != null) Text(it.atalho!, style: mono(10, Cores.fraco)),
+                      ]),
                     ),
                   ),
               ],
@@ -1080,13 +1269,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _selecionarId(id);
     final tem = ed.pai(id) != 0;
     final r = await _menuContexto<String>(pos, [
-      _ItemMenu('dup', 'Duplicar'),
-      _ItemMenu('del', 'Apagar…'),
-      _ItemMenu('filho', 'Tornar filho de…'),
-      _ItemMenu('raiz', 'Remover do pai', ativo: tem),
+      _ItemMenu('novo', 'Adicionar filho…', icone: Icons.add),
+      _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
+      _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
+      _ItemMenu('filho', 'Tornar filho de…', icone: Icons.subdirectory_arrow_right),
+      _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
+      _ItemMenu('del', 'Apagar…', icone: Icons.delete_outline, atalho: 'Del'),
     ]);
     if (!mounted || r == null) return;
     switch (r) {
+      case 'novo':
+        await _criarObjeto(pai: id);
+      case 'nome':
+        await _renomear(id);
       case 'dup':
         _duplicarSel();
       case 'del':
@@ -1140,8 +1335,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return !ed.alterado;
   }
 
-  Future<AppExitResponse> _aoSair() async =>
-      await _podeDescartar('sair') ? AppExitResponse.exit : AppExitResponse.cancel;
+  Future<AppExitResponse> _aoSair() async => await _resolverScripts('sair') && mounted && await _podeDescartar('sair')
+      ? AppExitResponse.exit
+      : AppExitResponse.cancel;
 
   Future<void> _novo() async {
     if (previa || ed.projetoAtivo) return;
@@ -1157,6 +1353,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _fecharProjeto() async {
     if (previa) return;
+    if (!await _resolverScripts('fechar o projeto') || !mounted) return;
     if (!await _podeDescartar('fechar o projeto')) return;
     widget.aoFechar?.call();
   }
@@ -1175,6 +1372,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   Future<void> _salvar() async {
+    final script = _scriptAtual;
+    if (script != null) {
+      _gravarScript(script);
+      return;
+    }
     if (previa) return;
     if (arquivo == null) return _salvarComo();
     _tentar(() => ed.salvar(arquivo), ok: 'Salvo (contrato válido).');
@@ -1309,6 +1511,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _play() async {
     if (previa) _parar();
+    if (!_gravarScripts()) return;
     if (ed.alterado) {
       final r = await showDialog<_EscolhaPlay>(
         context: context,
@@ -1317,6 +1520,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       );
       if (!mounted || r == null || r == _EscolhaPlay.cancelar) return;
       if (r == _EscolhaPlay.salvar) {
+        aba = null;
         await _salvar();
         if (ed.alterado) return;
       }
@@ -1414,6 +1618,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _iniciarPrevia() {
+    if (!_gravarScripts()) return;
+    aba = null;
     try {
       ed.previaIniciar();
     } on ErroEditor catch (e) {
@@ -1452,10 +1658,72 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _focoVp.requestFocus();
   }
 
-  void _criar() {
+  /// Janela "Criar objeto". Com [pai], o novo objeto nasce perto dele e vira filho.
+  Future<void> _criarObjeto({int? pai}) async {
     if (previa) return;
-    final c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
-    _tentar(() => sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble()), nomesTambem: true);
+    final semProjeto = ed.projetoAtivo ? null : 'Precisa de um projeto aberto';
+    final tipo = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogoEscolha(
+        titulo: pai == null ? 'Criar objeto' : 'Criar filho de ${_nomeDe(pai)}',
+        opcoes: [
+          const Opcao('retangulo', 'Retângulo', 'Só a forma e a cor', 'Básico', Icons.crop_square),
+          Opcao('sprite', 'Sprite', 'Imagem PNG do projeto', 'Básico', Icons.image_outlined, motivo: semProjeto),
+          const Opcao('jogador', 'Jogador', 'Anda pelas setas, WASD ou toque', 'Personagens', Icons.person,
+              cor: Color(0xFF57B3F5)),
+          const Opcao('inimigo', 'Inimigo', 'Persegue o jogador', 'Personagens', Icons.pest_control,
+              cor: Color(0xFFE05C50)),
+          const Opcao('chao', 'Chão ou parede', 'Sólido e parado', 'Mundo', Icons.view_agenda_outlined,
+              cor: Color(0xFFA9815A)),
+          const Opcao('coletavel', 'Coletável', 'Some quando o jogador encosta', 'Mundo', Icons.paid_outlined,
+              cor: Color(0xFFFFD640)),
+          const Opcao('sensor', 'Área sensora', 'Avisa quando algo entra, sem bloquear', 'Mundo', Icons.sensors,
+              cor: Color(0xFF9678DC)),
+        ],
+      ),
+    );
+    if (tipo == null || !mounted || previa) return;
+    aba = null;
+    if (tipo == 'sprite') {
+      await _adicionarSprite();
+      final novo = sel;
+      if (pai != null && novo != null && novo != pai) _reparentar(novo, pai);
+    } else {
+      var c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+      if (pai != null) {
+        final p = ed.propriedades(pai);
+        c = Offset(p.x + p.w / 2 + 24, p.y);
+      }
+      final pronto = _prontos[tipo];
+      _grupo(() {
+        sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble());
+        if (pronto != null) {
+          final id = sel!;
+          ed.nome(id, pronto.nome);
+          ed.tamanho(id, pronto.w, pronto.h);
+          ed.cor(id, pronto.cor[0], pronto.cor[1], pronto.cor[2]);
+          for (final e in pronto.comps.entries) {
+            ed.definirComponente(id, e.key, e.value);
+          }
+        }
+        if (pai != null) ed.definirPai(sel!, pai);
+      }, nomesTambem: true);
+      extras.clear();
+      if (sel != null) _revelar(sel!);
+      _atualizar(nomesTambem: true);
+    }
+    _focoVp.requestFocus();
+  }
+
+  void _expandirTudo(bool expandir) {
+    if (expandir) {
+      recolhidos.clear();
+    } else {
+      recolhidos.addAll(comFilhos);
+      sel = null;
+      extras.clear();
+    }
+    _atualizar(nomesTambem: true);
   }
 
   void _apagarSel() {
@@ -1529,10 +1797,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _esc() {
-    if (_menuAdd) {
-      setState(() => _menuAdd = false);
-      return;
-    }
     if (previa) return;
     sel = null;
     extras.clear();
@@ -1675,76 +1939,170 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return base.endsWith('.json') ? base.substring(0, base.length - 5) : base;
   }
 
-  /// Uma barra só: menu, projeto, criar objeto e rodar. O resto fica no menu.
+  /// A barra de ferramentas, deitada ou em pé. O pontinhado arrasta para outro lugar; um clique nele abre as opções.
+  Widget _ferramentas({bool vertical = false}) {
+    final nomes = arr.nomes && !vertical;
+    final livre = !previa;
+    Widget pega(BuildContext c) => Draggable<String>(
+          data: 'barra',
+          onDragStarted: () => setState(() => _arrastandoBarra = true),
+          onDragEnd: (_) {
+            if (mounted) setState(() => _arrastandoBarra = false);
+          },
+          feedback: Material(color: Colors.transparent, child: Icon(Icons.drag_indicator, size: 22, color: Cores.acento)),
+          child: BotaoIcone(
+            Icons.drag_indicator,
+            key: const ValueKey('pega-barra'),
+            dica: 'Arraste para mover a barra (clique para opções)',
+            cor: Cores.fraco,
+            onPressed: () {
+              final caixa = c.findRenderObject()! as RenderBox;
+              _menuBarra(caixa.localToGlobal(Offset(0, caixa.size.height)));
+            },
+          ),
+        );
+    final itens = <Widget>[
+      Builder(builder: pega),
+      BotaoIcone(Icons.add_box_outlined,
+          key: const ValueKey('criar'),
+          dica: 'Criar objeto',
+          nome: nomes ? 'Objeto' : null,
+          onPressed: livre ? _criarObjeto : null),
+      if (!previa)
+        BotaoIcone(Icons.visibility_outlined,
+            dica: 'Prévia: roda aqui, dentro do editor', nome: nomes ? 'Prévia' : null, onPressed: _iniciarPrevia)
+      else ...[
+        BotaoIcone(tocando ? Icons.pause : Icons.play_circle_outline,
+            dica: tocando ? 'Pausar a prévia' : 'Retomar a prévia',
+            nome: nomes ? (tocando ? 'Pausar' : 'Retomar') : null,
+            ativo: tocando,
+            onPressed: () => setState(() => tocando = !tocando)),
+        BotaoIcone(Icons.stop, dica: 'Parar a prévia', nome: nomes ? 'Parar' : null, onPressed: _parar),
+      ],
+      BotaoIcone(Icons.undo, key: const ValueKey('desfazer'), dica: 'Desfazer (Ctrl+Z)', onPressed: livre && ed.podeDesfazer ? _desfazer : null),
+      BotaoIcone(Icons.redo, key: const ValueKey('refazer'), dica: 'Refazer (Ctrl+Y)', onPressed: livre && ed.podeRefazer ? _refazer : null),
+      BotaoIcone(Icons.center_focus_strong, key: const ValueKey('centralizar'), dica: 'Centralizar a cena (Home)', onPressed: _enquadrar),
+      BotaoIcone(Icons.save_outlined, key: const ValueKey('salvar'), dica: 'Salvar (Ctrl+S)', onPressed: livre ? _salvar : null),
+    ];
+    return vertical
+        ? Column(mainAxisSize: MainAxisSize.min, children: itens)
+        : Row(mainAxisSize: MainAxisSize.min, children: itens);
+  }
+
+  Widget _faixaDaBarra({bool vertical = false, bool emCima = true}) => Container(
+        width: vertical ? 40 : double.infinity,
+        height: vertical ? double.infinity : 36,
+        alignment: vertical ? Alignment.topCenter : Alignment.centerLeft,
+        padding: const EdgeInsets.all(4),
+        color: Cores.painel,
+        child: SingleChildScrollView(
+          scrollDirection: vertical ? Axis.vertical : Axis.horizontal,
+          child: _ferramentas(vertical: vertical),
+        ),
+      );
+
+  void _moverBarra(String lugar) {
+    setState(() {
+      arr.barra = lugar;
+      _arrastandoBarra = false;
+    });
+    arr.gravar(_arquivoArrumacao);
+  }
+
+  Future<void> _menuBarra(Offset pos) async {
+    final r = await _menuContexto<String>(pos, [
+      for (final l in lugaresDaBarra) _ItemMenu(l.$1, l.$2, icone: arr.barra == l.$1 ? Icons.check : null),
+      _ItemMenu('nomes', arr.nomes ? 'Esconder nomes dos botões' : 'Mostrar nomes dos botões', icone: Icons.text_fields),
+    ]);
+    if (r == null || !mounted) return;
+    if (r == 'nomes') {
+      setState(() => arr.nomes = !arr.nomes);
+      arr.gravar(_arquivoArrumacao);
+    } else {
+      _moverBarra(r);
+    }
+  }
+
+  /// Onde soltar a barra enquanto ela é arrastada.
+  Widget _destinos() {
+    Widget alvo(String lugar, String texto, {double? left, double? right, double? top, double? bottom, double? w, double? h}) =>
+        Positioned(
+          left: left,
+          right: right,
+          top: top,
+          bottom: bottom,
+          width: w,
+          height: h,
+          child: DragTarget<String>(
+            onAcceptWithDetails: (_) => _moverBarra(lugar),
+            builder: (_, cand, __) => Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Cores.acento.withValues(alpha: cand.isEmpty ? 0.12 : 0.35),
+                border: Border.all(color: Cores.acento),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(texto, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)),
+            ),
+          ),
+        );
+    return Stack(children: [
+      alvo('cabecalho', 'Cabeçalho', left: 220, right: 220, top: 4, h: 40),
+      alvo('cena', 'Acima da cena', left: arr.esquerda + 60, right: arr.direita + 20, top: 92, h: 48),
+      alvo('esquerda', 'Lateral', left: arr.esquerda + 60, top: 160, bottom: 100, w: 60),
+      alvo('baixo', 'Embaixo', left: arr.esquerda + 60, right: arr.direita + 20, bottom: 34, h: 48),
+    ]);
+  }
+
+  /// Cabeçalho: menu, projeto, ferramentas (se estiverem aqui) e o Play.
   Widget _barra() => Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 6),
+        height: 44,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
         child: Row(children: [
-          Botao('☰', key: const ValueKey('menu'), onPressed: _abrirMenu, dica: 'Menu'),
+          BotaoIcone(Icons.menu, key: const ValueKey('menu'), dica: 'Menu', onPressed: _abrirMenu),
           const SizedBox(width: 8),
-          Expanded(
-            child: Row(children: [
-              if (ed.projetoAtivo) ...[
-                Flexible(
-                  child: Text(ed.projetoTexto(0),
-                      overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
-                ),
-                Flexible(child: Text('  ›  ${ed.cenaAtual}', overflow: TextOverflow.ellipsis, style: mono(11))),
-              ] else
-                Text('MOTOR', style: mono(12, Cores.acento, FontWeight.w700)),
-              if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
-              const SizedBox(width: 12),
-              CompositedTransformTarget(
-                link: _linkAdd,
-                child: Botao(
-                  '+ Objeto',
-                  ativo: _menuAdd,
-                  onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
-                ),
-              ),
-            ]),
-          ),
-          if (_playJaRodou) ...[
-            Botao(
-              errosJogo.rotuloBotao,
-              ativo: errosJogo.temErros,
-              dica: 'Erros do jogo no último Play (script, componente, regra). O jogo não cai por eles.',
-              onPressed: _mostrarErros,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 240),
+            child: Text(
+              ed.projetoAtivo ? ed.projetoTexto(0) : 'Motor',
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
-            const SizedBox(width: 6),
-          ],
-          if (!previa)
-            Botao('Prévia', onPressed: _iniciarPrevia, dica: 'Roda aqui, no viewport')
-          else ...[
-            Botao(tocando ? 'Pausar' : 'Retomar', ativo: tocando, onPressed: () => setState(() => tocando = !tocando)),
-            const SizedBox(width: 4),
-            Botao('Parar', onPressed: _parar),
-          ],
-          const SizedBox(width: 6),
-          Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
+          ),
+          if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
+          const SizedBox(width: 16),
+          Expanded(
+            child: arr.barra == 'cabecalho'
+                ? Center(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _ferramentas()))
+                : const SizedBox(),
+          ),
+          const SizedBox(width: 8),
+          BotaoIcone(Icons.play_arrow,
+              key: const ValueKey('play'),
+              dica: 'Jogar (F5): abre o jogo em outra janela',
+              cor: Cores.acento,
+              onPressed: _play),
         ]),
       );
 
   Future<void> _abrirMenu() async {
     final livre = !previa;
     final projeto = ed.projetoAtivo;
-    final acao = await _menuContexto<String>(const Offset(6, 32), [
+    final acao = await _menuContexto<String>(const Offset(6, 44), [
       if (!projeto) ...[
-        _ItemMenu('novo', 'Novo', ativo: livre),
-        _ItemMenu('abrir', 'Abrir…', ativo: livre),
+        _ItemMenu('novo', 'Novo', ativo: livre, icone: Icons.note_add_outlined, atalho: 'Ctrl+N'),
+        _ItemMenu('abrir', 'Abrir…', ativo: livre, icone: Icons.folder_open, atalho: 'Ctrl+O'),
       ],
-      _ItemMenu('salvar', 'Salvar    Ctrl+S', ativo: livre),
-      if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre),
-      _ItemMenu('desfazer', 'Desfazer    Ctrl+Z', ativo: livre && ed.podeDesfazer),
-      _ItemMenu('refazer', 'Refazer    Ctrl+Y', ativo: livre && ed.podeRefazer),
-      _ItemMenu('jogo', 'Jogo…', ativo: livre),
-      _ItemMenu('tela', 'Tela…', ativo: livre),
-      _ItemMenu('scripts', 'Scripts…', ativo: livre),
-      _ItemMenu('validar', 'Validar', ativo: livre),
-      _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado'),
-      _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}'),
-      if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre),
+      _ItemMenu('salvar', 'Salvar', ativo: livre, icone: Icons.save_outlined, atalho: 'Ctrl+S'),
+      if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre, icone: Icons.save_as_outlined),
+      _ItemMenu('jogo', 'Configurar jogo…', ativo: livre, icone: Icons.tune),
+      _ItemMenu('tela', 'Tela e controles…', ativo: livre, icone: Icons.smartphone),
+      _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
+      _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado', icone: Icons.speed),
+      _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}', icone: Icons.palette_outlined),
+      _ItemMenu('barra', 'Barra de ferramentas…', icone: Icons.view_sidebar_outlined),
+      if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre, icone: Icons.logout),
     ]);
     if (acao == null || !mounted) return;
     switch (acao) {
@@ -1756,16 +2114,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _salvar();
       case 'salvarComo':
         _salvarComo();
-      case 'desfazer':
-        _desfazer();
-      case 'refazer':
-        _refazer();
       case 'jogo':
         _abrirEstado();
       case 'tela':
         _abrirTelaControles();
-      case 'scripts':
-        _abrirScripts();
+      case 'barra':
+        await _menuBarra(const Offset(6, 44));
       case 'validar':
         _tentar(ed.validar, ok: 'Contrato válido.');
       case 'hud':
@@ -1778,7 +2132,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   Future<void> _escolherTema() async {
-    final id = await _menuContexto<String>(const Offset(6, 32), [
+    final id = await _menuContexto<String>(const Offset(6, 44), [
       for (final p in paletas) _ItemMenu(p.id, p.id == temaAtual.value.id ? '● ${p.nome}' : p.nome),
     ]);
     if (id == null || !mounted) return;
@@ -1786,12 +2140,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique abre; ações em ⋯ ou no botão direito.
-  Widget _painelCenas() {
-    final visiveis = cenas.length.clamp(1, 6);
-    return Container(
-      height: 25 + visiveis * 22.0,
-      decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
-      child: Column(children: [
+  Widget _painelCenas() => Column(mainAxisSize: MainAxisSize.min, children: [
         TituloPainel(
           'Cenas',
           direita: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1805,41 +2154,36 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             ),
           ]),
         ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: cenas.length,
-            itemExtent: 22,
-            itemBuilder: (_, i) {
-              final x = cenas[i];
-              final s = x.nome == cenaSel;
-              return Listener(
-                  onPointerDown: (_) => setState(() => cenaSel = x.nome),
-                  child: GestureDetector(
-                    onDoubleTap: () => _cenaAbrir(x.nome),
-                    onSecondaryTapDown: (d) => _menuCena(d.globalPosition),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: s ? Cores.selecao : Colors.transparent,
-                        border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
-                      ),
-                      padding: const EdgeInsets.only(left: 6, right: 8),
-                      child: Row(children: [
-                        SizedBox(width: 12, child: Text(x.aberta ? '▶' : '', style: mono(9, Cores.acento))),
-                        Expanded(
-                          child: Text(
-                            x.nome,
-                            overflow: TextOverflow.ellipsis,
-                            style: mono(11.5, x.aberta ? Cores.acento : Cores.texto),
-                          ),
-                        ),
-                        if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
-                      ]),
-                    ),
-                  ));
-            },
-          ),
+        for (final x in cenas) _linhaCena(x),
+      ]);
+
+  Widget _linhaCena(Cena x) {
+    final s = x.nome == cenaSel;
+    return Listener(
+      onPointerDown: (_) => setState(() => cenaSel = x.nome),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (aba != null) setState(() => aba = null);
+        },
+        onDoubleTap: () => _cenaAbrir(x.nome),
+        onSecondaryTapDown: (d) => _menuCena(d.globalPosition),
+        child: Container(
+          height: 28,
+          color: s ? Cores.selecao : Colors.transparent,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Row(children: [
+            Icon(Icons.movie_filter_outlined, size: 15, color: x.aberta ? Cores.acento : Cores.fraco),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(x.nome,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12.5, color: x.aberta ? Cores.acento : Cores.texto)),
+            ),
+            if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
+          ]),
         ),
-      ]),
+      ),
     );
   }
 
@@ -1880,30 +2224,36 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final nome = i < nomes.length ? nomes[i] : '';
     final s = id == sel;
     final m = extras.contains(id);
+    final filhosDiretos = [for (final p in pais) if (p == id) p].length;
     final conteudo = Container(
-      decoration: BoxDecoration(
-        color: s ? Cores.selecao : (m ? Cores.marcado : Colors.transparent),
-        border: Border(
-            left: BorderSide(color: s ? Cores.acento : (m ? Cores.acento.withValues(alpha: 0.5) : Colors.transparent), width: 2)),
-      ),
-      padding: EdgeInsets.only(left: 6 + 14.0 * nivel, right: 8),
+      color: s ? Cores.selecao : (m ? Cores.marcado : Colors.transparent),
+      padding: const EdgeInsets.only(left: 4, right: 8),
       child: Row(children: [
+        // uma linha guia por nível, para enxergar quem é filho de quem
+        for (var k = 0; k < nivel; k++)
+          SizedBox(width: 16, height: 28, child: Center(child: Container(width: 1, color: Cores.linha))),
         if (!previa && comFilhos.contains(id))
           GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _alternarNo(id),
             child: SizedBox(
               key: ValueKey('no-$id'),
-              width: 16,
-              child: Text(recolhidos.contains(id) ? '▸' : '▾', style: mono(11, Cores.acento)),
+              width: 18,
+              height: 28,
+              child: Icon(recolhidos.contains(id) ? Icons.chevron_right : Icons.expand_more, size: 16, color: Cores.texto),
             ),
           )
-        else if (nivel > 0)
-          Text('└ ', style: mono(10, Cores.fraco)),
-        Container(width: 8, height: 8, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i))),
+        else
+          const SizedBox(width: 18),
+        Icon(icones[id] ?? Icons.crop_square, size: 15, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i))),
         const SizedBox(width: 8),
-        Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: mono(11.5, s || m ? Cores.acento : Cores.texto))),
-        Text('$id', style: mono(10, Cores.fraco)),
+        Expanded(
+          child: Text(nome,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12.5, color: s || m ? Cores.acento : Cores.texto)),
+        ),
+        if (filhosDiretos > 0 && recolhidos.contains(id))
+          Text('+$filhosDiretos', style: mono(10, Cores.fraco)),
       ]),
     );
     final alvo = DragTarget<int>(
@@ -1969,6 +2319,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         TituloPainel(
           'Hierarquia',
           direita: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (comFilhos.isNotEmpty) ...[
+              _icone('expandir', Icons.unfold_more, previa ? null : () => _expandirTudo(true)),
+              const SizedBox(width: 6),
+              _icone('recolher', Icons.unfold_less, previa ? null : () => _expandirTudo(false)),
+              const SizedBox(width: 10),
+            ],
             GestureDetector(
               key: const ValueKey('buscar'),
               behavior: HitTestBehavior.opaque,
@@ -2000,7 +2356,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: n == 0
               ? Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Text('Cena vazia. Use “+ Objeto”.', style: mono(11, Cores.fraco)),
+                  child: Text('Cena vazia. Use o botão Objeto da barra.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
                 )
               : DragTarget<int>(
                   // soltar numa área livre da lista tira do pai
@@ -2012,7 +2368,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                     ),
                     child: ListView.builder(
                       itemCount: lista.length,
-                      itemExtent: 22,
+                      itemExtent: 28,
                       itemBuilder: (_, k) => _linha(q!, lista[k].i, lista[k].nivel),
                     ),
                   ),
@@ -2079,6 +2435,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         );
       });
 
+  static const _nomesDasSecoes = {
+    'Transform': ('Posição', Icons.control_camera),
+    'Sprite': ('Imagem', Icons.image_outlined),
+    'Retângulo': ('Tamanho e cor', Icons.palette_outlined),
+    'Velocidade': ('Velocidade', Icons.speed),
+    'Componentes': ('Recursos', Icons.extension_outlined),
+  };
+
   Widget _secao(String t) => GestureDetector(
         key: ValueKey('secao-$t'),
         behavior: HitTestBehavior.opaque,
@@ -2086,10 +2450,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if (!secoesFechadas.remove(t)) secoesFechadas.add(t);
         }),
         child: Padding(
-          padding: const EdgeInsets.only(top: 7, bottom: 4),
+          padding: const EdgeInsets.only(top: 10, bottom: 6),
           child: Row(children: [
-            SizedBox(width: 14, child: Text(secoesFechadas.contains(t) ? '▸' : '▾', style: mono(10, Cores.fraco))),
-            Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+            Icon(_nomesDasSecoes[t]?.$2 ?? Icons.extension_outlined, size: 15, color: Cores.acento),
+            const SizedBox(width: 6),
+            Expanded(child: Text((_nomesDasSecoes[t]?.$1 ?? t).toUpperCase(), style: rotulo(Cores.texto))),
+            Icon(secoesFechadas.contains(t) ? Icons.chevron_right : Icons.expand_more, size: 16, color: Cores.fraco),
           ]),
         ),
       );
@@ -2108,8 +2474,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       corpo = Padding(
         padding: const EdgeInsets.all(10),
         child: Text(
-          previa ? 'Prévia em execução.\nPare para editar.' : 'Nada selecionado.\nClique num retângulo ou na hierarquia.',
-          style: mono(11, Cores.fraco),
+          previa ? 'Prévia em execução.\nPare para editar.' : 'Nada selecionado.\nClique num objeto na cena ou na lista.',
+          style: TextStyle(fontSize: 12, color: Cores.fraco),
         ),
       );
     } else {
@@ -2148,7 +2514,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           const SizedBox(width: 6),
           Expanded(child: CampoNum(key: ValueKey('b$s'), rotulo: 'b', valor: p.b.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, p.g, v.round())))),
         ]),
-        Container(height: 10, color: Color.fromARGB(255, p.r, p.g, p.b)),
+        const SizedBox(height: 4),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          Container(
+            width: 44,
+            height: 22,
+            decoration: BoxDecoration(
+                color: Color.fromARGB(255, p.r, p.g, p.b),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: Cores.texto)),
+          ),
+          for (final c in const [0xFF57B3F5, 0xFF6FBF73, 0xFFE05C50, 0xFFFFD640, 0xFFA9815A, 0xFF9678DC, 0xFFFFFFFF, 0xFF30343E])
+            GestureDetector(
+              key: ValueKey('cor-$c'),
+              onTap: habil ? () => _tentar(() => ed.cor(s, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF), nomesTambem: true) : null,
+              child: Container(
+                width: 22,
+                height: 22,
+                decoration: BoxDecoration(color: Color(c), borderRadius: BorderRadius.circular(6)),
+              ),
+            ),
+        ]),
         ]),
         ..._dobravel('Velocidade', [
         _secao('Velocidade'),
@@ -2168,73 +2554,124 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
-  Widget _itemAdd(String nome, String detalhe, {VoidCallback? aoEscolher, String indisponivel = 'FUTURO'}) {
-    final on = aoEscolher != null;
-    return GestureDetector(
-      onTap: aoEscolher,
-      child: MouseRegion(
-        cursor: on ? SystemMouseCursors.click : SystemMouseCursors.basic,
-        child: Container(
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
-          child: Row(children: [
-            Expanded(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: on ? Cores.texto : Cores.fraco.withValues(alpha: 0.6))),
-                Text(detalhe,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: mono(9.5, Cores.fraco.withValues(alpha: on ? 1 : 0.6))),
+  /// Faixa de abas: a cena e os scripts abertos.
+  Widget _abas() {
+    Widget item(String chave, IconData icone, String texto, bool ativa, VoidCallback aoTocar, {VoidCallback? aoFechar}) =>
+        GestureDetector(
+          key: ValueKey(chave),
+          behavior: HitTestBehavior.opaque,
+          onTap: aoTocar,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              height: 30,
+              margin: const EdgeInsets.only(right: 2, top: 4),
+              padding: EdgeInsets.only(left: 10, right: aoFechar == null ? 12 : 4),
+              decoration: BoxDecoration(
+                color: ativa ? Cores.viewport : Cores.painel,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(icone, size: 14, color: ativa ? Cores.acento : Cores.fraco),
+                const SizedBox(width: 6),
+                Text(texto, style: TextStyle(fontSize: 12, color: ativa ? Cores.texto : Cores.fraco)),
+                if (aoFechar != null) ...[
+                  const SizedBox(width: 4),
+                  GestureDetector(
+                    key: ValueKey('fechar-$chave'),
+                    behavior: HitTestBehavior.opaque,
+                    onTap: aoFechar,
+                    child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.close, size: 13, color: Cores.fraco)),
+                  ),
+                ],
               ]),
             ),
-            if (!on) Text(indisponivel, style: rotulo()),
-          ]),
-        ),
+          ),
+        );
+    return Container(
+      height: 34,
+      color: Cores.fundo,
+      alignment: Alignment.centerLeft,
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(children: [
+          item('aba-cena', Icons.movie_filter_outlined, ed.projetoAtivo ? ed.cenaAtual : 'cena', aba == null,
+              () => setState(() => aba = null)),
+          for (final a in abertos)
+            item('aba-${a.nome}', Icons.code, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
+                () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
+        ]),
       ),
     );
   }
 
-  Widget _menuAdicionar() => Stack(children: [
-        Positioned.fill(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => setState(() => _menuAdd = false),
+  /// Centro: abas e, embaixo, a cena (com a barra onde o dev escolheu) ou o script.
+  Widget _centro() {
+    final script = _scriptAtual;
+    return Column(children: [
+      _abas(),
+      if (arr.barra == 'cena') _faixaDaBarra(),
+      Expanded(
+        child: Row(children: [
+          if (arr.barra == 'esquerda') _faixaDaBarra(vertical: true),
+          Expanded(
+            child: script == null
+                ? _viewport()
+                : EditorScript(
+                    key: ValueKey('script-aberto-${script.nome}'),
+                    script: script,
+                    aoSalvar: () => _gravarScript(script),
+                    aoMudar: () => setState(() {}),
+                  ),
           ),
-        ),
-        CompositedTransformFollower(
-          link: _linkAdd,
-          targetAnchor: Alignment.bottomLeft,
-          offset: const Offset(0, 4),
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: Container(
-              width: 250,
-              decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.linha)),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const TituloPainel('Adicionar objeto'),
-                _itemAdd('Retângulo', 'Transform + Retângulo (centro da vista)', aoEscolher: () {
-                  setState(() => _menuAdd = false);
-                  _criar();
-                }),
-                _itemAdd(
-                  'Sprite',
-                  ed.projetoAtivo ? 'PNG de assets/ (escolher ou importar)' : 'imagem de assets/',
-                  indisponivel: 'PROJETO',
-                  aoEscolher: ed.projetoAtivo
-                      ? () {
-                          setState(() => _menuAdd = false);
-                          _adicionarSprite();
-                        }
-                      : null,
-                ),
-                _itemAdd('Texto', 'rótulo e HUD do jogo'),
-                _itemAdd('Corpo físico', 'colisão e gravidade'),
-              ]),
-            ),
-          ),
-        ),
-      ]);
+        ]),
+      ),
+      if (arr.barra == 'baixo') _faixaDaBarra(),
+    ]);
+  }
+
+  /// Trilho da esquerda: troca entre os objetos da cena e os arquivos do projeto.
+  Widget _trilho() => Container(
+        width: 40,
+        color: Cores.painel,
+        child: Column(children: [
+          const SizedBox(height: 6),
+          BotaoIcone(Icons.account_tree_outlined,
+              key: const ValueKey('aba-objetos'),
+              dica: 'Objetos da cena',
+              ativo: !abaArquivos,
+              onPressed: () => setState(() => abaArquivos = false)),
+          const SizedBox(height: 4),
+          BotaoIcone(Icons.folder_outlined,
+              key: const ValueKey('aba-arquivos'),
+              dica: 'Arquivos: cenas, scripts, imagens e sons',
+              ativo: abaArquivos,
+              onPressed: () => setState(() => abaArquivos = true)),
+        ]),
+      );
+
+  Widget _painelEsquerdo() {
+    if (!abaArquivos) return _hierarquia();
+    if (!ed.projetoAtivo) {
+      return Container(
+        color: Cores.painel,
+        alignment: Alignment.topLeft,
+        padding: const EdgeInsets.all(12),
+        child: Text('Abra ou crie um projeto para ter cenas, scripts e arquivos.',
+            style: TextStyle(fontSize: 12, color: Cores.fraco)),
+      );
+    }
+    return PainelArquivos(
+      cenas: _painelCenas(),
+      scripts: _listaScripts(),
+      imagens: _listaImagens(),
+      scriptAberto: aba,
+      aoNovoScript: _novoScript,
+      aoAbrirScript: _abrirScript,
+      aoUsarImagem: sel == null || previa ? null : (i) => _tentar(() => ed.spriteDefinir(sel!, i), nomesTambem: true),
+      aoImportar: _importarArquivo,
+    );
+  }
 
   Widget _barraStatus() => Container(
         height: 24,
@@ -2251,6 +2688,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               style: mono(10.5, statusErro ? Cores.erro : Cores.texto),
             ),
           ),
+          if (_playJaRodou) ...[
+            Botao(errosJogo.rotuloBotao,
+                ativo: errosJogo.temErros,
+                dica: 'Erros do jogo no último Play (script, componente, regra). O jogo não cai por eles.',
+                onPressed: _mostrarErros),
+            const SizedBox(width: 8),
+          ],
           Text(
             cursor == null ? '' : 'x ${cursor!.dx.round()}  y ${cursor!.dy.round()}   ',
             style: mono(10.5, Cores.fraco),
@@ -2284,22 +2728,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             _barra(),
             Expanded(
               child: Row(children: [
-                SizedBox(
-                  width: 200,
-                  child: Column(children: [
-                    if (ed.projetoAtivo) _painelCenas(),
-                    Expanded(child: _hierarquia()),
-                  ]),
+                _trilho(),
+                SizedBox(width: arr.esquerda, child: _painelEsquerdo()),
+                Divisor(
+                  key: const ValueKey('divisor-esquerdo'),
+                  aoArrastar: (dx) => setState(() => arr.esquerda =
+                      (arr.esquerda + dx).clamp(Arrumacao.esquerdaMin, Arrumacao.esquerdaMax).toDouble()),
+                  aoSoltar: () => arr.gravar(_arquivoArrumacao),
                 ),
-                VerticalDivider(width: 1, color: Cores.linha),
-                Expanded(child: _viewport()),
-                VerticalDivider(width: 1, color: Cores.linha),
-                SizedBox(width: 250, child: _inspetor()),
+                Expanded(child: _centro()),
+                Divisor(
+                  key: const ValueKey('divisor-direito'),
+                  aoArrastar: (dx) => setState(() => arr.direita =
+                      (arr.direita - dx).clamp(Arrumacao.direitaMin, Arrumacao.direitaMax).toDouble()),
+                  aoSoltar: () => arr.gravar(_arquivoArrumacao),
+                ),
+                SizedBox(width: arr.direita, child: _inspetor()),
               ]),
             ),
             _barraStatus(),
           ]),
-          if (_menuAdd) _menuAdicionar(),
+          if (_arrastandoBarra) Positioned.fill(child: _destinos()),
         ]),
       ),
     );

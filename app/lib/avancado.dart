@@ -17,6 +17,8 @@ const modelosComponente = <(String, String, String)>[
     '{"atual": "andar", "animacoes": {"andar": {"linha": 0, "quadros": 4, "fps": 8}}}'
   ),
   ('Script', 'comportamento em Rhai', '{"arquivo": "scripts/meu_script.rhai"}'),
+  ('IA', 'inimigo que persegue, foge ou patrulha', '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}'),
+  ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),
 ];
 
 /// Modelo inicial de cada chave de `estado` da cena.
