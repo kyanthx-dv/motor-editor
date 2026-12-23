@@ -51,8 +51,8 @@ class PintorViewport extends CustomPainter {
     canvas.clipRect(Offset.zero & size);
 
     final m0 = vp.mundo(Offset.zero), m1 = vp.mundo(Offset(size.width, size.height));
-    _grade(canvas, m0, m1, 50, const Color(0xFF191B1D));
-    _grade(canvas, m0, m1, 250, const Color(0xFF24272A));
+    _grade(canvas, m0, m1, 50, Cores.grade);
+    _grade(canvas, m0, m1, 250, Cores.gradeForte);
     final eixo = Paint()
       ..isAntiAlias = false
       ..color = const Color(0xFF3A3F44);

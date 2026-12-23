@@ -60,7 +60,7 @@ void main() {
     await foto('2-projeto-vazio');
 
     for (var i = 0; i < 3; i++) {
-      await t.tap(find.text('+ Adicionar objeto'));
+      await t.tap(find.text('+ Objeto'));
       await t.pump();
       if (i == 2) await foto('3-adicionar');
       await t.tap(find.text('Retângulo'));
@@ -70,9 +70,18 @@ void main() {
 
     final ed = EditorNativo.abrirBiblioteca(caminho: lib);
     ed.abrir('test/cena-jogo.json');
-    await t.pumpWidget(MaterialApp(theme: temaEditor(), home: TelaEditor(key: UniqueKey(), editor: ed)));
+    final tela = TelaEditor(key: UniqueKey(), editor: ed);
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: tela),
+    ));
     await t.pump();
     await t.tap(find.text('bloco_a'));
     await foto('5-cena-exemplo');
+    for (final p in paletas.skip(1)) {
+      trocarTema(p);
+      await foto('6-tema-${p.id}');
+    }
+    trocarTema(paletas.first);
   }, skip: !ligado);
 }

@@ -589,7 +589,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
     final problemas = _m.problemas();
     return Dialog(
       backgroundColor: Cores.painel,
-      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
       child: Container(
         width: 900,
         constraints: const BoxConstraints(maxHeight: 640),

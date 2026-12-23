@@ -39,13 +39,19 @@ class EditorApp extends StatelessWidget {
   final String? arquivoRecentes;
   final String? caminhoBiblioteca;
   @override
-  Widget build(BuildContext context) => MaterialApp(
-        title: 'Motor Editor',
-        debugShowCheckedModeBanner: false,
-        theme: temaEditor(),
-        home: AppRaiz(arquivoRecentes: arquivoRecentes, caminhoBiblioteca: caminhoBiblioteca),
+  Widget build(BuildContext context) => ValueListenableBuilder<Paleta>(
+        valueListenable: temaAtual,
+        builder: (_, __, ___) => MaterialApp(
+          title: 'Motor Editor',
+          debugShowCheckedModeBanner: false,
+          theme: temaEditor(),
+          home: AppRaiz(arquivoRecentes: arquivoRecentes, caminhoBiblioteca: caminhoBiblioteca),
+        ),
       );
 }
+
+/// O tema escolhido fica ao lado da lista de recentes.
+String arquivoTema(String recentes) => '${File(recentes).parent.path}${Platform.pathSeparator}tema.txt';
 
 /// Alterna entre a tela inicial e o editor de um projeto. Um handle Rust por sessão: o da tela inicial recebe o
 /// projeto e passa para o editor, que o libera ao fechar.
@@ -68,6 +74,10 @@ class _AppRaizState extends State<AppRaiz> {
     super.initState();
     ed = EditorNativo.abrirBiblioteca(caminho: widget.caminhoBiblioteca);
     ed.recentesConfig(_recentes);
+    carregarTema(arquivoTema(_recentes));
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) trocarTema(temaAtual.value);
+    });
   }
 
   void _voltar() {
@@ -81,7 +91,7 @@ class _AppRaizState extends State<AppRaiz> {
 
   @override
   Widget build(BuildContext context) => emEdicao
-      ? TelaEditor(key: ObjectKey(ed), editor: ed, aoFechar: _voltar)
+      ? TelaEditor(key: ObjectKey(ed), editor: ed, aoFechar: _voltar, arquivoTema: arquivoTema(_recentes))
       : TelaInicial(
           key: ObjectKey(ed),
           editor: ed,
@@ -108,7 +118,7 @@ class _DialogoPlay extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 420,
           padding: const EdgeInsets.all(16),
@@ -150,7 +160,7 @@ class _DialogoSprite extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 420,
           padding: const EdgeInsets.all(16),
@@ -174,7 +184,7 @@ class _DialogoSprite extends StatelessWidget {
                           height: 28,
                           alignment: Alignment.centerLeft,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
-                          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
                           child: Text(a, style: mono(11.5, Cores.texto)),
                         ),
                       ),
@@ -213,7 +223,7 @@ class _DialogoNomeState extends State<_DialogoNome> {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 380,
           padding: const EdgeInsets.all(16),
@@ -246,7 +256,7 @@ class _DialogoConfirmar extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 400,
           padding: const EdgeInsets.all(16),
@@ -273,7 +283,7 @@ class _DialogoNaoSalvo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 400,
           padding: const EdgeInsets.all(16),
@@ -299,7 +309,10 @@ class _DialogoNaoSalvo extends StatelessWidget {
 }
 
 class TelaEditor extends StatefulWidget {
-  const TelaEditor({super.key, this.editor, this.aoFechar});
+  const TelaEditor({super.key, this.editor, this.aoFechar, this.arquivoTema});
+
+  /// Onde guardar o tema escolhido (nulo: não guarda).
+  final String? arquivoTema;
 
   /// Chamado quando o usuário fecha o projeto (já confirmadas as alterações pendentes).
   final VoidCallback? aoFechar;
@@ -321,7 +334,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<({int i, int nivel})> linhas = [];
   /// Busca da hierarquia (`null` = fechada) e seções recolhidas do inspetor.
   String? busca;
-  final Set<String> secoesFechadas = {};
+  final Set<String> secoesFechadas = {'Velocidade'};
   List<int> pais = [];
   /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
   final Set<int> recolhidos = {};
@@ -1662,59 +1675,45 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return base.endsWith('.json') ? base.substring(0, base.length - 5) : base;
   }
 
+  /// Uma barra só: menu, projeto, criar objeto e rodar. O resto fica no menu.
   Widget _barra() => Container(
-        height: 34,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+        height: 32,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
         child: Row(children: [
+          Botao('☰', key: const ValueKey('menu'), onPressed: _abrirMenu, dica: 'Menu'),
+          const SizedBox(width: 8),
           Expanded(
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(children: [
-          Text('MOTOR', style: mono(12, Cores.acento, FontWeight.w700)),
-          const SizedBox(width: 6),
-          Text('EDITOR', style: rotulo()),
-          const SizedBox(width: 14),
-          if (ed.projetoAtivo) ...[
-            Text(
-              ed.projetoTexto(0),
-              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
-            ),
-            Text('  ›  ${ed.cenaAtual}', style: mono(11, Cores.texto)),
-            if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
-            const SizedBox(width: 12),
-            Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
-            const SizedBox(width: 4),
-            Botao('Desfazer', onPressed: (previa || !ed.podeDesfazer) ? null : _desfazer, dica: 'Ctrl+Z'),
-            const SizedBox(width: 4),
-            Botao('Refazer', onPressed: (previa || !ed.podeRefazer) ? null : _refazer, dica: 'Ctrl+Y'),
-            const SizedBox(width: 4),
-            Botao('Fechar projeto', onPressed: previa ? null : _fecharProjeto),
-          ] else ...[
-            Botao('Novo', onPressed: previa ? null : _novo, dica: 'Ctrl+N'),
-            const SizedBox(width: 4),
-            Botao('Abrir…', onPressed: previa ? null : _abrir, dica: 'Ctrl+O'),
-            const SizedBox(width: 4),
-            Botao('Salvar', ativo: ed.alterado, onPressed: previa ? null : _salvar, dica: 'Ctrl+S'),
-            const SizedBox(width: 4),
-            Botao('Desfazer', onPressed: (previa || !ed.podeDesfazer) ? null : _desfazer, dica: 'Ctrl+Z'),
-            const SizedBox(width: 4),
-            Botao('Refazer', onPressed: (previa || !ed.podeRefazer) ? null : _refazer, dica: 'Ctrl+Y'),
-            const SizedBox(width: 4),
-            Botao('Salvar como…', onPressed: previa ? null : _salvarComo),
-          ],
-          const SizedBox(width: 14),
-          Botao('Validar', onPressed: previa ? null : () => _tentar(ed.validar, ok: 'Contrato válido.'), dica: 'Valida pelo runtime real'),
-          const SizedBox(width: 4),
-          Botao('Jogo…', onPressed: previa ? null : _abrirEstado, dica: 'Variáveis, regras, HUD, sons e música da cena'),
-          const SizedBox(width: 4),
-          Botao('Tela…', onPressed: previa ? null : _abrirTelaControles, dica: 'Modo de tela, resoluções e controles de toque'),
-          const SizedBox(width: 4),
-          Botao('Scripts…', onPressed: previa ? null : _abrirScripts, dica: 'Scripts Rhai, sons e fontes do projeto'),
-              ]),
-            ),
+            child: Row(children: [
+              if (ed.projetoAtivo) ...[
+                Flexible(
+                  child: Text(ed.projetoTexto(0),
+                      overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700)),
+                ),
+                Flexible(child: Text('  ›  ${ed.cenaAtual}', overflow: TextOverflow.ellipsis, style: mono(11))),
+              ] else
+                Text('MOTOR', style: mono(12, Cores.acento, FontWeight.w700)),
+              if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
+              const SizedBox(width: 12),
+              CompositedTransformTarget(
+                link: _linkAdd,
+                child: Botao(
+                  '+ Objeto',
+                  ativo: _menuAdd,
+                  onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
+                ),
+              ),
+            ]),
           ),
-          const SizedBox(width: 10),
+          if (_playJaRodou) ...[
+            Botao(
+              errosJogo.rotuloBotao,
+              ativo: errosJogo.temErros,
+              dica: 'Erros do jogo no último Play (script, componente, regra). O jogo não cai por eles.',
+              onPressed: _mostrarErros,
+            ),
+            const SizedBox(width: 6),
+          ],
           if (!previa)
             Botao('Prévia', onPressed: _iniciarPrevia, dica: 'Roda aqui, no viewport')
           else ...[
@@ -1722,121 +1721,158 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             const SizedBox(width: 4),
             Botao('Parar', onPressed: _parar),
           ],
-          const SizedBox(width: 10),
-          Botao(
-            'HUD',
-            ativo: hudPlay,
-            dica: 'HUD de diagnóstico no Play (no player, a tecla H liga/desliga)',
-            onPressed: () => setState(() => hudPlay = !hudPlay),
-          ),
-          if (_playJaRodou) ...[
-            const SizedBox(width: 4),
-            Botao(
-              errosJogo.rotuloBotao,
-              ativo: errosJogo.temErros,
-              dica: 'Erros do jogo no último Play (script, componente, regra). O jogo não cai por eles.',
-              onPressed: _mostrarErros,
-            ),
-          ],
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
           Botao('▶  Play', destaque: true, onPressed: _play, dica: 'F5 — abre o jogo em outra janela'),
         ]),
       );
 
-  /// Ferramentas do viewport (criação, remoção e zoom): ficam sobre a área de trabalho, não na barra de arquivo.
-  Widget _ferramentas() => Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
-        child: Row(children: [
-          CompositedTransformTarget(
-            link: _linkAdd,
-            child: Botao(
-              '+ Adicionar objeto',
-              ativo: _menuAdd,
-              onPressed: previa ? null : () => setState(() => _menuAdd = !_menuAdd),
-            ),
-          ),
-          const SizedBox(width: 4),
-          Botao('Duplicar', onPressed: (previa || sel == null) ? null : _duplicarSel, dica: 'Ctrl+D'),
-          const SizedBox(width: 4),
-          Botao('Apagar', onPressed: (previa || sel == null) ? null : _apagarSel, dica: 'Delete'),
-          const Spacer(),
-          Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
-          const SizedBox(width: 4),
-          SizedBox(
-            width: 48,
-            child: Text('${(vp.zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(11, Cores.fraco)),
-          ),
-          const SizedBox(width: 4),
-          Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),
-          const SizedBox(width: 8),
-          Botao('Enquadrar', onPressed: _enquadrar, dica: 'Home'),
-        ]),
-      );
+  Future<void> _abrirMenu() async {
+    final livre = !previa;
+    final projeto = ed.projetoAtivo;
+    final acao = await _menuContexto<String>(const Offset(6, 32), [
+      if (!projeto) ...[
+        _ItemMenu('novo', 'Novo', ativo: livre),
+        _ItemMenu('abrir', 'Abrir…', ativo: livre),
+      ],
+      _ItemMenu('salvar', 'Salvar    Ctrl+S', ativo: livre),
+      if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre),
+      _ItemMenu('desfazer', 'Desfazer    Ctrl+Z', ativo: livre && ed.podeDesfazer),
+      _ItemMenu('refazer', 'Refazer    Ctrl+Y', ativo: livre && ed.podeRefazer),
+      _ItemMenu('jogo', 'Jogo…', ativo: livre),
+      _ItemMenu('tela', 'Tela…', ativo: livre),
+      _ItemMenu('scripts', 'Scripts…', ativo: livre),
+      _ItemMenu('validar', 'Validar', ativo: livre),
+      _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado'),
+      _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}'),
+      if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre),
+    ]);
+    if (acao == null || !mounted) return;
+    switch (acao) {
+      case 'novo':
+        _novo();
+      case 'abrir':
+        _abrir();
+      case 'salvar':
+        _salvar();
+      case 'salvarComo':
+        _salvarComo();
+      case 'desfazer':
+        _desfazer();
+      case 'refazer':
+        _refazer();
+      case 'jogo':
+        _abrirEstado();
+      case 'tela':
+        _abrirTelaControles();
+      case 'scripts':
+        _abrirScripts();
+      case 'validar':
+        _tentar(ed.validar, ok: 'Contrato válido.');
+      case 'hud':
+        setState(() => hudPlay = !hudPlay);
+      case 'tema':
+        await _escolherTema();
+      case 'fechar':
+        _fecharProjeto();
+    }
+  }
 
-  /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique (ou Abrir) abre.
+  Future<void> _escolherTema() async {
+    final id = await _menuContexto<String>(const Offset(6, 32), [
+      for (final p in paletas) _ItemMenu(p.id, p.id == temaAtual.value.id ? '● ${p.nome}' : p.nome),
+    ]);
+    if (id == null || !mounted) return;
+    trocarTema(paletas.firstWhere((p) => p.id == id), arquivo: widget.arquivoTema);
+  }
+
+  /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique abre; ações em ⋯ ou no botão direito.
   Widget _painelCenas() {
-    final nome = cenaSel;
-    final c = cenas.where((x) => x.nome == nome).firstOrNull;
-    final bloqueada = previa || c == null;
+    final visiveis = cenas.length.clamp(1, 6);
     return Container(
-      height: 214,
-      decoration: const BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+      height: 25 + visiveis * 22.0,
+      decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
       child: Column(children: [
-        TituloPainel('Cenas', direita: Text('${cenas.length}', style: mono(10, Cores.fraco))),
+        TituloPainel(
+          'Cenas',
+          direita: Row(mainAxisSize: MainAxisSize.min, children: [
+            _icone('cena-nova', Icons.add, previa ? null : _cenaNova),
+            const SizedBox(width: 6),
+            Builder(
+              builder: (c) => _icone('cena-acoes', Icons.more_horiz, () {
+                final caixa = c.findRenderObject()! as RenderBox;
+                _menuCena(caixa.localToGlobal(Offset(0, caixa.size.height)));
+              }),
+            ),
+          ]),
+        ),
         Expanded(
           child: ListView.builder(
             itemCount: cenas.length,
             itemExtent: 22,
             itemBuilder: (_, i) {
               final x = cenas[i];
-              final s = x.nome == nome;
+              final s = x.nome == cenaSel;
               return Listener(
-                onPointerDown: (_) => setState(() => cenaSel = x.nome),
-                child: GestureDetector(
-                onDoubleTap: () => _cenaAbrir(x.nome),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: s ? const Color(0xFF332C1D) : Colors.transparent,
-                    border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
-                  ),
-                  padding: const EdgeInsets.only(left: 6, right: 8),
-                  child: Row(children: [
-                    SizedBox(
-                      width: 12,
-                      child: Text(x.aberta ? '▶' : '', style: mono(9, Cores.acento)),
-                    ),
-                    Expanded(
-                      child: Text(
-                        x.nome,
-                        overflow: TextOverflow.ellipsis,
-                        style: mono(11.5, x.aberta ? Cores.acento : Cores.texto),
+                  onPointerDown: (_) => setState(() => cenaSel = x.nome),
+                  child: GestureDetector(
+                    onDoubleTap: () => _cenaAbrir(x.nome),
+                    onSecondaryTapDown: (d) => _menuCena(d.globalPosition),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: s ? Cores.selecao : Colors.transparent,
+                        border: Border(left: BorderSide(color: s ? Cores.acento : Colors.transparent, width: 2)),
                       ),
+                      padding: const EdgeInsets.only(left: 6, right: 8),
+                      child: Row(children: [
+                        SizedBox(width: 12, child: Text(x.aberta ? '▶' : '', style: mono(9, Cores.acento))),
+                        Expanded(
+                          child: Text(
+                            x.nome,
+                            overflow: TextOverflow.ellipsis,
+                            style: mono(11.5, x.aberta ? Cores.acento : Cores.texto),
+                          ),
+                        ),
+                        if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
+                      ]),
                     ),
-                    if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
-                  ]),
-                ),
-              ));
+                  ));
             },
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(6, 4, 6, 6),
-          child: Wrap(spacing: 4, runSpacing: 4, children: [
-            Botao('+ Nova', onPressed: previa ? null : _cenaNova),
-            Botao('Abrir', onPressed: (bloqueada || c.aberta) ? null : () => _cenaAbrir(c.nome)),
-            Botao('Renomear', onPressed: bloqueada ? null : () => _cenaRenomear(c.nome)),
-            Botao(
-              'Excluir',
-              onPressed: (bloqueada || c.aberta || c.inicial) ? null : () => _cenaExcluir(c.nome),
-              dica: 'A cena inicial e a cena aberta não podem ser excluídas',
-            ),
-            Botao('Tornar inicial', onPressed: (bloqueada || c.inicial) ? null : () => _cenaInicial(c.nome)),
-          ]),
-        ),
       ]),
     );
+  }
+
+  Widget _icone(String chave, IconData icone, VoidCallback? aoTocar) => GestureDetector(
+        key: ValueKey(chave),
+        behavior: HitTestBehavior.opaque,
+        onTap: aoTocar,
+        child: MouseRegion(
+          cursor: aoTocar == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
+          child: Icon(icone, size: 15, color: aoTocar == null ? Cores.fraco : Cores.acento),
+        ),
+      );
+
+  Future<void> _menuCena(Offset pos) async {
+    final c = cenas.where((x) => x.nome == cenaSel).firstOrNull;
+    final livre = !previa && c != null;
+    final acao = await _menuContexto<String>(pos, [
+      _ItemMenu('abrir', 'Abrir', ativo: livre && !c.aberta),
+      _ItemMenu('renomear', 'Renomear', ativo: livre),
+      _ItemMenu('inicial', 'Tornar inicial', ativo: livre && !c.inicial),
+      _ItemMenu('excluir', 'Excluir', ativo: livre && !c.aberta && !c.inicial),
+    ]);
+    if (acao == null || c == null || !mounted) return;
+    switch (acao) {
+      case 'abrir':
+        _cenaAbrir(c.nome);
+      case 'renomear':
+        _cenaRenomear(c.nome);
+      case 'inicial':
+        _cenaInicial(c.nome);
+      case 'excluir':
+        _cenaExcluir(c.nome);
+    }
   }
 
   Widget _linha(Quadro q, int i, int nivel) {
@@ -1846,7 +1882,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final m = extras.contains(id);
     final conteudo = Container(
       decoration: BoxDecoration(
-        color: s ? const Color(0xFF332C1D) : (m ? const Color(0xFF282216) : Colors.transparent),
+        color: s ? Cores.selecao : (m ? Cores.marcado : Colors.transparent),
         border: Border(
             left: BorderSide(color: s ? Cores.acento : (m ? Cores.acento.withValues(alpha: 0.5) : Colors.transparent), width: 2)),
       ),
@@ -1874,7 +1910,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       onWillAcceptWithDetails: (d) => !previa && d.data != id,
       onAcceptWithDetails: (d) => _reparentar(d.data, id),
       builder: (_, cand, __) => Container(
-        color: cand.isNotEmpty ? const Color(0xFF3A3220) : null,
+        color: cand.isNotEmpty ? Cores.selecao : null,
         child: conteudo,
       ),
     );
@@ -1964,7 +2000,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: n == 0
               ? Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Text('Cena vazia. Use “+ Retângulo”.', style: mono(11, Cores.fraco)),
+                  child: Text('Cena vazia. Use “+ Objeto”.', style: mono(11, Cores.fraco)),
                 )
               : DragTarget<int>(
                   // soltar numa área livre da lista tira do pai
@@ -2050,7 +2086,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if (!secoesFechadas.remove(t)) secoesFechadas.add(t);
         }),
         child: Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
+          padding: const EdgeInsets.only(top: 7, bottom: 4),
           child: Row(children: [
             SizedBox(width: 14, child: Text(secoesFechadas.contains(t) ? '▸' : '▾', style: mono(10, Cores.fraco))),
             Text(t.toUpperCase(), style: rotulo(Cores.acento)),
@@ -2061,6 +2097,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Uma seção do inspetor (o primeiro widget é o título): recolhida, sobra só o título.
   List<Widget> _dobravel(String t, List<Widget> bloco) =>
       secoesFechadas.contains(t) && bloco.isNotEmpty ? [bloco.first] : bloco;
+
+  Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
 
   Widget _inspetor() {
     final p = prop, s = sel;
@@ -2078,31 +2116,31 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
       final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
       corpo = ListView(padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), children: [
-        ..._dobravel('Entidade', [
-        _secao('Entidade'),
         Padding(
-          padding: const EdgeInsets.only(bottom: 4),
-          child: Text('id  $s', style: mono(11, Cores.fraco)),
+          padding: const EdgeInsets.only(top: 8),
+          child: CampoTexto(
+            key: ValueKey('nome$s'),
+            rotulo: 'nome',
+            valor: nome,
+            habilitado: habil,
+            onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
+          ),
         ),
-        CampoTexto(
-          key: ValueKey('nome$s'),
-          rotulo: 'nome',
-          valor: nome,
-          habilitado: habil,
-          onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
-        ),
-        ]),
         ..._dobravel('Transform', [
         _secao('Transform'),
-        CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
-        CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
+        _par(
+          CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
+          CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
+        ),
         ]),
         ..._dobravel('Sprite', _blocoSprite(s, habil)),
         ..._dobravel('Componentes', _blocoComponentes(s, habil)),
         ..._dobravel('Retângulo', [
         _secao('Retângulo'),
-        CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
-        CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
+        _par(
+          CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
+          CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
+        ),
         Row(children: [
           Expanded(child: CampoNum(key: ValueKey('r$s'), rotulo: 'r', valor: p.r.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, v.round(), p.g, p.b)))),
           const SizedBox(width: 6),
@@ -2114,8 +2152,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ]),
         ..._dobravel('Velocidade', [
         _secao('Velocidade'),
-        CampoNum(key: ValueKey('vx$s'), rotulo: 'vx', valor: p.vx, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, v, p.vy))),
-        CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
+        _par(
+          CampoNum(key: ValueKey('vx$s'), rotulo: 'vx', valor: p.vx, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, v, p.vy))),
+          CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
+        ),
         ]),
       ]);
     }
@@ -2137,7 +2177,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         child: Container(
           height: 44,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+          decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
           child: Row(children: [
             Expanded(
               child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -2197,9 +2237,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ]);
 
   Widget _barraStatus() => Container(
-        height: 22,
+        height: 24,
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        decoration: const BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
+        decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
         child: Row(children: [
           Text(arquivo ?? 'sem arquivo', style: mono(10.5, Cores.fraco)),
           if (ed.alterado) Text('  ● não salvo', style: mono(10.5, Cores.acento)),
@@ -2215,7 +2255,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             cursor == null ? '' : 'x ${cursor!.dx.round()}  y ${cursor!.dy.round()}   ',
             style: mono(10.5, Cores.fraco),
           ),
-          Text('${(vp.zoom * 100).round()}%', style: mono(10.5, Cores.fraco)),
+          Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
+          GestureDetector(
+            key: const ValueKey('enquadrar'),
+            behavior: HitTestBehavior.opaque,
+            onTap: _enquadrar,
+            child: SizedBox(
+              width: 46,
+              child: Text('${(vp.zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
+            ),
+          ),
+          Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),
         ]),
       );
 
@@ -2235,16 +2285,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Expanded(
               child: Row(children: [
                 SizedBox(
-                  width: 230,
+                  width: 200,
                   child: Column(children: [
                     if (ed.projetoAtivo) _painelCenas(),
                     Expanded(child: _hierarquia()),
                   ]),
                 ),
-                const VerticalDivider(width: 1, color: Cores.linha),
-                Expanded(child: Column(children: [_ferramentas(), Expanded(child: _viewport())])),
-                const VerticalDivider(width: 1, color: Cores.linha),
-                SizedBox(width: 270, child: _inspetor()),
+                VerticalDivider(width: 1, color: Cores.linha),
+                Expanded(child: _viewport()),
+                VerticalDivider(width: 1, color: Cores.linha),
+                SizedBox(width: 250, child: _inspetor()),
               ]),
             ),
             _barraStatus(),
