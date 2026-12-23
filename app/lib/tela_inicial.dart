@@ -1,4 +1,6 @@
-// Tela inicial: três botões e a lista de projetos recentes. Só apresentação: criar/abrir/recentes são do Rust.
+// Tela inicial no formato de gerenciador de projetos: barra, lista filtrável e ações do projeto escolhido. Só apresentação: criar/abrir/recentes são do Rust.
+import 'dart:io';
+
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -21,6 +23,8 @@ class TelaInicial extends StatefulWidget {
 class _TelaInicialState extends State<TelaInicial> {
   List<Recente> recentes = [];
   String? erro;
+  String? escolhido;
+  String filtro = '';
 
   @override
   void initState() {
@@ -79,64 +83,107 @@ class _TelaInicialState extends State<TelaInicial> {
     _recarregar();
   }
 
-  Widget _linha(Recente r) => InkWell(
-        onTap: r.existe ? () => _abrirPasta(r.caminho) : null,
-        borderRadius: BorderRadius.circular(6),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
-          child: Row(children: [
-            Text(r.nome, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: r.existe ? Cores.texto : Cores.fraco)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(r.existe ? r.caminho : '(não encontrado) ${r.caminho}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.right,
-                  style: mono(10, r.existe ? Cores.fraco : Cores.erro)),
-            ),
-            const SizedBox(width: 8),
-            Botao('×', dica: 'Tirar da lista', onPressed: () => _removerRecente(r)),
-          ]),
-        ),
-      );
+  /// Ícone do jogo (`icone.png` na pasta do projeto), como no gerenciador do Godot.
+  Widget _icone(Recente r) {
+    final arquivo = File('${r.caminho}${Platform.pathSeparator}icone.png');
+    final padrao = Icon(r.existe ? Icons.videogame_asset_outlined : Icons.error_outline,
+        size: 30, color: r.existe ? Cores.fraco : Cores.erro);
+    return SizedBox(
+      width: 40,
+      height: 40,
+      child: r.existe && arquivo.existsSync()
+          ? Image.file(arquivo, filterQuality: FilterQuality.none, errorBuilder: (_, __, ___) => padrao)
+          : padrao,
+    );
+  }
+
+  Widget _linha(Recente r) {
+    final marcado = r.caminho == escolhido;
+    return InkWell(
+      // Um clique escolhe; clicar de novo no escolhido abre.
+      onTap: () => marcado && r.existe ? _abrirPasta(r.caminho) : setState(() => escolhido = r.caminho),
+      child: Container(
+        color: marcado ? Cores.selecao : null,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(children: [
+          _icone(r),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(r.nome, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: r.existe ? Cores.texto : Cores.fraco)),
+              const SizedBox(height: 2),
+              Text(r.existe ? r.caminho : '(não encontrado) ${r.caminho}',
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(10, r.existe ? Cores.fraco : Cores.erro)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 620,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 48),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [
-                  const Expanded(child: Text('Motor Editor', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
-                  Botao('Novo projeto', destaque: true, onPressed: _criar),
-                  const SizedBox(width: 6),
-                  Botao('Abrir pasta…', onPressed: _abrir),
-                  const SizedBox(width: 6),
+  Widget build(BuildContext context) {
+    final marcado = recentes.where((r) => r.caminho == escolhido).firstOrNull;
+    final termo = filtro.toLowerCase();
+    final lista = [for (final r in recentes) if (r.nome.toLowerCase().contains(termo)) r];
+    return Scaffold(
+      body: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Container(
+          color: Cores.painel,
+          padding: const EdgeInsets.all(10),
+          child: Row(children: [
+            const Text('Motor Editor', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(width: 20),
+            Botao('+ Novo projeto', onPressed: _criar),
+            const SizedBox(width: 6),
+            Botao('Abrir pasta…', onPressed: _abrir),
+            const Spacer(),
+            SizedBox(
+              width: 260,
+              child: TextField(
+                key: const ValueKey('filtro-projetos'),
+                style: mono(12),
+                decoration: decoracaoCampo().copyWith(hintText: 'Filtrar projetos'),
+                onChanged: (t) => setState(() => filtro = t),
+              ),
+            ),
+          ]),
+        ),
+        if (erro != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Text(erro!, maxLines: 4, overflow: TextOverflow.ellipsis, style: mono(11, Cores.erro)),
+          ),
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(
+              child: Container(
+                margin: const EdgeInsets.all(10),
+                decoration: BoxDecoration(border: Border.all(color: Cores.linha), borderRadius: BorderRadius.circular(8)),
+                clipBehavior: Clip.antiAlias,
+                child: recentes.isEmpty
+                    ? Padding(padding: const EdgeInsets.all(12), child: Text('Nenhum projeto recente.', style: TextStyle(color: Cores.fraco)))
+                    : Material(type: MaterialType.transparency, child: ListView(children: [for (final r in lista) _linha(r)])),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 10, 10, 10),
+              child: SizedBox(
+                width: 150,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Botao('Editar', destaque: true, onPressed: marcado != null && marcado.existe ? () => _abrirPasta(marcado.caminho) : null),
+                  const SizedBox(height: 6),
+                  Botao('Tirar da lista', onPressed: marcado != null ? () => _removerRecente(marcado) : null),
+                  const Spacer(),
                   Botao('Sair', onPressed: widget.aoSair),
                 ]),
-                const SizedBox(height: 14),
-                Divider(height: 1, color: Cores.linha),
-                const SizedBox(height: 8),
-                if (erro != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(erro!, maxLines: 4, overflow: TextOverflow.ellipsis, style: mono(11, Cores.erro)),
-                  ),
-                Expanded(
-                  child: recentes.isEmpty
-                      ? Padding(padding: const EdgeInsets.all(8), child: Text('Nenhum projeto recente.', style: TextStyle(color: Cores.fraco)))
-                      : Material(
-                          type: MaterialType.transparency,
-                          child: ListView(children: [for (final r in recentes) _linha(r)]),
-                        ),
-                ),
-              ]),
+              ),
             ),
-          ),
+          ]),
         ),
-      );
+      ]),
+    );
+  }
 }
 
 /// Pede nome e pasta; `criar` devolve a mensagem de erro (o diálogo continua aberto) ou `null` (fecha com sucesso).

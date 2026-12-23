@@ -644,10 +644,29 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Objetos que o grupo realmente opera: os selecionados sem nenhum ancestral também selecionado
   /// (um pai já leva os descendentes).
-  List<int> _raizesSel() => [
-        for (final id in _todos)
-          if (!_todos.any((o) => o != id && _descendeDe(id, o))) id
-      ];
+  List<int> _raizesSel() {
+    // Os conjuntos são montados uma vez só: com centenas de selecionados, remontar por par travava o editor.
+    final marca = _todos;
+    final pai = _mapaPais();
+    return [
+      for (final id in marca)
+        if (!_temAncestral(id, pai, marca.contains)) id
+    ];
+  }
+
+  Map<int, int> _mapaPais() {
+    final q = quadro;
+    return {if (q != null) for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
+  }
+
+  bool _temAncestral(int id, Map<int, int> pai, bool Function(int) serve) {
+    var x = pai[id] ?? 0;
+    for (var k = 0; x != 0 && k < 64; k++) {
+      if (serve(x)) return true;
+      x = pai[x] ?? 0;
+    }
+    return false;
+  }
 
   void _grupo(void Function() f, {bool nomesTambem = false}) {
     _tentar(() {
@@ -1371,17 +1390,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _atualizar(nomesTambem: true);
   }
 
-  bool _descendeDe(int id, int ancestral) {
-    final q = quadro;
-    if (q == null) return false;
-    final pai = {for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
-    var x = pai[id] ?? 0;
-    for (var k = 0; x != 0 && k < 64; k++) {
-      if (x == ancestral) return true;
-      x = pai[x] ?? 0;
-    }
-    return false;
-  }
+  bool _descendeDe(int id, int ancestral) => _temAncestral(id, _mapaPais(), (x) => x == ancestral);
 
   /// Expande os ancestrais de `id` para que a linha fique visível.
   void _revelar(int id) {
@@ -2675,8 +2684,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     // Muitas árvores e pedras afogam a lista: ficam escondidas até pedir (a busca e a seleção sempre mostram).
     var escondidos = 0;
     if (termo.isEmpty && q != null && decor.length > 20) {
-      bool enfeite(int i) =>
-          decor.containsKey(q.id(i)) && !comFilhos.contains(q.id(i)) && !_todos.contains(q.id(i));
+      final marca = _todos;
+      bool enfeite(int i) => decor.containsKey(q.id(i)) && !comFilhos.contains(q.id(i)) && !marca.contains(q.id(i));
       escondidos = lista.where((l) => enfeite(l.i)).length;
       if (!verDecoracao) lista = [for (final l in lista) if (!enfeite(l.i)) l];
     }
