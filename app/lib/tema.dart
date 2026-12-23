@@ -195,13 +195,13 @@ class _BotaoState extends State<Botao> {
         child: Container(
           height: 26,
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: fundo,
             borderRadius: BorderRadius.circular(6),
             border: Border.all(color: widget.ativo ? Cores.acento : (widget.destaque ? fundo : Cores.linha)),
           ),
-          child: Text(widget.texto, style: TextStyle(fontSize: 11.5, color: cor, fontWeight: FontWeight.w600)),
+          // widthFactor: do tamanho do texto quando há folga; centralizado quando o pai estica.
+          child: Center(widthFactor: 1, child: Text(widget.texto, style: TextStyle(fontSize: 11.5, color: cor, fontWeight: FontWeight.w600))),
         ),
       ),
     );

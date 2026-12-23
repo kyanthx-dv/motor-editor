@@ -1,4 +1,4 @@
-// Tela inicial: criar projeto, abrir projeto, projetos recentes e sair. Só apresentação: criar/abrir/recentes são do Rust.
+// Tela inicial: três botões e a lista de projetos recentes. Só apresentação: criar/abrir/recentes são do Rust.
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
@@ -79,124 +79,63 @@ class _TelaInicialState extends State<TelaInicial> {
     _recarregar();
   }
 
-  Widget _acao(IconData icone, String texto, String dica, VoidCallback f, {bool destaque = false}) {
-    final cor = destaque ? Cores.sobreAcento : Cores.texto;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: destaque ? Cores.acento : Cores.fundo,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: f,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Row(children: [
-              Icon(icone, size: 22, color: destaque ? Cores.sobreAcento : Cores.acento),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(texto, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: cor)),
-                  Text(dica, style: TextStyle(fontSize: 11, color: destaque ? cor : Cores.fraco)),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _cartao(Recente r) {
-    const tons = [0xFF57B3F5, 0xFF6FBF73, 0xFFE05C50, 0xFFF2A93B, 0xFF9678DC];
-    final tom = Color(tons[r.nome.runes.fold<int>(0, (s, c) => s + c) % tons.length]);
-    return SizedBox(
-      width: 260,
-      height: 132,
-      child: Material(
-        color: Cores.painel,
-        borderRadius: BorderRadius.circular(12),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: r.existe ? () => _abrirPasta(r.caminho) : null,
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(color: r.existe ? tom : Cores.linha, borderRadius: BorderRadius.circular(10)),
-                  child: Text(r.nome.isEmpty ? '?' : String.fromCharCode(r.nome.runes.first).toUpperCase(),
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: Color(0xFF101114))),
-                ),
-                const Spacer(),
-                Botao('×', dica: 'Tirar da lista', onPressed: () => _removerRecente(r)),
-              ]),
-              const Spacer(),
-              Text(r.nome,
+  Widget _linha(Recente r) => InkWell(
+        onTap: r.existe ? () => _abrirPasta(r.caminho) : null,
+        borderRadius: BorderRadius.circular(6),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+          child: Row(children: [
+            Text(r.nome, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: r.existe ? Cores.texto : Cores.fraco)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(r.existe ? r.caminho : '(não encontrado) ${r.caminho}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: r.existe ? Cores.texto : Cores.fraco)),
-              Text(r.existe ? r.caminho : '(não encontrado) ${r.caminho}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.right,
                   style: mono(10, r.existe ? Cores.fraco : Cores.erro)),
-            ]),
-          ),
+            ),
+            const SizedBox(width: 8),
+            Botao('×', dica: 'Tirar da lista', onPressed: () => _removerRecente(r)),
+          ]),
         ),
-      ),
-    );
-  }
+      );
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Container(
-            width: 300,
-            color: Cores.painel,
-            padding: const EdgeInsets.all(20),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Row(children: [
-                Icon(Icons.sports_esports, size: 30, color: Cores.acento),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text('Motor Editor',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                ),
-              ]),
-              const SizedBox(height: 28),
-              _acao(Icons.add_circle_outline, 'Criar projeto', 'um jogo novo numa pasta', _criar, destaque: true),
-              _acao(Icons.folder_open, 'Abrir projeto', 'escolher a pasta de um projeto', _abrir),
-              const Spacer(),
-              if (erro != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 10),
-                  child: Text(erro!, maxLines: 4, overflow: TextOverflow.ellipsis, style: mono(11, Cores.erro)),
-                ),
-              _acao(Icons.logout, 'Sair', 'fechar o editor', widget.aoSair),
-            ]),
-          ),
-          Expanded(
+        body: Center(
+          child: SizedBox(
+            width: 620,
             child: Padding(
-              padding: const EdgeInsets.all(28),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('PROJETOS RECENTES', style: rotulo(Cores.texto)),
-                const SizedBox(height: 16),
+              padding: const EdgeInsets.symmetric(vertical: 48),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Row(children: [
+                  const Expanded(child: Text('Motor Editor', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+                  Botao('Novo projeto', destaque: true, onPressed: _criar),
+                  const SizedBox(width: 6),
+                  Botao('Abrir pasta…', onPressed: _abrir),
+                  const SizedBox(width: 6),
+                  Botao('Sair', onPressed: widget.aoSair),
+                ]),
+                const SizedBox(height: 14),
+                Divider(height: 1, color: Cores.linha),
+                const SizedBox(height: 8),
+                if (erro != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(erro!, maxLines: 4, overflow: TextOverflow.ellipsis, style: mono(11, Cores.erro)),
+                  ),
                 Expanded(
                   child: recentes.isEmpty
-                      ? Text('Nenhum projeto ainda. Crie o primeiro.', style: TextStyle(color: Cores.fraco))
-                      : SingleChildScrollView(
-                          child: Wrap(spacing: 14, runSpacing: 14, children: [for (final r in recentes) _cartao(r)]),
+                      ? Padding(padding: const EdgeInsets.all(8), child: Text('Nenhum projeto recente.', style: TextStyle(color: Cores.fraco)))
+                      : Material(
+                          type: MaterialType.transparency,
+                          child: ListView(children: [for (final r in recentes) _linha(r)]),
                         ),
                 ),
               ]),
             ),
           ),
-        ]),
+        ),
       );
 }
 

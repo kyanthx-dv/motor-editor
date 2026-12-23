@@ -203,9 +203,9 @@ void main() {
 
     await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
     await t.pump();
-    expect(find.text('PROJETOS RECENTES'), findsOneWidget);
-    expect(find.text('Criar projeto'), findsOneWidget);
-    expect(find.text('Abrir projeto'), findsOneWidget);
+    expect(find.text('Motor Editor'), findsOneWidget);
+    expect(find.text('Novo projeto'), findsOneWidget);
+    expect(find.text('Abrir pasta…'), findsOneWidget);
     expect(find.text('Sair'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.text('Jogo B'), findsOneWidget);
@@ -237,7 +237,7 @@ void main() {
     await t.tap(find.text('Descartar'));
     await t.pumpAndSettle();
     await t.pump();
-    expect(find.text('PROJETOS RECENTES'), findsOneWidget);
+    expect(find.text('Motor Editor'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
   });
 
