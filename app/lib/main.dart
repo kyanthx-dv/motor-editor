@@ -1937,7 +1937,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               key: const ValueKey('buscar'),
               behavior: HitTestBehavior.opaque,
               onTap: () => setState(() => busca = busca == null ? '' : null),
-              child: Text(busca == null ? 'buscar' : 'fechar', style: mono(10, Cores.acento)),
+              child: Icon(busca == null ? Icons.search : Icons.close, size: 14, color: Cores.acento),
             ),
             const SizedBox(width: 10),
             Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: mono(10, Cores.fraco)),
