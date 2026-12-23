@@ -15,12 +15,40 @@ const lugaresDaBarra = <(String, String)>[
   ('baixo', 'Embaixo da cena'),
 ];
 
+/// Tamanho da interface escolhido pelo dev; 0 = automático (maior em telas largas).
+final ValueNotifier<double> escalaEscolhida = ValueNotifier<double>(0);
+
+const escalas = <(double, String)>[(0, 'Automático'), (1, '100%'), (1.25, '125%'), (1.5, '150%')];
+
+/// Amplia o editor inteiro, inclusive menus e janelas.
+class Escala extends StatelessWidget {
+  const Escala({super.key, required this.child});
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<double>(
+        valueListenable: escalaEscolhida,
+        builder: (context, escolhida, _) => LayoutBuilder(builder: (context, c) {
+          final e = escolhida > 0 ? escolhida : (c.maxWidth >= 1800 ? 1.25 : 1.0);
+          final tamanho = Size(c.maxWidth / e, c.maxHeight / e);
+          // a árvore tem a mesma forma em qualquer escala, para não perder o estado ao trocar
+          return FittedBox(
+            fit: BoxFit.fill,
+            child: SizedBox.fromSize(
+              size: tamanho,
+              child: MediaQuery(data: MediaQuery.of(context).copyWith(size: tamanho), child: child),
+            ),
+          );
+        }),
+      );
+}
+
 /// Larguras dos painéis e lugar da barra. Só apresentação: nada disso vai para o projeto.
 class Arrumacao {
   double esquerda = 230;
   double direita = 280;
   String barra = 'cabecalho';
   bool nomes = true;
+  double escala = 0;
 
   static const esquerdaMin = 180.0, esquerdaMax = 420.0, direitaMin = 240.0, direitaMax = 480.0;
 
@@ -35,6 +63,8 @@ class Arrumacao {
       if (d is num) a.direita = d.toDouble().clamp(direitaMin, direitaMax).toDouble();
       if (b is String && lugaresDaBarra.any((l) => l.$1 == b)) a.barra = b;
       if (n is bool) a.nomes = n;
+      final s = v['escala'];
+      if (s is num && escalas.any((x) => x.$1 == s)) a.escala = s.toDouble();
     } on FileSystemException {
       // ainda não há arrumação salva
     } on FormatException {
@@ -48,7 +78,7 @@ class Arrumacao {
     try {
       File(arquivo)
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes}));
+        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes, 'escala': escala}));
     } on FileSystemException {
       // não conseguir guardar a arrumação não atrapalha o editor
     }

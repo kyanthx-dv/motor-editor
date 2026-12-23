@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
+import 'package:motor_editor_app/interface.dart';
 import 'package:motor_editor_app/main.dart';
 
 /// Abre um menu pela chave do botão e toca num item.
@@ -263,55 +264,50 @@ void main() {
     expect(ed.cenaAtual, 'menu');
     expect(find.text('menu'), findsWidgets);
 
-    // com alteração pendente, abrir outra cena pergunta antes
+    // as duas cenas ficam em abas; com alteração pendente, trocar pergunta antes
+    expect(find.byKey(const ValueKey('cena-aba-principal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('cena-aba-menu')), findsOneWidget);
     await criarRetangulo(t);
     await t.tap(find.text('principal').first);
-    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await escolher(t, 'cena-acoes', 'Abrir');
-    await t.pump();
+    await t.pumpAndSettle();
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     expect(ed.cenaAtual, 'menu');
-    await escolher(t, 'cena-acoes', 'Abrir');
-    await t.pump();
+    await t.tap(find.byKey(const ValueKey('cena-aba-principal')));
+    await t.pumpAndSettle();
     await t.tap(find.text('Descartar'));
     await t.pumpAndSettle();
-    await t.pump();
     expect(ed.cenaAtual, 'principal');
     expect(ed.alterado, isFalse);
 
     // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
     await t.tap(find.text('menu').first);
-    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.pumpAndSettle();
     await escolher(t, 'cena-acoes', 'Tornar inicial');
-    await t.pump();
     expect(ed.projetoTexto(2), 'menu');
     await escolher(t, 'cena-acoes', 'Excluir');
     expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: item desativado');
     await fecharMenu(t);
     await t.tap(find.text('principal').first);
-    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
+    await t.pumpAndSettle();
     await escolher(t, 'cena-acoes', 'Renomear');
-    await t.pump();
     await t.enterText(find.byType(TextField), 'fase-01');
     await t.tap(find.text('OK'));
-    await t.pump();
-    await t.pump();
+    await t.pumpAndSettle();
     expect(ed.cenaAtual, 'fase-01');
+    expect(find.byKey(const ValueKey('cena-aba-fase-01')), findsOneWidget);
     await t.tap(find.text('menu').first);
-    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await escolher(t, 'cena-acoes', 'Abrir');
-    await t.pump();
-    await t.pump();
-    await t.tap(find.text('fase-01').first);
-    await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await escolher(t, 'cena-acoes', 'Excluir');
-    await t.pump();
+    await t.pumpAndSettle();
+    final r = await t.startGesture(t.getCenter(find.text('fase-01').first),
+        kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await r.up();
+    await t.pumpAndSettle();
+    await t.tap(find.text('Excluir'));
+    await t.pumpAndSettle();
     expect(find.text('EXCLUIR CENA'), findsOneWidget);
     await t.tap(find.text('Excluir').last);
-    await t.pump();
-    await t.pump();
+    await t.pumpAndSettle();
     expect(ed.cenas().map((c) => c.nome), ['menu']);
   });
 
@@ -597,12 +593,37 @@ void main() {
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('trecho-Andar')));
+    await t.pump();
+    expect(find.textContaining('e.vx = e.entrada_x', findRichText: true), findsWidgets);
+    await t.enterText(find.byKey(const ValueKey('texto-script')), '// outra');
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('salvar-script')));
     await t.pump();
     expect(ed.lerScript('nave.rhai'), '// outra');
     await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('texto-script')), findsNothing);
+  });
+
+  testWidgets('tela larga amplia a interface e o menu continua no lugar', (t) async {
+    t.view.physicalSize = const Size(1920, 1080);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    addTearDown(() => escalaEscolhida.value = 0);
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(builder: (_, c) => Escala(child: c!), home: TelaEditor(editor: ed)));
+    await t.pump();
+    // o botão do menu (28 px) aparece com 35 px na tela
+    final botao = find.byKey(const ValueKey('menu'));
+    expect(t.getBottomRight(botao).dx - t.getTopLeft(botao).dx, closeTo(35, 0.5));
+    final linha = find.widgetWithText(Draggable<int>, 'heroi');
+    final onde = t.getCenter(linha);
+    final g = await t.startGesture(onde, kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await g.up();
+    await t.pumpAndSettle();
+    expect((t.getTopLeft(find.text('Renomear')).dy - onde.dy).abs(), lessThan(150));
   });
 
   testWidgets('sprite: definir por importação, escala, origem, flip, desfazer e remover', (t) async {

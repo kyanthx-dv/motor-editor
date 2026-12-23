@@ -13,6 +13,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'avancado.dart';
+import 'codigo.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
@@ -47,6 +48,7 @@ class EditorApp extends StatelessWidget {
           title: 'Motor Editor',
           debugShowCheckedModeBanner: false,
           theme: temaEditor(),
+          builder: (_, child) => Escala(child: child!),
           home: AppRaiz(arquivoRecentes: arquivoRecentes, caminhoBiblioteca: caminhoBiblioteca),
         ),
       );
@@ -77,6 +79,8 @@ class _AppRaizState extends State<AppRaiz> {
     ed = EditorNativo.abrirBiblioteca(caminho: widget.caminhoBiblioteca);
     ed.recentesConfig(_recentes);
     carregarTema(arquivoTema(_recentes));
+    escalaEscolhida.value =
+        Arrumacao.ler('${File(_recentes).parent.path}${Platform.pathSeparator}layout.json').escala;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) trocarTema(temaAtual.value);
     });
@@ -103,12 +107,20 @@ class _AppRaizState extends State<AppRaiz> {
 }
 
 class _ItemMenu<T> {
-  const _ItemMenu(this.valor, this.rotulo, {this.ativo = true, this.icone, this.atalho});
-  final T valor;
+  const _ItemMenu(T this.valor, this.rotulo, {this.ativo = true, this.icone, this.atalho});
+
+  /// Título de um grupo de itens (não clica).
+  const _ItemMenu.secao(this.rotulo)
+      : valor = null,
+        ativo = false,
+        icone = null,
+        atalho = null;
+  final T? valor;
   final String rotulo;
   final bool ativo;
   final IconData? icone;
   final String? atalho;
+  double get altura => valor == null ? 26 : 34;
 }
 
 /// Ícone de cada componente (inspetor, hierarquia e janela "Adicionar recurso").
@@ -441,6 +453,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   late final Arrumacao arr;
   bool _arrastandoBarra = false;
 
+  /// Cenas abertas em abas (só apresentação; o documento em edição é sempre a cena atual).
+  final List<String> cenasAbertas = [];
+
   /// Painel da esquerda: objetos (false) ou arquivos (true).
   bool abaArquivos = false;
 
@@ -732,8 +747,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return [
       _secao('Sprite'),
       Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Text(sp.arquivo, style: mono(11, Cores.texto)),
+        padding: const EdgeInsets.only(bottom: 6),
+        child: GestureDetector(
+          key: const ValueKey('ver-sprite'),
+          onTap: () => _verImagem(sp.arquivo),
+          child: Row(children: [
+            Miniatura('${ed.projetoTexto(1)}/assets/${sp.arquivo}', lado: 56),
+            const SizedBox(width: 8),
+            Expanded(child: Text(sp.arquivo, style: mono(11, Cores.texto))),
+          ]),
+        ),
       ),
       Row(children: [
         Botao('Trocar…', onPressed: habil ? () => _definirSprite(s) : null),
@@ -1203,9 +1226,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Menu de contexto no estilo do editor: posição fixa no ponto do clique, dentro da janela. O `Material` dá o
   /// estilo de texto certo (sem ele o Flutter sublinha tudo de amarelo).
-  Future<T?> _menuContexto<T>(Offset pos, List<_ItemMenu<T>> itens, {double largura = 230}) {
+  Future<T?> _menuContexto<T>(Offset pos, List<_ItemMenu<T>> itens, {double largura = 250}) {
     final tela = MediaQuery.of(context).size;
-    final alt = (itens.length * 30.0 + 10).clamp(0.0, tela.height).toDouble();
+    final alt = (itens.fold<double>(10, (s, i) => s + i.altura)).clamp(0.0, tela.height).toDouble();
     final x = pos.dx.clamp(0.0, (tela.width - largura).clamp(0.0, tela.width)).toDouble();
     final y = pos.dy.clamp(0.0, (tela.height - alt).clamp(0.0, tela.height)).toDouble();
     return showGeneralDialog<T>(
@@ -1227,35 +1250,44 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Cores.linha)),
             child: ListView(
               padding: const EdgeInsets.symmetric(vertical: 4),
-              itemExtent: 30,
               children: [
                 for (final it in itens)
-                  InkWell(
-                    hoverColor: Cores.sobre,
-                    onTap: it.ativo ? () => Navigator.of(ctx).pop(it.valor) : null,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(children: [
-                        SizedBox(
-                          width: 24,
-                          child: it.icone == null
-                              ? null
-                              : Align(
-                                  alignment: Alignment.centerLeft,
-                                  child: Icon(it.icone, size: 15, color: it.ativo ? Cores.texto : Cores.fraco),
-                                ),
-                        ),
-                        Expanded(
-                          child: Text(
-                            it.rotulo,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 12.5, color: it.ativo ? Cores.texto : Cores.fraco),
+                  if (it.valor == null)
+                    Container(
+                      height: it.altura,
+                      alignment: Alignment.bottomLeft,
+                      padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                      child: Text(it.rotulo.toUpperCase(), overflow: TextOverflow.ellipsis, style: rotulo()),
+                    )
+                  else
+                    InkWell(
+                      hoverColor: Cores.sobre,
+                      onTap: it.ativo ? () => Navigator.of(ctx).pop(it.valor) : null,
+                      child: Container(
+                        height: it.altura,
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Row(children: [
+                          SizedBox(
+                            width: 28,
+                            child: it.icone == null
+                                ? null
+                                : Align(
+                                    alignment: Alignment.centerLeft,
+                                    child: Icon(it.icone, size: 17, color: it.ativo ? Cores.acento : Cores.fraco),
+                                  ),
                           ),
-                        ),
-                        if (it.atalho != null) Text(it.atalho!, style: mono(10, Cores.fraco)),
-                      ]),
+                          Expanded(
+                            child: Text(
+                              it.rotulo,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 13, color: it.ativo ? Cores.texto : Cores.fraco),
+                            ),
+                          ),
+                          if (it.atalho != null) Text(it.atalho!, style: mono(10, Cores.fraco)),
+                        ]),
+                      ),
                     ),
-                  ),
               ],
             ),
           ),
@@ -1264,11 +1296,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
+  /// Converte uma posição da janela para a do editor (que pode estar ampliado).
+  Offset _local(Offset global) => (Navigator.of(context).context.findRenderObject()! as RenderBox).globalToLocal(global);
+
   Future<void> _menuDe(int id, Offset pos) async {
     if (previa) return;
     _selecionarId(id);
     final tem = ed.pai(id) != 0;
     final r = await _menuContexto<String>(pos, [
+      _ItemMenu.secao(_nomeDe(id)),
       _ItemMenu('novo', 'Adicionar filho…', icone: Icons.add),
       _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
       _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
@@ -1399,6 +1435,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       cenas = ed.cenas();
       final atual = ed.cenaAtual;
       if (cenaSel == null || !cenas.any((c) => c.nome == cenaSel)) cenaSel = atual;
+      cenasAbertas.removeWhere((n) => !cenas.any((c) => c.nome == n));
+      if (atual.isNotEmpty && !cenasAbertas.contains(atual)) cenasAbertas.add(atual);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
@@ -1452,6 +1490,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (aberta && !await _podeDescartar('renomear a cena “$de”')) return;
     try {
       ed.cenaRenomear(de, para, forcar: aberta && ed.alterado);
+      final k = cenasAbertas.indexOf(de);
+      if (k >= 0) cenasAbertas[k] = para;
       if (aberta) {
         _depoisDeTrocar();
       } else {
@@ -1957,7 +1997,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             cor: Cores.fraco,
             onPressed: () {
               final caixa = c.findRenderObject()! as RenderBox;
-              _menuBarra(caixa.localToGlobal(Offset(0, caixa.size.height)));
+              _menuBarra(_local(caixa.localToGlobal(Offset(0, caixa.size.height))));
             },
           ),
         );
@@ -2090,17 +2130,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final livre = !previa;
     final projeto = ed.projetoAtivo;
     final acao = await _menuContexto<String>(const Offset(6, 44), [
+      _ItemMenu.secao('Arquivo'),
       if (!projeto) ...[
         _ItemMenu('novo', 'Novo', ativo: livre, icone: Icons.note_add_outlined, atalho: 'Ctrl+N'),
         _ItemMenu('abrir', 'Abrir…', ativo: livre, icone: Icons.folder_open, atalho: 'Ctrl+O'),
       ],
       _ItemMenu('salvar', 'Salvar', ativo: livre, icone: Icons.save_outlined, atalho: 'Ctrl+S'),
       if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre, icone: Icons.save_as_outlined),
+      _ItemMenu.secao('Jogo'),
       _ItemMenu('jogo', 'Configurar jogo…', ativo: livre, icone: Icons.tune),
       _ItemMenu('tela', 'Tela e controles…', ativo: livre, icone: Icons.smartphone),
       _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
       _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado', icone: Icons.speed),
+      _ItemMenu.secao('Aparência'),
       _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}', icone: Icons.palette_outlined),
+      _ItemMenu('escala', 'Tamanho da interface…', icone: Icons.zoom_in),
       _ItemMenu('barra', 'Barra de ferramentas…', icone: Icons.view_sidebar_outlined),
       if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre, icone: Icons.logout),
     ]);
@@ -2126,9 +2170,22 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         setState(() => hudPlay = !hudPlay);
       case 'tema':
         await _escolherTema();
+      case 'escala':
+        await _escolherEscala();
       case 'fechar':
         _fecharProjeto();
     }
+  }
+
+  Future<void> _escolherEscala() async {
+    final v = await _menuContexto<double>(const Offset(6, 44), [
+      _ItemMenu.secao('Tamanho da interface'),
+      for (final e in escalas) _ItemMenu(e.$1, e.$2, icone: e.$1 == arr.escala ? Icons.check : null),
+    ]);
+    if (v == null || !mounted) return;
+    setState(() => arr.escala = v);
+    escalaEscolhida.value = v;
+    arr.gravar(_arquivoArrumacao);
   }
 
   Future<void> _escolherTema() async {
@@ -2149,7 +2206,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Builder(
               builder: (c) => _icone('cena-acoes', Icons.more_horiz, () {
                 final caixa = c.findRenderObject()! as RenderBox;
-                _menuCena(caixa.localToGlobal(Offset(0, caixa.size.height)));
+                _menuCena(_local(caixa.localToGlobal(Offset(0, caixa.size.height))));
               }),
             ),
           ]),
@@ -2157,17 +2214,30 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         for (final x in cenas) _linhaCena(x),
       ]);
 
+  Future<void> _irParaCena(String nome) async {
+    if (aba != null) setState(() => aba = null);
+    await _cenaAbrir(nome);
+  }
+
+  /// Fecha a aba de uma cena; se for a atual, abre a vizinha antes (com o aviso de não salvo).
+  Future<void> _fecharCena(String nome) async {
+    if (cenasAbertas.length < 2) return;
+    if (nome == ed.cenaAtual) {
+      final k = cenasAbertas.indexOf(nome);
+      await _cenaAbrir(cenasAbertas[k == 0 ? 1 : k - 1]);
+      if (!mounted || ed.cenaAtual == nome) return;
+    }
+    setState(() => cenasAbertas.remove(nome));
+  }
+
   Widget _linhaCena(Cena x) {
     final s = x.nome == cenaSel;
     return Listener(
       onPointerDown: (_) => setState(() => cenaSel = x.nome),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () {
-          if (aba != null) setState(() => aba = null);
-        },
-        onDoubleTap: () => _cenaAbrir(x.nome),
-        onSecondaryTapDown: (d) => _menuCena(d.globalPosition),
+        onTap: () => _irParaCena(x.nome),
+        onSecondaryTapDown: (d) => _menuCena(_local(d.globalPosition)),
         child: Container(
           height: 28,
           color: s ? Cores.selecao : Colors.transparent,
@@ -2294,7 +2364,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       },
       child: GestureDetector(
         onDoubleTap: () => _renomear(id),
-        onSecondaryTapDown: (d) => _menuDe(id, d.globalPosition),
+        onSecondaryTapDown: (d) => _menuDe(id, _local(d.globalPosition)),
         child: arrastavel,
       ),
     );
@@ -2595,8 +2665,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: Row(children: [
-          item('aba-cena', Icons.movie_filter_outlined, ed.projetoAtivo ? ed.cenaAtual : 'cena', aba == null,
-              () => setState(() => aba = null)),
+          if (!ed.projetoAtivo)
+            item('aba-cena', Icons.movie_filter_outlined, 'cena', aba == null, () => setState(() => aba = null)),
+          for (final n in cenasAbertas)
+            item('cena-aba-$n', Icons.movie_filter_outlined, n, aba == null && n == ed.cenaAtual, () => _irParaCena(n),
+                aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
           for (final a in abertos)
             item('aba-${a.nome}', Icons.code, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
                 () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
@@ -2650,6 +2723,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ]),
       );
 
+  Future<void> _verImagem(String rel) async {
+    final usar = await showDialog<bool>(
+      context: context,
+      builder: (_) =>
+          DialogoImagem(caminho: '${ed.projetoTexto(1)}/assets/$rel', nome: rel, podeUsar: sel != null && !previa),
+    );
+    final s = sel;
+    if (usar != true || !mounted || s == null || previa) return;
+    _tentar(() => ed.spriteDefinir(s, rel), nomesTambem: true);
+  }
+
   Widget _painelEsquerdo() {
     if (!abaArquivos) return _hierarquia();
     if (!ed.projetoAtivo) {
@@ -2668,7 +2752,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       scriptAberto: aba,
       aoNovoScript: _novoScript,
       aoAbrirScript: _abrirScript,
-      aoUsarImagem: sel == null || previa ? null : (i) => _tentar(() => ed.spriteDefinir(sel!, i), nomesTambem: true),
+      raiz: ed.projetoTexto(1),
+      aoVerImagem: _verImagem,
       aoImportar: _importarArquivo,
     );
   }

@@ -1,0 +1,252 @@
+// Editor de script em aba: cores para Rhai, números de linha, recuo automático e uma ajuda com trechos prontos.
+// Só edita texto; quem grava é a tela do editor.
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import 'interface.dart';
+import 'tema.dart';
+
+const double _alturaLinha = 20;
+const double _fonte = 14;
+
+/// Controlador de texto que pinta o Rhai.
+class ControleRhai extends TextEditingController {
+  ControleRhai({super.text});
+
+  static final _pedacos = RegExp(
+    r'(//[^\n]*)'
+    r'|("(?:\\.|[^"\\\n])*")'
+    r'|\b(fn|let|const|if|else|for|in|while|loop|return|break|continue|true|false|switch)\b'
+    r'|\b(e|math|dados)\b(?=[.\[])'
+    r'|\b(\d+(?:\.\d+)?)\b',
+  );
+
+  @override
+  TextSpan buildTextSpan({required BuildContext context, TextStyle? style, required bool withComposing}) {
+    final claro = temaAtual.value.claro;
+    final cores = <Color>[
+      Cores.fraco, // comentário
+      claro ? const Color(0xFF2E7D32) : const Color(0xFF9CD67A), // texto
+      claro ? const Color(0xFF7B2FA8) : const Color(0xFFC792EA), // palavra da linguagem
+      claro ? const Color(0xFF0D62B0) : const Color(0xFF6CC4F5), // e, math, dados
+      Cores.acento, // número
+    ];
+    final partes = <TextSpan>[];
+    var fim = 0;
+    for (final m in _pedacos.allMatches(text)) {
+      if (m.start > fim) partes.add(TextSpan(text: text.substring(fim, m.start)));
+      var cor = Cores.texto;
+      for (var g = 1; g <= cores.length; g++) {
+        if (m.group(g) != null) cor = cores[g - 1];
+      }
+      partes.add(TextSpan(text: m.group(0), style: TextStyle(color: cor)));
+      fim = m.end;
+    }
+    if (fim < text.length) partes.add(TextSpan(text: text.substring(fim)));
+    return TextSpan(style: style, children: partes);
+  }
+}
+
+/// Um script aberto numa aba: o texto em edição e o que está gravado no disco.
+class ScriptAberto {
+  ScriptAberto(this.nome, String texto)
+      : controle = ControleRhai(text: texto),
+        gravado = texto;
+  final String nome;
+  final ControleRhai controle;
+  String gravado;
+  bool get alterado => controle.text != gravado;
+}
+
+/// Ao apertar Enter, mantém o recuo da linha de cima (e recua mais depois de `{`).
+class _RecuoAutomatico extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue antes, TextEditingValue depois) {
+    final i = depois.selection.baseOffset;
+    if (!depois.selection.isCollapsed || i <= 0 || depois.text.length != antes.text.length + 1) return depois;
+    if (depois.text[i - 1] != '\n') return depois;
+    final inicio = i < 2 ? 0 : depois.text.lastIndexOf('\n', i - 2) + 1;
+    final linha = depois.text.substring(inicio, i - 1);
+    var recuo = linha.substring(0, linha.length - linha.trimLeft().length);
+    if (linha.trimRight().endsWith('{')) recuo += '  ';
+    return TextEditingValue(
+      text: depois.text.replaceRange(i, i, recuo),
+      selection: TextSelection.collapsed(offset: i + recuo.length),
+    );
+  }
+}
+
+/// Trechos prontos da ajuda: título, explicação e o código que entra no cursor.
+const trechos = <(String, String, String)>[
+  ('Ao começar', 'roda uma vez', 'fn ao_iniciar(e) {\n}\n'),
+  ('Todo passo', 'roda o tempo todo; dt em segundos', 'fn a_cada_passo(e, dt) {\n}\n'),
+  ('Ao bater', 'quando encosta em outro objeto', 'fn ao_colidir(e, outro) {\n}\n'),
+  ('Andar', 'segue as setas ou o joystick', 'e.vx = e.entrada_x * 150.0;\ne.vy = e.entrada_y * 150.0;\n'),
+  ('Botão de ação', 'só quando o botão está apertado', 'if e.acao {\n}\n'),
+  ('Somar numa variável', 'pontos, moedas, madeira', 'e.somar("pontos", 1);\n'),
+  ('Ler uma variável', 'para usar numa condição', 'if e.ler("pontos") >= 10 {\n}\n'),
+  ('Tocar som', 'nome cadastrado nos sons do jogo', 'e.emitir("moeda");\n'),
+  ('Piscar', 'por meio segundo', 'e.piscar(0.5);\n'),
+  ('Sumir', 'remove o objeto', 'e.destruir();\n'),
+  ('Criar cópia', 'copia o objeto chamado "modelo"', 'e.clonar("modelo", e.x, e.y);\n'),
+  ('Número sorteado', 'entre 1 e 10', 'let n = math.random(1, 10);\n'),
+];
+
+class EditorScript extends StatefulWidget {
+  const EditorScript({super.key, required this.script, required this.aoSalvar, required this.aoMudar});
+  final ScriptAberto script;
+  final VoidCallback aoSalvar;
+  final VoidCallback aoMudar;
+  @override
+  State<EditorScript> createState() => _EditorScriptState();
+}
+
+class _EditorScriptState extends State<EditorScript> {
+  final ScrollController _rolagem = ScrollController();
+  final ScrollController _numeros = ScrollController();
+  final FocusNode _foco = FocusNode();
+  bool _ajuda = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _rolagem.addListener(() {
+      if (_numeros.hasClients) _numeros.jumpTo(_rolagem.offset);
+    });
+  }
+
+  @override
+  void dispose() {
+    _rolagem.dispose();
+    _numeros.dispose();
+    _foco.dispose();
+    super.dispose();
+  }
+
+  void _inserir(String t) {
+    final c = widget.script.controle;
+    final s = c.selection;
+    final ini = s.isValid ? s.start : c.text.length;
+    final fim = s.isValid ? s.end : c.text.length;
+    c.value = TextEditingValue(
+      text: c.text.replaceRange(ini, fim, t),
+      selection: TextSelection.collapsed(offset: ini + t.length),
+    );
+    _foco.requestFocus();
+    widget.aoMudar();
+  }
+
+  Widget _campo() => LayoutBuilder(builder: (context, c) {
+        final maior = widget.script.controle.text.split('\n').fold<int>(0, (m, l) => math.max(m, l.length));
+        final largura = math.max(c.maxWidth, maior * _fonte * 0.62 + 60);
+        return SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: SizedBox(
+            width: largura,
+            height: c.maxHeight,
+            child: CallbackShortcuts(
+              bindings: {
+                const SingleActivator(LogicalKeyboardKey.keyS, control: true): widget.aoSalvar,
+                const SingleActivator(LogicalKeyboardKey.tab): () => _inserir('  '),
+              },
+              child: TextField(
+                key: const ValueKey('texto-script'),
+                controller: widget.script.controle,
+                focusNode: _foco,
+                scrollController: _rolagem,
+                autofocus: true,
+                maxLines: null,
+                expands: true,
+                textAlignVertical: TextAlignVertical.top,
+                style: mono(_fonte, Cores.texto),
+                strutStyle: const StrutStyle(fontSize: _fonte, height: _alturaLinha / _fonte, forceStrutHeight: true),
+                inputFormatters: [_RecuoAutomatico()],
+                decoration: const InputDecoration(
+                    isCollapsed: true, border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
+                onChanged: (_) => widget.aoMudar(),
+              ),
+            ),
+          ),
+        );
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final linhas = '\n'.allMatches(widget.script.controle.text).length + 1;
+    return Material(
+      color: Cores.campo,
+      child: Column(children: [
+        Container(
+          height: 36,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
+          child: Row(children: [
+            Expanded(
+              child: Text('scripts/${widget.script.nome}  ·  Rhai  ·  $linhas linhas',
+                  overflow: TextOverflow.ellipsis, style: mono(11.5, Cores.fraco)),
+            ),
+            BotaoIcone(Icons.help_outline,
+                key: const ValueKey('ajuda-script'),
+                dica: 'Trechos prontos',
+                nome: 'Ajuda',
+                ativo: _ajuda,
+                onPressed: () => setState(() => _ajuda = !_ajuda)),
+            const SizedBox(width: 4),
+            BotaoIcone(Icons.save_outlined,
+                key: const ValueKey('salvar-script'),
+                dica: 'Salvar script (Ctrl+S)',
+                nome: 'Salvar script',
+                onPressed: widget.script.alterado ? widget.aoSalvar : null),
+          ]),
+        ),
+        Expanded(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Container(
+              width: 48,
+              color: Cores.painel,
+              padding: const EdgeInsets.only(top: 12),
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                child: ListView.builder(
+                  controller: _numeros,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: const EdgeInsets.only(bottom: 200),
+                  itemExtent: _alturaLinha,
+                  itemCount: linhas,
+                  itemBuilder: (_, i) => Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Text('${i + 1}', textAlign: TextAlign.right, style: mono(12, Cores.fraco)),
+                  ),
+                ),
+              ),
+            ),
+            Expanded(child: _campo()),
+            if (_ajuda)
+              Container(
+                width: 220,
+                decoration: BoxDecoration(color: Cores.painel, border: Border(left: BorderSide(color: Cores.linha))),
+                child: ListView(children: [
+                  const TituloPainel('Clique para inserir'),
+                  for (final t in trechos)
+                    InkWell(
+                      key: ValueKey('trecho-${t.$1}'),
+                      hoverColor: Cores.sobre,
+                      onTap: () => _inserir(t.$3),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(t.$1, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                          Text(t.$2, style: TextStyle(fontSize: 11, color: Cores.fraco)),
+                        ]),
+                      ),
+                    ),
+                ]),
+              ),
+          ]),
+        ),
+      ]),
+    );
+  }
+}

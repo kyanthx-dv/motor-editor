@@ -76,6 +76,12 @@ void main() {
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
     await foto('4c-arquivos');
+    await t.tap(find.byKey(const ValueKey('script-novo')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'heroi');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await foto('4d-script');
 
     final ed = EditorNativo.abrirBiblioteca(caminho: lib);
     ed.abrir('test/cena-jogo.json');
