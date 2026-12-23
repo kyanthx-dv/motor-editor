@@ -16,6 +16,7 @@ const modelosComponente = <(String, String, String)>[
     'animação da folha de sprites',
     '{"atual": "andar", "animacoes": {"andar": {"linha": 0, "quadros": 4, "fps": 8}}}'
   ),
+  ('vida', 'pontos de vida, dano e cura', '{"atual": 100, "max": 100}'),
   ('Script', 'comportamento em Rhai', '{"arquivo": "scripts/meu_script.rhai"}'),
   ('IA', 'inimigo que persegue, foge ou patrulha', '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}'),
   ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),

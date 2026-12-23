@@ -233,7 +233,9 @@ class CampoNum extends StatefulWidget {
     this.habilitado = true,
     this.min,
     this.max,
+    this.largura,
   });
+  final double? largura;
   final String rotulo;
   final double valor;
   final void Function(double) onValor;
@@ -290,7 +292,7 @@ class _CampoNumState extends State<CampoNum> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 3),
         child: Row(children: [
-          SizedBox(width: widget.rotulo.length > 2 ? 46 : 16, child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
+          SizedBox(width: widget.largura ?? (widget.rotulo.length > 2 ? 46 : 16), child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
           Expanded(
             child: TextField(
               controller: _c,
@@ -308,7 +310,10 @@ class _CampoNumState extends State<CampoNum> {
 
 /// Campo de texto (nome): aplica ao sair do campo ou com Enter.
 class CampoTexto extends StatefulWidget {
-  const CampoTexto({super.key, required this.rotulo, required this.valor, required this.onValor, this.habilitado = true});
+  const CampoTexto(
+      {super.key, required this.rotulo, required this.valor, required this.onValor, this.habilitado = true, this.permiteVazio = false, this.largura = 42});
+  final bool permiteVazio;
+  final double largura;
   final String rotulo;
   final String valor;
   final void Function(String) onValor;
@@ -344,7 +349,7 @@ class _CampoTextoState extends State<CampoTexto> {
 
   void _aplicar() {
     final t = _c.text;
-    if (t.isEmpty) {
+    if (t.isEmpty && !widget.permiteVazio) {
       _c.text = widget.valor;
       return;
     }
@@ -355,7 +360,7 @@ class _CampoTextoState extends State<CampoTexto> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Row(children: [
-          SizedBox(width: 42, child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
+          SizedBox(width: widget.largura, child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
           Expanded(
             child: TextField(
               controller: _c,

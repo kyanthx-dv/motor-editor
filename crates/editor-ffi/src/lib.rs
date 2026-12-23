@@ -1433,6 +1433,7 @@ pub unsafe extern "C" fn ef_definir_pai(e: *mut Editor, id: u64, pai: u64) -> c_
 /// | 8  | importa arquivo (categoria sons/fontes/scripts)       | categoria    | caminho    | caminho em assets/ |
 /// | 9  | `Sprite.quadro` (`b` vazio remove)                    | "w,h" ou ""  | -          | -                  |
 /// | 11 | cria um script novo (recusa nome existente)           | nome         | texto      | -                  |
+/// | 12 | cria um mapa (entidade sem retângulo)                 | JSON `Tiles` | -          | id novo            |
 /// | 10 | lê o `Sprite.quadro`                                  | -            | -          | "w,h" ou vazio     |
 ///
 /// # Safety
@@ -1524,6 +1525,10 @@ pub unsafe extern "C" fn ef_avancado(
                     .map(|(w, h)| format!("{w},{h}"))
                     .unwrap_or_default(),
             ),
+            12 => {
+                let v = json(a)?;
+                Some(editar(ed, |d| d.criar_mapa(v))?.to_string())
+            }
             _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
         };
         if let Some(t) = saida {

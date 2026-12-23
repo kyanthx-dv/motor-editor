@@ -371,6 +371,9 @@ class EditorNativo {
       a,
       (pa, na) => _comTexto(b, (pb, nb) => _avancado(_h, op, id, pa, na, pb, nb, d, l))));
 
+  /// Cria um mapa de tiles (entidade sem retângulo) e devolve o id.
+  int criarMapa(String tilesJson) => int.parse(avancado(12, a: tilesJson));
+
   /// Componentes que o painel da entidade não edita campo a campo, como texto JSON.
   String componentesJson(int id) => avancado(0, id: id);
   void definirComponente(int id, String nome, String json) => avancado(1, id: id, a: nome, b: json);

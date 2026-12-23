@@ -305,6 +305,23 @@ impl Documento {
         Ok(id)
     }
 
+    /// Cria uma entidade só com `Transform` em `(0, 0)` e o componente `Tiles` dado: um mapa não tem retângulo
+    /// (ele apareceria no jogo). Devolve o id novo.
+    pub fn criar_mapa(&mut self, tiles: Value) -> R<u64> {
+        if !tiles.is_object() {
+            return Err("Tiles precisa ser um objeto".into());
+        }
+        let id = self.proximo_id();
+        self.ents_mut().push(json!({
+            "id": id,
+            "nome": "mapa",
+            "Transform": { "x": 0, "y": 0 },
+            "Tiles": tiles,
+        }));
+        self.tocou();
+        Ok(id)
+    }
+
     /// Apaga a entidade e, em cascata, as que dependem dela (`Pai.id`). Devolve os ids apagados.
     pub fn apagar(&mut self, id: u64) -> R<Vec<u64>> {
         if !self.ents().iter().any(|e| Self::id_de(e) == Some(id)) {

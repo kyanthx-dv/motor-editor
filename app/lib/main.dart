@@ -13,11 +13,13 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
 import 'avancado.dart';
+import 'campos.dart';
 import 'codigo.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
 import 'mapa.dart';
+import 'pintar.dart';
 import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
@@ -133,6 +135,9 @@ const _iconesComponente = <String, IconData>{
   'Script': Icons.code,
   'IA': Icons.psychology_outlined,
   'Coletavel': Icons.paid_outlined,
+  'vida': Icons.favorite_outline,
+  'Tiles': Icons.grid_on,
+  'Prop': Icons.park_outlined,
 };
 
 /// Objetos prontos da janela "Criar objeto": nome, tamanho, cor e componentes (todos conferidos pelo runtime).
@@ -415,6 +420,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Map<int, MapaTiles> mapas = {};
   final Map<int, InfoSprite> decor = {};
   bool porY = false, verDecoracao = false;
+
+  /// Pintura do mapa: id do mapa, `Tiles` em edição, item da paleta (0 = borracha), balde e a última célula do traço.
+  int? pintando;
+  Map<String, dynamic>? _tiles;
+  int pincel = 1;
+  bool comBalde = false;
+  (int, int)? _traco;
+  bool get _pintura => pintando != null && sel == pintando && !previa && mapas.containsKey(pintando) && _tiles != null;
   final Map<String, ui.Image> imagens = {};
   final Set<String> _lendo = {};
   String _raizImagens = '';
@@ -519,6 +532,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _atualizar({bool nomesTambem = false}) {
+    if (pintando != null && sel != pintando) {
+      pintando = null;
+      _tiles = null;
+    }
     try {
       quadro = previa ? ed.itensPrevia() : ed.itensDocumento();
       if (nomesTambem && !previa) {
@@ -531,6 +548,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         final q = quadro!;
         final vivos = {for (var i = 0; i < q.n; i++) q.id(i)};
         extras.removeWhere((x) => !vivos.contains(x));
+      }
+      // Desfazer/refazer também mudam o mapa em pintura.
+      if (nomesTambem && pintando != null && !previa && _traco == null) {
+        _tiles = mapas.containsKey(pintando) ? _lerTiles(pintando!) : null;
+        final n = (_tiles?['paleta'] as List?)?.length ?? 0;
+        if (pincel > n) pincel = n;
       }
       final s = sel;
       prop = (s != null && !previa) ? ed.propriedades(s) : null;
@@ -870,6 +893,147 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _definirQuadro(int s, int w, int h) =>
       _tentar(() => ed.spriteQuadro(s, (w > 0 && h > 0) ? w : null, (w > 0 && h > 0) ? h : null), nomesTambem: true);
 
+  // ---------- pintar o mapa ----------
+
+  Map<String, dynamic>? _lerTiles(int id) {
+    final t = _objetoJson(ed.componentesJson(id))['Tiles'];
+    return MapaTiles.de(t) == null ? null : t as Map<String, dynamic>;
+  }
+
+  /// Liga a pintura no mapa selecionado, no primeiro da cena ou num mapa novo.
+  void _pintarMapa() {
+    if (previa || !ed.projetoAtivo) return;
+    if (_pintura) return _concluirPintura();
+    try {
+      var id = (sel != null && mapas.containsKey(sel)) ? sel : (mapas.isEmpty ? null : mapas.keys.first);
+      if (id == null) {
+        id = ed.criarMapa(jsonEncode(mapaNovo()));
+        extras.clear();
+        sel = id;
+        _atualizar(nomesTambem: true);
+      }
+      _tiles = _lerTiles(id);
+      if (_tiles == null) return _msg('Este mapa está incompleto: confira o componente Tiles.', erro: true);
+      extras.clear();
+      sel = id;
+      pintando = id;
+      pincel = 1;
+      _atualizar();
+      _focoVp.requestFocus();
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+  }
+
+  void _concluirPintura() => setState(() {
+        pintando = null;
+        _tiles = null;
+        _traco = null;
+      });
+
+  (int, int) _celula(Offset mundo) {
+    final m = mapas[pintando]!;
+    final p = ed.propriedades(pintando!);
+    return (((mundo.dx - p.x) / m.tamanho).floor(), ((mundo.dy - p.y) / m.tamanho).floor());
+  }
+
+  /// Grava o `Tiles` em edição no documento e no desenho.
+  void _gravarTiles() {
+    ed.definirComponente(pintando!, 'Tiles', jsonEncode(_tiles));
+    mapas[pintando!] = MapaTiles.de(_tiles)!;
+  }
+
+  void _pintarAte(Offset mundo) {
+    final atual = _celula(mundo);
+    var mudou = false;
+    if (comBalde) {
+      mudou = balde(_tiles!, atual, pincel);
+    } else {
+      for (final c in linhaDeCelulas(_traco ?? atual, atual)) {
+        mudou = pintarCelula(_tiles!, c, pincel) || mudou;
+      }
+    }
+    _traco = atual;
+    if (mudou) _gravarTiles();
+    _atualizar();
+  }
+
+  void _alternarSolido() => _tentar(() {
+        final item = (_tiles!['paleta'] as List)[pincel - 1] as Map;
+        item['solido'] = item['solido'] != true;
+        _gravarTiles();
+      });
+
+  Future<void> _novoTile() async {
+    final opcao = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogoEscolha(titulo: 'Novo tile', opcoes: [
+        Opcao('imagem', 'Da imagem…', 'um quadro de uma imagem de tiles (PNG)', 'Imagem', Icons.image_outlined),
+        for (final c in const [
+          ('Verde', [86, 150, 72]),
+          ('Marrom', [150, 111, 74]),
+          ('Areia', [222, 201, 137]),
+          ('Azul', [61, 120, 196]),
+          ('Cinza', [112, 116, 128]),
+          ('Vermelho', [190, 70, 60]),
+          ('Preto', [30, 32, 40]),
+          ('Branco', [230, 232, 238]),
+        ])
+          Opcao(c.$2.join(','), c.$1, 'cor lisa', 'Cores', Icons.square, cor: Color.fromARGB(255, c.$2[0], c.$2[1], c.$2[2])),
+      ]),
+    );
+    if (opcao == null || !mounted || !_pintura) return;
+    final Map<String, dynamic> item;
+    Map<String, dynamic>? tileset = _tiles!['tileset'] as Map<String, dynamic>?;
+    if (opcao != 'imagem') {
+      item = {'cor': [for (final n in opcao.split(',')) int.parse(n)]};
+    } else {
+      final rel = tileset?['arquivo'] as String? ?? await _pedirAsset();
+      if (rel == null || !mounted || !_pintura) return;
+      final raiz = ed.projetoTexto(1);
+      await _carregarImagem(raiz, rel);
+      final img = imagens[rel];
+      if (!mounted || !_pintura) return;
+      if (img == null) return _msg('Não foi possível ler a imagem $rel.', erro: true);
+      final r = await showDialog<((int, int), int)>(
+        context: context,
+        builder: (_) => DialogoQuadro(imagem: img, lado: (tileset?['w'] as num?)?.toInt() ?? 16, ladoFixo: tileset != null),
+      );
+      if (r == null || !mounted || !_pintura) return;
+      tileset ??= {'arquivo': rel, 'w': r.$2, 'h': r.$2};
+      item = {'quadro': [r.$1.$1, r.$1.$2]};
+    }
+    _tentar(() {
+      if (tileset != null) _tiles!['tileset'] = tileset;
+      (_tiles!['paleta'] as List).add(item);
+      _gravarTiles();
+      pincel = (_tiles!['paleta'] as List).length;
+    });
+  }
+
+  /// Contorno do mapa e da célula sob o mouse, em coordenadas do mundo.
+  (Rect, Rect?) _guiaPintura() {
+    final m = mapas[pintando]!;
+    final p = ed.propriedades(pintando!);
+    final area = Rect.fromLTWH(p.x, p.y, m.colunas * m.tamanho, m.linhas * m.tamanho);
+    final c = _celula(cursor);
+    final dentro = c.$1 >= 0 && c.$2 >= 0 && c.$1 < m.colunas && c.$2 < m.linhas;
+    return (area, dentro ? Rect.fromLTWH(p.x + c.$1 * m.tamanho, p.y + c.$2 * m.tamanho, m.tamanho, m.tamanho) : null);
+  }
+
+  Widget _barraPintura() => BarraPintura(
+        mapa: mapas[pintando]!,
+        imagem: imagens[mapas[pintando]!.arquivo],
+        pincel: pincel,
+        comBalde: comBalde,
+        solidos: [for (final p in _tiles!['paleta'] as List) p is Map && p['solido'] == true],
+        aoEscolher: (v) => setState(() => pincel = v),
+        aoBalde: () => setState(() => comBalde = !comBalde),
+        aoSolido: _alternarSolido,
+        aoNovoTile: _novoTile,
+        aoConcluir: _concluirPintura,
+      );
+
   // ---------- modo avançado ----------
 
   Map<String, dynamic> _objetoJson(String t) {
@@ -892,7 +1056,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           margin: const EdgeInsets.only(bottom: 4),
           padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
           decoration: BoxDecoration(color: Cores.fundo, borderRadius: BorderRadius.circular(8)),
-          child: Row(children: [
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
             Icon(_iconesComponente[e.key] ?? Icons.extension_outlined, size: 17, color: Cores.acento),
             const SizedBox(width: 8),
             Expanded(
@@ -915,6 +1080,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 dica: 'Remover ${e.key}',
                 onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key), nomesTambem: true) : null),
           ]),
+          if (temFormulario(e.key) && (e.value is Map || e.value is List))
+            Padding(
+              padding: const EdgeInsets.only(right: 6, top: 2),
+              child: FormComponente(
+                key: ValueKey('form-$s-${e.key}'),
+                chave: '$s-${e.key}',
+                nome: e.key,
+                valor: e.value as Object,
+                habilitado: habil,
+                posicao: prop == null ? (0, 0) : (prop!.x, prop!.y),
+                scripts: e.key == 'Script' ? _scriptsDoProjeto() : const [],
+                onMudar: (v) => _tentar(() => ed.definirComponente(s, e.key, jsonEncode(v)), nomesTambem: true),
+              ),
+            ),
+          ]),
         ),
       if (comps.isEmpty) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       const SizedBox(height: 4),
@@ -924,6 +1104,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           nome: 'Adicionar recurso',
           onPressed: habil ? () => _novoComponente(s, comps.keys.toSet()) : null),
     ];
+  }
+
+  List<String> _scriptsDoProjeto() {
+    if (!ed.projetoAtivo) return const [];
+    try {
+      return ed.scripts();
+    } on ErroEditor {
+      return const [];
+    }
   }
 
   String? _arquivoDoScript(Object? v) {
@@ -960,7 +1149,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   m.$1,
                   m.$2,
                   const {'Body': 'Física', 'Controller': 'Comportamento', 'IA': 'Comportamento', 'Script': 'Comportamento',
-                        'Coletavel': 'Comportamento'}[m.$1] ??
+                        'Coletavel': 'Comportamento', 'vida': 'Comportamento'}[m.$1] ??
                       'Aparência e nomes',
                   _iconesComponente[m.$1] ?? Icons.extension_outlined),
         ],
@@ -969,7 +1158,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (nome == null || !mounted || previa) return;
     final m = modelosComponente.firstWhere((x) => x.$1 == nome);
     _tentar(() => ed.definirComponente(s, nome, m.$3), nomesTambem: true);
-    await _editarComponente(s, nome, jsonDecode(m.$3));
+    if (!temFormulario(nome)) await _editarComponente(s, nome, jsonDecode(m.$3));
   }
 
   /// Diálogo "Jogo": variáveis, regras, HUD, sons, música e outras chaves de `estado` da cena.
@@ -1902,6 +2091,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _esc() {
+    if (_pintura) return _concluirPintura();
     if (previa) return;
     sel = null;
     extras.clear();
@@ -1923,6 +2113,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _focoVp.requestFocus();
     if ((e.buttons & (kMiddleMouseButton | kSecondaryMouseButton)) != 0) {
       _panning = true;
+      return;
+    }
+    if ((e.buttons & kPrimaryButton) != 0 && _pintura) {
+      _tentar(() {
+        ed.iniciarHistorico();
+        _traco = null;
+        _pintarAte(_mundo(e.localPosition));
+      });
       return;
     }
     if ((e.buttons & kPrimaryButton) != 0 && !previa) {
@@ -1971,7 +2169,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       setState(() => vp.deslocar(e.delta));
       return;
     }
-    if (_marquee && !previa) {
+    if (_traco != null && _pintura) {
+      _tentar(() => _pintarAte(_mundo(e.localPosition)));
+    } else if (_marquee && !previa) {
       setState(() => caixaSel = Rect.fromPoints(_caixaIni, _mundo(e.localPosition)));
     } else if (_arrastando && !previa) {
       final w = _mundo(e.localPosition);
@@ -1985,6 +2185,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _soltar() {
+    if (_traco != null) {
+      _traco = null;
+      _tentar(() => ed.concluirHistorico());
+    }
     if (_arrastando) {
       try {
         ed.concluirHistorico();
@@ -2084,6 +2288,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             onPressed: () => setState(() => tocando = !tocando)),
         BotaoIcone(Icons.stop, dica: 'Parar a prévia', nome: nomes ? 'Parar' : null, onPressed: _parar),
       ],
+      BotaoIcone(Icons.brush_outlined,
+          key: const ValueKey('pintar'),
+          dica: 'Pintar o mapa (tiles)',
+          nome: nomes ? 'Mapa' : null,
+          ativo: _pintura,
+          onPressed: livre && ed.projetoAtivo ? _pintarMapa : null),
       BotaoIcone(Icons.undo, key: const ValueKey('desfazer'), dica: 'Desfazer (Ctrl+Z)', onPressed: livre && ed.podeDesfazer ? _desfazer : null),
       BotaoIcone(Icons.redo, key: const ValueKey('refazer'), dica: 'Refazer (Ctrl+Y)', onPressed: livre && ed.podeRefazer ? _refazer : null),
       BotaoIcone(Icons.center_focus_strong, key: const ValueKey('centralizar'), dica: 'Centralizar a cena (Home)', onPressed: _enquadrar),
@@ -2596,6 +2806,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       mapas: mapas,
                       decor: decor,
                       porY: porY,
+                      guia: _pintura ? _guiaPintura() : null,
                     ),
                   ),
                 ),
@@ -2799,6 +3010,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ),
         ]),
       ),
+      if (script == null && _pintura) _barraPintura(),
       if (arr.barra == 'baixo') _faixaDaBarra(),
     ]);
   }

@@ -24,6 +24,7 @@ class PintorViewport extends CustomPainter {
     this.mapas = const {},
     this.decor = const {},
     this.porY = false,
+    this.guia,
   });
   final Quadro? quadro;
   final int? sel;
@@ -40,6 +41,9 @@ class PintorViewport extends CustomPainter {
   final Map<int, MapaTiles> mapas;
   final Map<int, InfoSprite> decor;
   final bool porY;
+
+  /// Pintura do mapa: área do mapa e célula sob o mouse.
+  final (Rect, Rect?)? guia;
 
   /// Desenha os mapas da camada pedida. O canto do mapa é a posição da entidade (o centro da caixinha dela).
   void _mapas(Canvas canvas, Size size, Quadro q, bool frente) {
@@ -128,6 +132,22 @@ class PintorViewport extends CustomPainter {
         ..color = previa ? Cores.ok : const Color(0xFF5A5F65),
     );
 
+    final g = guia;
+    if (g != null) {
+      final linha = Paint()
+        ..isAntiAlias = false
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Cores.acento;
+      canvas.drawRect(_r(g.$1.left, g.$1.top, g.$1.width, g.$1.height), linha);
+      final c = g.$2;
+      if (c != null) {
+        final r = _r(c.left, c.top, c.width, c.height);
+        canvas.drawRect(r, Paint()..color = const Color(0x55FFFFFF));
+        canvas.drawRect(r, linha);
+      }
+    }
+
     if (q != null && !previa && extras.isNotEmpty) {
       final contorno = Paint()
         ..isAntiAlias = false
@@ -152,7 +172,7 @@ class PintorViewport extends CustomPainter {
       );
     }
 
-    if (q != null && !previa && sel != null) {
+    if (q != null && !previa && sel != null && guia == null) {
       for (var i = 0; i < q.n; i++) {
         if (q.id(i) != sel) continue;
         final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
