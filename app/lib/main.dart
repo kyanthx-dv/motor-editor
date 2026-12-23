@@ -849,6 +849,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: CampoNum(
             key: ValueKey('qw$s${sp.quadro?.$1}'),
             rotulo: 'quadro w',
+            largura: 62,
             valor: (sp.quadro?.$1 ?? 0).toDouble(),
             inteiro: true,
             min: 0,
@@ -862,6 +863,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: CampoNum(
             key: ValueKey('qh$s${sp.quadro?.$2}'),
             rotulo: 'quadro h',
+            largura: 62,
             valor: (sp.quadro?.$2 ?? 0).toDouble(),
             inteiro: true,
             min: 0,
@@ -1065,7 +1067,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(e.key, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
+                if (!temFormulario(e.key))
+                  Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
               ]),
             ),
             if (e.key == 'Script' && _arquivoDoScript(e.value) != null)
