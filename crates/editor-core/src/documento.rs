@@ -599,6 +599,7 @@ impl Documento {
         for e in self.ents() {
             if let Some(a) = e
                 .get("Sprite")
+                .or_else(|| e.get("Prop"))
                 .and_then(|s| s.get("arquivo"))
                 .and_then(Value::as_str)
             {
@@ -886,6 +887,39 @@ fn info_sprite(e: &Value) -> Option<InfoSprite> {
     })
 }
 
+/// O desenho de um `Prop` sem `Sprite` próprio, com os padrões do player (pé em 0,92).
+fn info_prop(e: &Value) -> Option<InfoSprite> {
+    let p = e.get("Prop")?.as_object()?;
+    let escala = p
+        .get("escala")
+        .or_else(|| e.get("Transform").and_then(|t| t.get("escala")))
+        .and_then(Value::as_f64)
+        .filter(|v| v.is_finite() && *v > 0.0 && *v <= ESCALA_MAX)
+        .unwrap_or(1.0);
+    let base = p
+        .get("base")
+        .and_then(Value::as_f64)
+        .filter(|v| (0.0..=1.0).contains(v))
+        .unwrap_or(0.92);
+    let quadro = p.get("quadro").and_then(|q| {
+        let lado = |k: &str| {
+            q.get(k)
+                .and_then(Value::as_u64)
+                .filter(|v| (1..=4096).contains(v))
+                .map(|v| v as u32)
+        };
+        Some((lado("w")?, lado("h")?))
+    });
+    Some(InfoSprite {
+        arquivo: p.get("arquivo")?.as_str()?.to_string(),
+        origem: (0.5, base),
+        flip_x: false,
+        flip_y: false,
+        escala,
+        quadro,
+    })
+}
+
 fn vista_de(e: &Value, dims: &BTreeMap<String, (u32, u32)>) -> Option<Vista> {
     let t = e.get("Transform")?.as_object()?;
     let r = e.get("Retangulo").and_then(Value::as_object);
@@ -905,7 +939,8 @@ fn vista_de(e: &Value, dims: &BTreeMap<String, (u32, u32)>) -> Option<Vista> {
         })
         .unwrap_or([200, 200, 200]);
     // Sprite tem prioridade sobre o Retangulo (contrato); o tamanho vem da imagem x escala.
-    let sprite = info_sprite(e).and_then(|i| {
+    // `Prop` (árvore, pedra...) vira Sprite no player: aqui a caixa e a seleção seguem o mesmo desenho.
+    let sprite = info_sprite(e).or_else(|| info_prop(e)).and_then(|i| {
         let (w, h) = *dims.get(&i.arquivo)?;
         // Folha de sprites: a caixa é a de UM quadro.
         let (w, h) = i.quadro.unwrap_or((w, h));

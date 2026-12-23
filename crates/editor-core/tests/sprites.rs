@@ -356,3 +356,14 @@ fn exportar_assets_copia_com_subpastas_e_confere_antes_de_gravar() {
         assert!(!outro.exists(), "copiou algo apesar de {ruim:?}");
     }
 }
+
+#[test]
+fn prop_tem_caixa_do_desenho_com_o_pe_na_posicao() {
+    let mut d = Documento::de_texto(
+        r#"{"formato":1,"estado":{},"entidades":[{"id":1,"Transform":{"x":100,"y":200},"Prop":{"arquivo":"a.png","escala":2,"base":1}}]}"#,
+    )
+    .unwrap();
+    assert_eq!(d.sprites_usados(), ["a.png"]);
+    d.registrar_dimensoes("a.png", 10, 20);
+    assert_eq!(d.lista()[0].retangulo(), (90.0, 160.0, 20.0, 40.0));
+}

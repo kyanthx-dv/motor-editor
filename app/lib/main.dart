@@ -17,6 +17,7 @@ import 'codigo.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
+import 'mapa.dart';
 import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
@@ -411,6 +412,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Set<int> comFilhos = {};
   /// Sprites das entidades (lidos do Rust a cada atualização estrutural) e as imagens já decodificadas.
   final Map<int, InfoSprite> sprites = {};
+  final Map<int, MapaTiles> mapas = {};
+  final Map<int, InfoSprite> decor = {};
+  bool porY = false, verDecoracao = false;
   final Map<String, ui.Image> imagens = {};
   final Set<String> _lendo = {};
   String _raizImagens = '';
@@ -645,7 +649,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _lerSprites() {
+    // Arrastando, só as posições mudam: não vale reler o desenho de centenas de objetos a cada movimento.
+    if (_arrastando) return;
     sprites.clear();
+    mapas.clear();
+    decor.clear();
+    porY = false;
     final q = quadro;
     if (q == null || previa || !ed.projetoAtivo) return;
     final raiz = ed.projetoTexto(1);
@@ -659,9 +668,49 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     for (var i = 0; i < q.n; i++) {
       final id = q.id(i);
       final sp = ed.sprite(id);
-      if (sp == null) continue;
-      sprites[id] = sp;
-      _carregarImagem(raiz, sp.arquivo);
+      if (sp != null) {
+        sprites[id] = sp;
+        _carregarImagem(raiz, sp.arquivo);
+      }
+      _lerDesenho(raiz, id, temSprite: sp != null);
+    }
+    try {
+      final estado = jsonDecode(ed.estadoJson());
+      porY = estado is Map && (estado['ordenar_por_y'] ?? estado['tipo'] == 'rpg') == true;
+    } on FormatException {
+      porY = false;
+    }
+  }
+
+  /// `Tiles` e `Prop` não são campos do inspetor: vêm do JSON dos componentes.
+  void _lerDesenho(String raiz, int id, {required bool temSprite}) {
+    final Object? comps;
+    try {
+      comps = jsonDecode(ed.componentesJson(id));
+    } on FormatException {
+      return;
+    }
+    if (comps is! Map) return;
+    final mapa = MapaTiles.de(comps['Tiles']);
+    if (mapa != null) {
+      mapas[id] = mapa;
+      if (mapa.arquivo != null) _carregarImagem(raiz, mapa.arquivo!);
+    }
+    final p = comps['Prop'];
+    if (!temSprite && p is Map && p['arquivo'] is String) {
+      final q = p['quadro'];
+      final base = p['base'] is num ? (p['base'] as num).toDouble() : 0.92;
+      final d = InfoSprite(
+        p['arquivo'] as String,
+        0.5,
+        base,
+        false,
+        false,
+        p['escala'] is num ? (p['escala'] as num).toDouble() : 1,
+        q is Map && q['w'] is num && q['h'] is num ? ((q['w'] as num).toInt(), (q['h'] as num).toInt()) : null,
+      );
+      decor[id] = d;
+      _carregarImagem(raiz, d.arquivo);
     }
   }
 
@@ -1549,7 +1598,23 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return f.existsSync() ? f.path : null;
   }
 
-  Future<void> _play() async {
+  /// Formatos do "Jogar no celular": rótulo e tamanho da janela do player.
+  static const _aparelhos = [
+    ('900x405', 'Celular deitado (20:9)', Icons.stay_current_landscape),
+    ('800x450', 'Celular deitado (16:9)', Icons.stay_current_landscape),
+    ('405x900', 'Celular em pé', Icons.stay_current_portrait),
+    ('960x720', 'Tablet deitado (4:3)', Icons.tablet_android),
+  ];
+
+  Future<void> _playCelular(Offset pos) async {
+    final tamanho = await _menuContexto<String>(pos, [
+      const _ItemMenu.secao('Jogar no celular (simulado)'),
+      for (final a in _aparelhos) _ItemMenu(a.$1, a.$2, icone: a.$3),
+    ]);
+    if (tamanho != null && mounted) await _play(celular: tamanho);
+  }
+
+  Future<void> _play({String? celular}) async {
     if (previa) _parar();
     if (!_gravarScripts()) return;
     if (ed.alterado) {
@@ -1577,7 +1642,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
       final arqErros = '${base.path}${Platform.pathSeparator}erros.json';
-      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros]);
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, if (celular != null) ...['--celular', celular]]);
       _jogo = p;
       _iniciarLeituraErros(arqErros);
       final erro = StringBuffer();
@@ -2118,11 +2183,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 : const SizedBox(),
           ),
           const SizedBox(width: 8),
+          Builder(
+            builder: (c) => BotaoIcone(Icons.smartphone,
+                key: const ValueKey('play-celular'),
+                dica: 'Jogar como no celular: tela do aparelho e controles de toque',
+                onPressed: () {
+                  final caixa = c.findRenderObject()! as RenderBox;
+                  _playCelular(_local(caixa.localToGlobal(Offset(0, caixa.size.height))));
+                }),
+          ),
           BotaoIcone(Icons.play_arrow,
               key: const ValueKey('play'),
               dica: 'Jogar (F5): abre o jogo em outra janela',
               cor: Cores.acento,
-              onPressed: _play),
+              onPressed: () => _play()),
         ]),
       );
 
@@ -2383,6 +2457,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) || '${q.id(i)}' == termo) (i: i, nivel: 0)
       ];
     }
+    // Muitas árvores e pedras afogam a lista: ficam escondidas até pedir (a busca e a seleção sempre mostram).
+    var escondidos = 0;
+    if (termo.isEmpty && q != null && decor.length > 20) {
+      bool enfeite(int i) =>
+          decor.containsKey(q.id(i)) && !comFilhos.contains(q.id(i)) && !_todos.contains(q.id(i));
+      escondidos = lista.where((l) => enfeite(l.i)).length;
+      if (!verDecoracao) lista = [for (final l in lista) if (!enfeite(l.i)) l];
+    }
     return Container(
       color: Cores.painel,
       child: Column(children: [
@@ -2420,6 +2502,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 decoration: InputDecoration.collapsed(hintText: 'nome ou id…', hintStyle: mono(11, Cores.fraco)),
                 onChanged: (t) => setState(() => busca = t),
               ),
+            ),
+          ),
+        if (escondidos > 0)
+          GestureDetector(
+            key: const ValueKey('ver-decoracao'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => setState(() => verDecoracao = !verDecoracao),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Row(children: [
+                Icon(Icons.park_outlined, size: 14, color: Cores.fraco),
+                const SizedBox(width: 6),
+                Expanded(child: Text('Decoração ($escondidos)', style: mono(11, Cores.fraco))),
+                Text(verDecoracao ? 'esconder' : 'mostrar', style: mono(10.5, Cores.acento)),
+              ]),
             ),
           ),
         Expanded(
@@ -2496,6 +2593,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       previa: previa,
                       sprites: sprites,
                       imagens: imagens,
+                      mapas: mapas,
+                      decor: decor,
+                      porY: porY,
                     ),
                   ),
                 ),
@@ -2805,7 +2905,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         const SingleActivator(LogicalKeyboardKey.keyS, control: true): _salvar,
         const SingleActivator(LogicalKeyboardKey.keyO, control: true): _abrir,
         const SingleActivator(LogicalKeyboardKey.keyN, control: true): _novo,
-        const SingleActivator(LogicalKeyboardKey.f5): _play,
+        const SingleActivator(LogicalKeyboardKey.f5): () => _play(),
       },
       child: Scaffold(
         body: Stack(children: [
