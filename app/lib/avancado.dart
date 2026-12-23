@@ -33,9 +33,9 @@ const modelosEstado = <(String, String, String)>[
   (
     'hud',
     'textos na tela',
-    '[{"id": "placar", "tipo": "texto", "texto": "Pontos: {pontos}", "x": 16, "y": 8, "cor": [255, 255, 255], "fonte": "fontes/LiberationSans-Bold.ttf", "tamanho": 26}]'
+    '[{"id": "placar", "tipo": "texto", "texto": "Pontos: {pontos}", "x": 16, "y": 8, "cor": [255, 255, 255], "tamanho": 26}]'
   ),
-  ('sons', 'nome do som e arquivo .wav', '{"tiro": "sons/tiro.wav"}'),
+  ('sons', 'nome do som e arquivo .wav', '{}'),
   ('musica', 'som que toca em loop', '"musica"'),
   ('botao_acao', 'botão de ação no toque', 'true'),
   ('tela', 'modo de tela, resoluções e tela cheia', '{"modo": "caber", "resolucoes": [[800, 450], [1280, 720]]}'),

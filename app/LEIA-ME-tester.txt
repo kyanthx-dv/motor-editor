@@ -6,6 +6,10 @@ COMO ABRIR
 3. Se o Windows mostrar "O Windows protegeu o computador": o programa ainda não é assinado.
    Só continue (Mais informações > Executar assim mesmo) se recebeu o arquivo direto de quem faz o projeto.
 
+AINDA NÃO FUNCIONA
+- Trocar de cena dentro do jogo (o Jogar leva só a cena aberta).
+- Aperte Enter depois de digitar num campo, antes de salvar.
+
 O QUE TESTAR
 - Criar um projeto novo, colocar objetos, pintar o mapa.
 - Criar um script (.luau) e salvar.
