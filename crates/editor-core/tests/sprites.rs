@@ -367,3 +367,12 @@ fn prop_tem_caixa_do_desenho_com_o_pe_na_posicao() {
     d.registrar_dimensoes("a.png", 10, 20);
     assert_eq!(d.lista()[0].retangulo(), (90.0, 160.0, 20.0, 40.0));
 }
+
+#[test]
+fn mapa_novo_nao_ganha_retangulo() {
+    let mut d = Documento::novo();
+    let id = d.criar_mapa(serde_json::json!({"tamanho": 32})).unwrap();
+    let comps = d.componentes_avancados(id).unwrap();
+    assert!(comps.get("Tiles").is_some() && comps.get("Retangulo").is_none());
+    assert!(d.criar_mapa(serde_json::json!(1)).is_err());
+}

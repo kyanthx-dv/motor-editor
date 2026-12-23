@@ -1,0 +1,232 @@
+// Componentes em campos (em vez de JSON). Só muda o que o usuário mexe: chaves que o formulário não conhece ficam
+// como estavam, e o botão de editar continua abrindo o JSON inteiro. Os nomes e limites são os do runtime.
+import 'package:flutter/material.dart';
+
+import 'tema.dart';
+
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Script'};
+
+bool temFormulario(String nome) => _comFormulario.contains(nome);
+
+/// `"a, b"` -> `['a', 'b']`.
+List<String> palavras(String t) => [
+      for (final p in t.split(','))
+        if (p.trim().isNotEmpty) p.trim()
+    ];
+
+/// Pontos de patrulha: `"10,20; 30,40"`. `null` se algum par está errado.
+List<List<num>>? lerPontos(String t) {
+  final r = <List<num>>[];
+  for (final par in t.split(';')) {
+    if (par.trim().isEmpty) continue;
+    final xy = par.split(',').map((v) => num.tryParse(v.trim())).toList();
+    if (xy.length != 2 || xy[0] == null || xy[1] == null) return null;
+    r.add([xy[0]!, xy[1]!]);
+  }
+  return r;
+}
+
+/// Liga ou desliga um jeito de coletar, mantendo pelo menos um e os campos que o runtime exige para cada um.
+Map<String, dynamic> alternarModoColeta(Map<String, dynamic> c, String modo) {
+  final atual = c['modo'] is String ? [c['modo'] as String] : [...(c['modo'] as List? ?? const ['tocar']).cast<String>()];
+  if (atual.contains(modo)) {
+    if (atual.length == 1) return c;
+    atual.remove(modo);
+  } else {
+    atual.add(modo);
+  }
+  final r = {...c, 'modo': atual};
+  if (!atual.contains('ima')) r.remove('ima');
+  if (atual.contains('botao')) r['botao'] ??= 'acao';
+  return r;
+}
+
+class FormComponente extends StatelessWidget {
+  const FormComponente({
+    super.key,
+    required this.chave,
+    required this.nome,
+    required this.valor,
+    required this.onMudar,
+    this.habilitado = true,
+    this.posicao = (0, 0),
+    this.scripts = const [],
+  });
+
+  /// Identifica objeto + componente nas chaves dos campos.
+  final String chave, nome;
+  final Object valor;
+  final void Function(Object) onMudar;
+  final bool habilitado;
+  final (double, double) posicao;
+  final List<String> scripts;
+
+  Map<String, dynamic> get _m => valor is Map ? Map<String, dynamic>.from(valor as Map) : <String, dynamic>{};
+
+  void _por(String k, Object? v) {
+    final m = _m;
+    if (v == null) {
+      m.remove(k);
+    } else {
+      m[k] = v;
+    }
+    onMudar(m);
+  }
+
+  Widget _numero(String k, String rotulo, double padrao, {double min = 0, double? max}) => CampoNum(
+        key: ValueKey('campo-$chave-$k'),
+        rotulo: rotulo,
+        largura: 78,
+        valor: _m[k] is num ? (_m[k] as num).toDouble() : padrao,
+        min: min,
+        max: max,
+        habilitado: habilitado,
+        onValor: (v) => _por(k, v == v.roundToDouble() ? v.round() : v),
+      );
+
+  Widget _texto(String k, String rotulo, {String padrao = ''}) => CampoTexto(
+        key: ValueKey('campo-$chave-$k'),
+        rotulo: rotulo,
+        largura: 78,
+        permiteVazio: true,
+        valor: _m[k] is String ? _m[k] as String : padrao,
+        habilitado: habilitado,
+        onValor: (t) => _por(k, t.trim().isEmpty ? null : t.trim()),
+      );
+
+  Widget _opcoes(List<(String, String)> itens, bool Function(String) ativo, void Function(String) aoTocar) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final i in itens)
+            Botao(i.$2,
+                key: ValueKey('op-$chave-${i.$1}'),
+                ativo: ativo(i.$1),
+                onPressed: habilitado ? () => aoTocar(i.$1) : null),
+        ]),
+      );
+
+  Widget _simNao(String k, String rotulo) =>
+      _opcoes([(k, '$rotulo: ${_m[k] == true ? 'sim' : 'não'}')], (_) => _m[k] == true, (_) => _por(k, _m[k] != true));
+
+  List<Widget> _corpo() {
+    final m = _m;
+    final redondo = m['raio'] is num;
+    final poligono = m.containsKey('pontos') || m.containsKey('forma');
+    return [
+      if (!poligono) ...[
+        _opcoes([('ret', 'Retângulo'), ('circ', 'Círculo')], (v) => (v == 'circ') == redondo, (v) {
+          final n = _m;
+          if (v == 'circ' && !redondo) {
+            n['raio'] = (((n.remove('w') as num?) ?? 32) / 2).round();
+            n.remove('h');
+          } else if (v == 'ret' && redondo) {
+            final d = ((n.remove('raio') as num) * 2).round();
+            n['w'] = d;
+            n['h'] = d;
+          }
+          onMudar(n);
+        }),
+        if (redondo)
+          _numero('raio', 'raio', 16, min: 1)
+        else ...[
+          _numero('w', 'largura', 32, min: 1),
+          _numero('h', 'altura', 32, min: 1),
+        ],
+      ],
+      _numero('massa', 'massa', 0),
+      Text('massa 0 = parado (chão, parede)', style: mono(9.5, Cores.fraco)),
+      _numero('elasticidade', 'quica', 0.3, max: 1),
+      _numero('amortecimento', 'freio', 0),
+      _simNao('sensor', 'Só avisa (sensor)'),
+      _simNao('semGravidade', 'Sem gravidade'),
+    ];
+  }
+
+  List<Widget> _ia() {
+    final m = _m;
+    final modo = m['modo'] is String ? m['modo'] as String : 'parado';
+    final pontos = m['pontos'] is List
+        ? [for (final p in m['pontos'] as List) if (p is List && p.length == 2) '${p[0]},${p[1]}'].join('; ')
+        : '';
+    return [
+      _opcoes([('perseguir', 'Perseguir'), ('fugir', 'Fugir'), ('patrulhar', 'Patrulhar'), ('parado', 'Parado')], (v) => v == modo, (v) {
+        final n = _m..['modo'] = v;
+        // Patrulha sem pontos é erro no jogo: nasce indo 100 para a direita e voltando.
+        if (v == 'patrulhar' && (n['pontos'] is! List || (n['pontos'] as List).isEmpty)) {
+          final x = posicao.$1.round(), y = posicao.$2.round();
+          n['pontos'] = [[x, y], [x + 100, y]];
+        }
+        onMudar(n);
+      }),
+      _texto('alvo', 'alvo', padrao: 'jogador'),
+      _numero('velocidade', 'velocidade', 80, max: 2000),
+      _numero('ver', 'enxerga até', 0),
+      _numero('parar_a', 'para a', 4),
+      if (modo == 'patrulhar') ...[
+        CampoTexto(
+          key: ValueKey('campo-$chave-pontos'),
+          rotulo: 'pontos',
+          largura: 78,
+          valor: pontos,
+          habilitado: habilitado,
+          onValor: (t) {
+            final p = lerPontos(t);
+            if (p != null && p.isNotEmpty) _por('pontos', p);
+          },
+        ),
+        Text('x,y; x,y', style: mono(9.5, Cores.fraco)),
+        _numero('esperar', 'espera (s)', 0, max: 60),
+      ],
+    ];
+  }
+
+  List<Widget> _coleta() {
+    final m = _m;
+    final modos = m['modo'] is String ? [m['modo']] : (m['modo'] is List ? m['modo'] as List : const ['tocar']);
+    return [
+      _opcoes([('tocar', 'Encostar'), ('ima', 'Ímã'), ('tecla', 'Tecla'), ('botao', 'Botão')], modos.contains,
+          (v) => onMudar(alternarModoColeta(_m, v))),
+      if (modos.contains('botao')) _texto('botao', 'botão'),
+      _numero('distancia', 'distância', 24, min: 1, max: 400),
+      _opcoes([('some', 'Some ao pegar: ${m['some'] == false ? 'não' : 'sim'}')], (_) => m['some'] != false,
+          (_) => _por('some', m['some'] == false)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final campos = switch (nome) {
+      'Body' => _corpo(),
+      'IA' => _ia(),
+      'Coletavel' => _coleta(),
+      'Controller' => [
+          _numero('aceleracao', 'aceleração', 1500),
+          _numero('velMax', 'vel. máxima', 300),
+        ],
+      'vida' => [
+          _numero('atual', 'vida', 100),
+          _numero('max', 'máximo', 100, min: 1),
+          _simNao('invencivel', 'Invencível'),
+        ],
+      'Etiquetas' => [
+          CampoTexto(
+            key: ValueKey('campo-$chave-lista'),
+            rotulo: 'nomes',
+            largura: 78,
+            permiteVazio: true,
+            valor: valor is List ? (valor as List).join(', ') : '',
+            habilitado: habilitado,
+            onValor: (t) => onMudar(palavras(t)),
+          ),
+        ],
+      'Script' => [
+          if (scripts.isEmpty)
+            Text('Crie um script na aba Arquivos.', style: mono(10, Cores.fraco))
+          else
+            _opcoes([for (final s in scripts) ('scripts/$s', s)], (v) => _m['arquivo'] == v, (v) => _por('arquivo', v)),
+        ],
+      _ => const <Widget>[],
+    };
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: campos);
+  }
+}

@@ -1,3 +1,4 @@
+import 'dart:convert';
 // Fumaça da interface desktop contra a biblioteca Rust real (EDITOR_FFI_LIB).
 import 'dart:io';
 
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/interface.dart';
 import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/viewport.dart';
 
 /// Abre um menu pela chave do botão e toca num item.
 Future<void> escolher(WidgetTester t, String botao, String item) async {
@@ -604,6 +606,57 @@ void main() {
     await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('texto-script')), findsNothing);
+  });
+
+  testWidgets('pintar um mapa novo, desfazer o traço e mexer num recurso pelos campos', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_mapa_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed, arquivoTema: '${tmp.path}/cfg/tema.txt')));
+    await t.pump();
+
+    int pintadas() {
+      for (var i = 0; i < ed.itensDocumento().n; i++) {
+        final tiles = (jsonDecode(ed.componentesJson(ed.itensDocumento().id(i))) as Map)['Tiles'];
+        if (tiles != null) return (tiles['dados'] as List).where((v) => v != 0).length;
+      }
+      return -1;
+    }
+
+    await t.tap(find.byKey(const ValueKey('pintar')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('concluir-pintura')), findsOneWidget);
+    expect(pintadas(), 0);
+
+    final centro = t.getCenter(find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorViewport));
+    final g = await t.startGesture(centro, kind: PointerDeviceKind.mouse, buttons: kPrimaryButton);
+    await g.moveBy(const Offset(120, 0));
+    await g.up();
+    await t.pump();
+    final n = pintadas();
+    expect(n, greaterThan(2));
+    await comCtrl(t, LogicalKeyboardKey.keyZ); // o traço inteiro é um desfazer só
+    expect(pintadas(), 0);
+
+    await t.tap(find.byKey(const ValueKey('concluir-pintura')));
+    await t.pumpAndSettle();
+
+    await criarRetangulo(t);
+    final id = ed.itensDocumento().id(ed.itensDocumento().n - 1);
+    ed.definirComponente(id, 'Body', '{"w": 32, "h": 32, "massa": 1}');
+    await t.tap(find.byKey(const ValueKey('centralizar')));
+    await t.pumpAndSettle();
+    final circ = find.byKey(ValueKey('op-$id-Body-circ'));
+    await t.ensureVisible(circ);
+    await t.pumpAndSettle();
+    await t.tap(circ);
+    await t.pump();
+    expect((jsonDecode(ed.componentesJson(id)) as Map)['Body'], {'massa': 1, 'raio': 16});
+    await t.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('tela larga amplia a interface e o menu continua no lugar', (t) async {
