@@ -1016,7 +1016,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final m = mapas[pintando]!;
     final p = ed.propriedades(pintando!);
     final area = Rect.fromLTWH(p.x, p.y, m.colunas * m.tamanho, m.linhas * m.tamanho);
-    final c = _celula(cursor);
+    final onde = cursor;
+    if (onde == null) return (area, null);
+    final c = _celula(onde);
     final dentro = c.$1 >= 0 && c.$2 >= 0 && c.$1 < m.colunas && c.$2 < m.linhas;
     return (area, dentro ? Rect.fromLTWH(p.x + c.$1 * m.tamanho, p.y + c.$2 * m.tamanho, m.tamanho, m.tamanho) : null);
   }
