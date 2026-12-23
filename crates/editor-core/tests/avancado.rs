@@ -219,3 +219,13 @@ fn assets_que_e_link_simbolico_e_recusado() {
         "nada pode cair fora do projeto"
     );
 }
+
+#[test]
+fn script_luau_tambem_vale() {
+    let (_t, p) = projeto();
+    p.criar_script("nave.luau", "-- um").unwrap();
+    p.criar_script("bala.rhai", "// dois").unwrap();
+    assert_eq!(p.listar_scripts().unwrap(), ["bala.rhai", "nave.luau"]);
+    assert_eq!(p.ler_script("nave.luau").unwrap(), "-- um");
+    assert!(p.criar_script("x.lua", "").is_err());
+}

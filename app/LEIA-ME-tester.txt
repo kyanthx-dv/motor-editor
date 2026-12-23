@@ -1,0 +1,17 @@
+Editor - versão de teste para Windows 10/11 (64 bits)
+
+COMO ABRIR
+1. Clique com o botão direito no .zip e escolha "Extrair tudo". Não abra de dentro do zip.
+2. Abra a pasta motor-editor e clique duas vezes em motor_editor_app.exe.
+3. Se o Windows mostrar "O Windows protegeu o computador": o programa ainda não é assinado.
+   Só continue (Mais informações > Executar assim mesmo) se recebeu o arquivo direto de quem faz o projeto.
+
+O QUE TESTAR
+- Criar um projeto novo, colocar objetos, pintar o mapa.
+- Criar um script (.luau) e salvar.
+- Apertar Jogar.
+
+O QUE MANDAR DE VOLTA
+- Print do dxdiag (tecla Windows + R, escreva dxdiag, Enter).
+- Demorou para abrir? Travou? Alguma parte não coube na tela?
+- Print de qualquer erro.

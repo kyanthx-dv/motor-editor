@@ -65,7 +65,7 @@ class PainelArquivos extends StatelessWidget {
           TituloPainel(
             'Scripts',
             direita: Row(mainAxisSize: MainAxisSize.min, children: [
-              BotaoIcone(Icons.upload_file, dica: 'Importar script (.rhai)', onPressed: () => aoImportar('scripts', ['rhai'])),
+              BotaoIcone(Icons.upload_file, dica: 'Importar script (.luau ou .rhai)', onPressed: () => aoImportar('scripts', ['luau', 'rhai'])),
               BotaoIcone(Icons.add, key: const ValueKey('script-novo'), dica: 'Novo script', onPressed: aoNovoScript),
             ]),
           ),
