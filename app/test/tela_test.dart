@@ -204,18 +204,22 @@ void main() {
     await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
     await t.pump();
     expect(find.text('Motor Editor'), findsOneWidget);
-    expect(find.text('Novo projeto'), findsOneWidget);
+    expect(find.text('+ Novo projeto'), findsOneWidget);
     expect(find.text('Abrir pasta…'), findsOneWidget);
     expect(find.text('Sair'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.text('Jogo B'), findsOneWidget);
     expect(find.textContaining('não encontrado'), findsOneWidget);
 
-    await t.tap(find.text('×').first); // Jogo B (o mais recente) sai da lista
+    await t.tap(find.text('Jogo B')); // escolhe e tira da lista
+    await t.pump();
+    await t.tap(find.text('Tirar da lista'));
     await t.pump();
     expect(find.text('Jogo B'), findsNothing);
 
     await t.tap(find.text('Jogo A'));
+    await t.pump();
+    await t.tap(find.text('Editar'));
     await t.pump();
     await t.pump();
     expect(find.text('HIERARQUIA'), findsOneWidget);
@@ -606,6 +610,29 @@ void main() {
     await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('texto-script')), findsNothing);
+  });
+
+  testWidgets('selecionar centenas de objetos e apagar não trava', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    for (var i = 0; i < 800; i++) {
+      ed.criar(i * 3.0, 0);
+    }
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    final relogio = Stopwatch()..start();
+    await comCtrl(t, LogicalKeyboardKey.keyA);
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Apagar'));
+    await t.pumpAndSettle();
+    expect(ed.itensDocumento().n, 0);
+    expect(relogio.elapsed, lessThan(const Duration(seconds: 20)));
+    await comCtrl(t, LogicalKeyboardKey.keyZ); // volta tudo de uma vez
+    expect(ed.itensDocumento().n, 800);
+    await t.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('pintar um mapa novo, desfazer o traço e mexer num recurso pelos campos', (t) async {

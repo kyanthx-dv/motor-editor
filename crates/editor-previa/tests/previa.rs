@@ -64,3 +64,17 @@ fn runtime_recusa_cena_invalida_com_erro_legivel() {
     let e = Previa::nova(&d).err().expect("deveria recusar");
     assert!(e.contains("recusou"), "{e}");
 }
+
+#[test]
+fn mapa_com_tiles_solidos_nao_derruba_a_previa() {
+    let mut d = Documento::novo();
+    let mapa = d
+        .criar_mapa(serde_json::json!({"tamanho": 32, "colunas": 3, "linhas": 2,
+            "paleta": [{"cor": [1, 2, 3], "solido": true}], "dados": [1, 1, 0, 0, 0, 1]}))
+        .unwrap();
+    let a = d.criar_retangulo("a", 200.0, 200.0).unwrap();
+    let mut p = Previa::nova(&d).unwrap();
+    p.avancar(3).unwrap();
+    let ids: Vec<u64> = p.quadro().unwrap().iter().map(|i| i.id).collect();
+    assert_eq!(ids, vec![mapa, a]);
+}

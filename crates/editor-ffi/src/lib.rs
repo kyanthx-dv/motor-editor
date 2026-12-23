@@ -147,12 +147,15 @@ fn editar<T>(
     ed: &mut Editor,
     f: impl FnOnce(&mut Documento) -> Result<T, String>,
 ) -> Result<T, (c_int, String)> {
-    let antes = ed.doc.json().clone();
+    // Dentro de um grupo o snapshot é o do início: copiar o documento a cada passo só gastava tempo.
+    let antes = ed.grupo.is_none().then(|| ed.doc.json().clone());
     ed.previa = None;
     ed.acc = 0.0;
     let resultado = recusa(f(&mut ed.doc));
-    if resultado.is_ok() && !ed.doc.mesmo_conteudo(&antes) && ed.grupo.is_none() {
-        registrar_undo(ed, antes);
+    if let Some(antes) = antes {
+        if resultado.is_ok() && !ed.doc.mesmo_conteudo(&antes) {
+            registrar_undo(ed, antes);
+        }
     }
     resultado
 }

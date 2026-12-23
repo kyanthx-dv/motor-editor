@@ -57,6 +57,8 @@ void main() {
 
     await t.tap(find.text('Floresta'));
     await t.pump();
+    await t.tap(find.text('Editar'));
+    await t.pump();
     await t.pump();
     await foto('2-projeto-vazio');
 
