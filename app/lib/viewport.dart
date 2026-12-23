@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'ffi.dart';
+import 'mapa.dart';
 import 'tema.dart';
 import 'vista.dart';
 
@@ -20,6 +21,9 @@ class PintorViewport extends CustomPainter {
     this.caixa,
     this.sprites = const {},
     this.imagens = const {},
+    this.mapas = const {},
+    this.decor = const {},
+    this.porY = false,
   });
   final Quadro? quadro;
   final int? sel;
@@ -32,6 +36,33 @@ class PintorViewport extends CustomPainter {
   /// Sprites por id de entidade e as imagens já decodificadas (por caminho em `assets/`). Sem imagem, vale o retângulo.
   final Map<int, InfoSprite> sprites;
   final Map<String, ui.Image> imagens;
+  /// Mapas de tiles e decorações (`Prop`) por id de entidade; `porY` desenha quem está mais embaixo por cima (RPG).
+  final Map<int, MapaTiles> mapas;
+  final Map<int, InfoSprite> decor;
+  final bool porY;
+
+  /// Desenha os mapas da camada pedida. O canto do mapa é a posição da entidade (o centro da caixinha dela).
+  void _mapas(Canvas canvas, Size size, Quadro q, bool frente) {
+    if (mapas.isEmpty) return;
+    for (var i = 0; i < q.n; i++) {
+      final m = mapas[q.id(i)];
+      if (m == null || m.frente != frente) continue;
+      m.pintar(canvas, size, vp, Offset(q.x(i) + q.w(i) / 2, q.y(i) + q.h(i) / 2), imagens[m.arquivo]);
+    }
+  }
+
+  /// Ordem de desenho dos objetos: a da cena ou, em RPG, pela posição do pé.
+  List<int> _ordem(Quadro q) {
+    final ordem = [for (var i = 0; i < q.n; i++) i];
+    if (!porY) return ordem;
+    double pe(int i) => q.y(i) + q.h(i) * ((sprites[q.id(i)] ?? decor[q.id(i)])?.origemY ?? 0.5);
+    final pes = [for (var i = 0; i < q.n; i++) pe(i)];
+    ordem.sort((a, b) {
+      final c = pes[a].compareTo(pes[b]);
+      return c != 0 ? c : a.compareTo(b);
+    });
+    return ordem;
+  }
 
   // Tudo é desenhado direto em pixels de tela, com as bordas arredondadas para pixels inteiros: linhas e retângulos
   // ficam nítidos e não "tremem" quando o zoom ou o pan mudam.
@@ -71,9 +102,13 @@ class PintorViewport extends CustomPainter {
     if (q != null) {
       final p = Paint()..isAntiAlias = false;
       // O buffer já traz o canto superior esquerdo (a posição do runtime é o centro; a conversão é do Rust).
-      for (var i = 0; i < q.n; i++) {
+      _mapas(canvas, size, q, false);
+      for (final i in _ordem(q)) {
+        final id = q.id(i);
+        // A caixinha do mapa não é um objeto do jogo: só aparece quando selecionada (contorno abaixo).
+        if (mapas.containsKey(id)) continue;
         final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
-        final sp = previa ? null : sprites[q.id(i)];
+        final sp = sprites[id] ?? decor[id];
         final img = sp == null ? null : imagens[sp.arquivo];
         if (sp != null && img != null) {
           _imagem(canvas, img, r, sp);
@@ -82,6 +117,7 @@ class PintorViewport extends CustomPainter {
         p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
         canvas.drawRect(r, p);
       }
+      _mapas(canvas, size, q, true);
     }
     canvas.drawRect(
       tela.deflate(0.5),
