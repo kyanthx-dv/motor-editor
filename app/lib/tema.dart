@@ -159,8 +159,7 @@ class TituloPainel extends StatelessWidget {
           border: Border(bottom: BorderSide(color: Cores.linha)),
         ),
         child: Row(children: [
-          Text(texto.toUpperCase(), style: rotulo()),
-          const Spacer(),
+          Expanded(child: Text(texto.toUpperCase(), maxLines: 1, overflow: TextOverflow.ellipsis, style: rotulo())),
           if (direita != null) direita!,
         ]),
       );

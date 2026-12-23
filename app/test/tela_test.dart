@@ -73,7 +73,7 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('APAGAR OBJETO'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(ed.itensDocumento().n, antes + 1);
     await t.sendKeyEvent(LogicalKeyboardKey.delete);
     await t.pumpAndSettle();
@@ -162,7 +162,7 @@ void main() {
     await escolher(t, 'menu', 'Novo');
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsNothing);
     expect(find.text('bloco_a'), findsOneWidget);
     expect(find.textContaining('não salvo'), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
     // Descartar: cena nova, sem marcador
     await escolher(t, 'menu', 'Novo');
     await t.tap(find.text('Descartar'));
-    await t.pump();
+    await t.pumpAndSettle();
     await t.pump();
     expect(find.text('bloco_a'), findsNothing);
     expect(find.textContaining('não salvo'), findsNothing);
@@ -224,11 +224,11 @@ void main() {
     await escolher(t, 'menu', 'Fechar projeto');
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(find.text('HIERARQUIA'), findsOneWidget);
     await escolher(t, 'menu', 'Fechar projeto');
     await t.tap(find.text('Descartar'));
-    await t.pump();
+    await t.pumpAndSettle();
     await t.pump();
     expect(find.text('PROJETOS RECENTES'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
@@ -268,12 +268,12 @@ void main() {
     await t.pump();
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
-    await t.pump();
+    await t.pumpAndSettle();
     expect(ed.cenaAtual, 'menu');
     await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
     await t.tap(find.text('Descartar'));
-    await t.pump();
+    await t.pumpAndSettle();
     await t.pump();
     expect(ed.cenaAtual, 'principal');
     expect(ed.alterado, isFalse);
