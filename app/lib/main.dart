@@ -1364,11 +1364,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (previa) return;
     final nome = await showDialog<String>(
       context: context,
-      builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.rhai'),
+      builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.luau', aceitos: ['.rhai']),
     );
     if (nome == null || !mounted) return;
     try {
-      ed.criarScript(nome, modeloScript);
+      ed.criarScript(nome, ehLua(nome) ? modeloScript : modeloScriptRhai);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
       return;

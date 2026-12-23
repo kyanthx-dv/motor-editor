@@ -1,4 +1,4 @@
-// Editor de script em aba: cores para Rhai, números de linha, recuo automático e uma ajuda com trechos prontos.
+// Editor de script em aba: cores para Luau e Rhai, números de linha, recuo automático e uma ajuda com trechos prontos.
 // Só edita texto; quem grava é a tela do editor.
 import 'dart:math' as math;
 
@@ -11,9 +11,21 @@ import 'tema.dart';
 const double _alturaLinha = 20;
 const double _fonte = 14;
 
-/// Controlador de texto que pinta o Rhai.
-class ControleRhai extends TextEditingController {
-  ControleRhai({super.text});
+/// Arquivos `.luau` usam Lua; `.rhai` usam Rhai.
+bool ehLua(String nome) => nome.toLowerCase().endsWith('.luau');
+
+/// Controlador de texto que pinta Luau ou Rhai.
+class ControleCodigo extends TextEditingController {
+  ControleCodigo({super.text, this.lua = false});
+  final bool lua;
+
+  static final _pedacosLua = RegExp(
+    r'(--[^\n]*)'
+    r'|("(?:\\.|[^"\\\n])*"|\'(?:\\.|[^\'\\\n])*\')'
+    r'|\b(function|end|local|if|then|else|elseif|for|in|while|do|repeat|until|return|break|continue|true|false|nil|and|or|not)\b'
+    r'|\b(e|math|dados)\b(?=[.:\[])'
+    r'|\b(\d+(?:\.\d+)?)\b',
+  );
 
   static final _pedacos = RegExp(
     r'(//[^\n]*)'
@@ -35,7 +47,7 @@ class ControleRhai extends TextEditingController {
     ];
     final partes = <TextSpan>[];
     var fim = 0;
-    for (final m in _pedacos.allMatches(text)) {
+    for (final m in (lua ? _pedacosLua : _pedacos).allMatches(text)) {
       if (m.start > fim) partes.add(TextSpan(text: text.substring(fim, m.start)));
       var cor = Cores.texto;
       for (var g = 1; g <= cores.length; g++) {
@@ -52,16 +64,19 @@ class ControleRhai extends TextEditingController {
 /// Um script aberto numa aba: o texto em edição e o que está gravado no disco.
 class ScriptAberto {
   ScriptAberto(this.nome, String texto)
-      : controle = ControleRhai(text: texto),
+      : controle = ControleCodigo(text: texto, lua: ehLua(nome)),
         gravado = texto;
   final String nome;
-  final ControleRhai controle;
+  final ControleCodigo controle;
   String gravado;
   bool get alterado => controle.text != gravado;
 }
 
-/// Ao apertar Enter, mantém o recuo da linha de cima (e recua mais depois de `{`).
+/// Ao apertar Enter, mantém o recuo da linha de cima (e recua mais quando a linha abre um bloco).
 class _RecuoAutomatico extends TextInputFormatter {
+  _RecuoAutomatico(this.lua);
+  final bool lua;
+  static final _abreLua = RegExp(r'(\b(then|do|else|repeat)|\bfunction\b[^)]*\)|\{)$');
   @override
   TextEditingValue formatEditUpdate(TextEditingValue antes, TextEditingValue depois) {
     final i = depois.selection.baseOffset;
@@ -70,7 +85,8 @@ class _RecuoAutomatico extends TextInputFormatter {
     final inicio = i < 2 ? 0 : depois.text.lastIndexOf('\n', i - 2) + 1;
     final linha = depois.text.substring(inicio, i - 1);
     var recuo = linha.substring(0, linha.length - linha.trimLeft().length);
-    if (linha.trimRight().endsWith('{')) recuo += '  ';
+    final fimLinha = linha.trimRight();
+    if (lua ? _abreLua.hasMatch(fimLinha) : fimLinha.endsWith('{')) recuo += '  ';
     return TextEditingValue(
       text: depois.text.replaceRange(i, i, recuo),
       selection: TextSelection.collapsed(offset: i + recuo.length),
@@ -92,6 +108,22 @@ const trechos = <(String, String, String)>[
   ('Sumir', 'remove o objeto', 'e.destruir();\n'),
   ('Criar cópia', 'copia o objeto chamado "modelo"', 'e.clonar("modelo", e.x, e.y);\n'),
   ('Número sorteado', 'entre 1 e 10', 'let n = math.random(1, 10);\n'),
+];
+
+/// Os mesmos trechos em Luau.
+const trechosLua = <(String, String, String)>[
+  ('Ao começar', 'roda uma vez', 'function ao_iniciar(e)\nend\n'),
+  ('Todo passo', 'roda o tempo todo; dt em segundos', 'function a_cada_passo(e, dt)\nend\n'),
+  ('Ao bater', 'quando encosta em outro objeto', 'function ao_colidir(e, outro)\nend\n'),
+  ('Andar', 'segue as setas ou o joystick', 'e.vx = e.entrada_x * 150\ne.vy = e.entrada_y * 150\n'),
+  ('Botão de ação', 'só quando o botão está apertado', 'if e.acao then\nend\n'),
+  ('Somar numa variável', 'pontos, moedas, madeira', 'e:somar("pontos", 1)\n'),
+  ('Ler uma variável', 'para usar numa condição', 'if e:ler("pontos") >= 10 then\nend\n'),
+  ('Tocar som', 'nome cadastrado nos sons do jogo', 'e:emitir("moeda")\n'),
+  ('Piscar', 'por meio segundo', 'e:piscar(0.5)\n'),
+  ('Sumir', 'remove o objeto', 'e:destruir()\n'),
+  ('Criar cópia', 'copia o objeto chamado "modelo"', 'e:clonar("modelo", e.x, e.y)\n'),
+  ('Número sorteado', 'entre 1 e 10', 'local n = math.random(1, 10)\n'),
 ];
 
 class EditorScript extends StatefulWidget {
@@ -162,7 +194,7 @@ class _EditorScriptState extends State<EditorScript> {
                 textAlignVertical: TextAlignVertical.top,
                 style: mono(_fonte, Cores.texto),
                 strutStyle: const StrutStyle(fontSize: _fonte, height: _alturaLinha / _fonte, forceStrutHeight: true),
-                inputFormatters: [_RecuoAutomatico()],
+                inputFormatters: [_RecuoAutomatico(widget.script.controle.lua)],
                 decoration: const InputDecoration(
                     isCollapsed: true, border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
                 onChanged: (_) => widget.aoMudar(),
@@ -184,7 +216,7 @@ class _EditorScriptState extends State<EditorScript> {
           decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
           child: Row(children: [
             Expanded(
-              child: Text('scripts/${widget.script.nome}  ·  Rhai  ·  $linhas linhas',
+              child: Text('scripts/${widget.script.nome}  ·  ${widget.script.controle.lua ? 'Luau' : 'Rhai'}  ·  $linhas linhas',
                   overflow: TextOverflow.ellipsis, style: mono(11.5, Cores.fraco)),
             ),
             BotaoIcone(Icons.help_outline,
@@ -229,7 +261,7 @@ class _EditorScriptState extends State<EditorScript> {
                 decoration: BoxDecoration(color: Cores.painel, border: Border(left: BorderSide(color: Cores.linha))),
                 child: ListView(children: [
                   const TituloPainel('Clique para inserir'),
-                  for (final t in trechos)
+                  for (final t in widget.script.controle.lua ? trechosLua : trechos)
                     InkWell(
                       key: ValueKey('trecho-${t.$1}'),
                       hoverColor: Cores.sobre,

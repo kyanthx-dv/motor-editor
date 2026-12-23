@@ -17,7 +17,7 @@ const modelosComponente = <(String, String, String)>[
     '{"atual": "andar", "animacoes": {"andar": {"linha": 0, "quadros": 4, "fps": 8}}}'
   ),
   ('vida', 'pontos de vida, dano e cura', '{"atual": 100, "max": 100}'),
-  ('Script', 'comportamento em Rhai', '{"arquivo": "scripts/meu_script.rhai"}'),
+  ('Script', 'comportamento em Luau', '{"arquivo": "scripts/meu_script.luau"}'),
   ('IA', 'inimigo que persegue, foge ou patrulha', '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}'),
   ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),
 ];
@@ -53,7 +53,16 @@ const modelosEstado = <(String, String, String)>[
 ];
 
 /// Modelo de um script novo.
-const modeloScript = '''// Funções (todas opcionais):
+const modeloScript = '''-- Funções (todas opcionais):
+--   ao_iniciar(e)            uma vez, quando o jogo começa
+--   a_cada_passo(e, dt)      a cada passo da simulação
+--   ao_colidir(e, outro)     quando bate em outra entidade
+
+function a_cada_passo(e, dt)
+end
+''';
+
+const modeloScriptRhai = '''// Funções (todas opcionais):
 //   ao_iniciar(e)            uma vez, quando o jogo começa
 //   a_cada_passo(e, dt)      a cada passo da simulação
 //   ao_colidir(e, outro)     quando bate em outra entidade
@@ -164,8 +173,11 @@ class _DialogoCodigoState extends State<DialogoCodigo> {
 
 /// Pede um nome curto (novo script).
 class DialogoNomeArquivo extends StatefulWidget {
-  const DialogoNomeArquivo({super.key, required this.titulo, required this.dica, this.sufixo = ''});
+  const DialogoNomeArquivo({super.key, required this.titulo, required this.dica, this.sufixo = '', this.aceitos = const []});
   final String titulo, dica, sufixo;
+
+  /// Outras terminações que o nome já pode ter (não ganha o sufixo).
+  final List<String> aceitos;
   @override
   State<DialogoNomeArquivo> createState() => _DialogoNomeArquivoState();
 }
@@ -181,7 +193,8 @@ class _DialogoNomeArquivoState extends State<DialogoNomeArquivo> {
   void _ok() {
     var t = _c.text.trim();
     if (t.isEmpty) return;
-    if (widget.sufixo.isNotEmpty && !t.toLowerCase().endsWith(widget.sufixo)) t += widget.sufixo;
+    final tem = [widget.sufixo, ...widget.aceitos].any((x) => t.toLowerCase().endsWith(x));
+    if (widget.sufixo.isNotEmpty && !tem) t += widget.sufixo;
     Navigator.of(context).pop(t);
   }
 

@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 5bc1ba8d715fad709d4902af47525c6b9b380582
+  MOTOR_RUNTIME_REF: 665e14908a00d1f9dda4a12440e2dd753476d9d1
 
 jobs:
   editor-core:
@@ -212,6 +212,21 @@ jobs:
           R=build/windows/x64/runner/Release
           cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/release/editor_ffi.dll" "$R/"
           cp "$GITHUB_WORKSPACE/motor-runtime/examples/player_nativo/target/release/player.exe" "$R/"
+          # PC limpo não tem o runtime do Visual C++: as DLLs vão junto do editor.
+          VS="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)"
+          VS="$(cygpath -u "$VS")"
+          CRT="$(ls -d "$VS"/VC/Redist/MSVC/*/x64/Microsoft.VC*.CRT | sort -V | tail -1)"
+          cp "$CRT"/*.dll "$R/"
+          # Confere: toda DLL do Visual C++ pedida por um .exe/.dll precisa estar na pasta.
+          DUMPBIN="$(ls "$VS"/VC/Tools/MSVC/*/bin/Hostx64/x64/dumpbin.exe | sort -V | tail -1)"
+          falta=0
+          for f in "$R"/*.exe "$R"/*.dll; do
+            for d in $("$DUMPBIN" -nologo -dependents "$(cygpath -w "$f")" | grep -oiE '(vcruntime|msvcp|concrt|vccorlib)[0-9a-z_]*\.dll' | sort -u); do
+              [ -f "$R/$d" ] || { echo "falta $d (pedida por $(basename "$f"))"; falta=1; }
+            done
+          done
+          [ "$falta" = 0 ]
+          cp "$GITHUB_WORKSPACE/app/LEIA-ME-tester.txt" "$R/LEIA-ME.txt"
           ls -l "$R"
           mkdir -p "$GITHUB_WORKSPACE/saida"
           cp -r "$R" "$GITHUB_WORKSPACE/saida/motor-editor"

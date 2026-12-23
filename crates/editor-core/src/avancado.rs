@@ -1,4 +1,4 @@
-//! Modo avançado do projeto: scripts (`assets/scripts/*.rhai`) e arquivos de jogo (sons, fontes, scripts) que o
+//! Modo avançado do projeto: scripts (`assets/scripts/*.luau` e `*.rhai`) e arquivos de jogo (sons, fontes, scripts) que o
 //! player lê de `assets/`. O editor só guarda e copia os arquivos; quem confere o conteúdo é o runtime.
 use crate::{nome_de_arquivo_valido, Projeto};
 use std::path::{Path, PathBuf};
@@ -10,12 +10,15 @@ pub const MAX_SCRIPT_BYTES: usize = 64 * 1024;
 /// Tamanho máximo de um arquivo importado (som, fonte).
 pub const MAX_ARQUIVO_BYTES: u64 = 16 * 1024 * 1024;
 
+/// Linguagens de script do player: Luau (`.luau`) e Rhai (`.rhai`).
+const EXT_SCRIPT: [&str; 2] = ["luau", "rhai"];
+
 /// Categorias de arquivo de jogo e as extensões aceitas em cada uma.
 fn extensoes(categoria: &str) -> R<&'static [&'static str]> {
     match categoria {
         "sons" => Ok(&["wav"]),
         "fontes" => Ok(&["ttf", "otf"]),
-        "scripts" => Ok(&["rhai"]),
+        "scripts" => Ok(&EXT_SCRIPT),
         _ => Err("categoria desconhecida (use sons, fontes ou scripts)".into()),
     }
 }
@@ -43,11 +46,11 @@ impl Projeto {
         Ok(())
     }
 
-    /// `assets/scripts/<nome>`; o nome é só o arquivo (sem pastas) e termina em `.rhai`.
+    /// `assets/scripts/<nome>`; o nome é só o arquivo (sem pastas) e termina em `.luau` ou `.rhai`.
     fn caminho_script(&self, nome: &str) -> R<PathBuf> {
         nome_de_arquivo_valido(nome).map_err(|e| format!("nome de script inválido: {e}"))?;
-        if !extensao_ok(Path::new(nome), &["rhai"]) {
-            return Err("o script precisa terminar em .rhai".into());
+        if !extensao_ok(Path::new(nome), &EXT_SCRIPT) {
+            return Err("o script precisa terminar em .luau ou .rhai".into());
         }
         Ok(self.pasta_categoria("scripts").join(nome))
     }
@@ -65,7 +68,7 @@ impl Projeto {
                     continue;
                 };
                 let arquivo = e.file_type().is_ok_and(|t| t.is_file());
-                if arquivo && extensao_ok(Path::new(&nome), &["rhai"]) {
+                if arquivo && extensao_ok(Path::new(&nome), &EXT_SCRIPT) {
                     v.push(nome);
                 }
             }
