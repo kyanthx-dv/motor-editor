@@ -1989,7 +1989,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         : Row(mainAxisSize: MainAxisSize.min, children: itens);
   }
 
-  Widget _faixaDaBarra({bool vertical = false, bool emCima = true}) => Container(
+  Widget _faixaDaBarra({bool vertical = false}) => Container(
         width: vertical ? 40 : double.infinity,
         height: vertical ? double.infinity : 36,
         alignment: vertical ? Alignment.topCenter : Alignment.centerLeft,
