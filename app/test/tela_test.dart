@@ -649,7 +649,6 @@ void main() {
     final id = ed.itensDocumento().id(ed.itensDocumento().n - 1);
     ed.definirComponente(id, 'Body', '{"w": 32, "h": 32, "massa": 1}');
     await t.tap(find.byKey(const ValueKey('centralizar')));
-    await t.tap(find.text('retangulo'));
     await t.pumpAndSettle();
     final circ = find.byKey(ValueKey('op-$id-Body-circ'));
     await t.ensureVisible(circ);
