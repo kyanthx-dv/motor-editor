@@ -117,7 +117,7 @@ class _DialogoCodigoState extends State<DialogoCodigo> {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 560,
           padding: const EdgeInsets.all(16),
@@ -185,7 +185,7 @@ class _DialogoNomeArquivoState extends State<DialogoNomeArquivo> {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 380,
           padding: const EdgeInsets.all(16),
@@ -221,7 +221,7 @@ class DialogoModelos extends StatelessWidget {
     final lista = modelos.where((m) => !ocultos.contains(m.$1)).toList();
     return Dialog(
       backgroundColor: Cores.painel,
-      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
       child: Container(
         width: 380,
         padding: const EdgeInsets.all(16),
@@ -234,7 +234,7 @@ class DialogoModelos extends StatelessWidget {
               onTap: () => Navigator.of(context).pop(m.$1),
               child: Container(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
-                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
                 child: Row(children: [
                   SizedBox(width: 110, child: Text(m.$1, style: mono(12, Cores.texto, FontWeight.w600))),
                   Expanded(child: Text(m.$2, style: mono(10.5, Cores.fraco))),
@@ -288,7 +288,7 @@ class _DialogoGerenciarState extends State<DialogoGerenciar> {
     final itens = widget.carregar();
     return Dialog(
       backgroundColor: Cores.painel,
-      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
       child: Container(
         width: 520,
         padding: const EdgeInsets.all(16),
@@ -303,7 +303,7 @@ class _DialogoGerenciarState extends State<DialogoGerenciar> {
                     for (final i in itens)
                       Container(
                         padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
-                        decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
                         child: Row(children: [
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

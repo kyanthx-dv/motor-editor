@@ -67,7 +67,7 @@ class DialogoErros extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Dialog(
         backgroundColor: Cores.painel,
-        shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+        shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
         child: Container(
           width: 640,
           constraints: const BoxConstraints(maxHeight: 460),
@@ -80,20 +80,20 @@ class DialogoErros extends StatelessWidget {
                   ? 'O jogo não cai por esses erros: a parte com erro (script, componente, regra) é ignorada. '
                       'Total: ${erros.total}.${jogoAberto ? ' O jogo ainda está aberto; reabra a lista para ver os novos.' : ''}'
                   : 'Nenhum erro registrado.${jogoAberto ? ' O jogo ainda está aberto.' : ''}',
-              style: const TextStyle(fontSize: 12, color: Cores.fraco),
+              style: TextStyle(fontSize: 12, color: Cores.fraco),
             ),
             const SizedBox(height: 10),
             Flexible(
               child: ListView.separated(
                 shrinkWrap: true,
                 itemCount: erros.itens.length,
-                separatorBuilder: (_, __) => const Divider(height: 12, color: Cores.linha),
+                separatorBuilder: (_, __) => Divider(height: 12, color: Cores.linha),
                 itemBuilder: (_, i) {
                   final e = erros.itens[i];
                   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(
                       '${e.origem.toUpperCase()} · cena “${e.cena}” · ${e.contagem}×',
-                      style: const TextStyle(fontSize: 11, color: Cores.erro, fontWeight: FontWeight.w600),
+                      style: TextStyle(fontSize: 11, color: Cores.erro, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     SelectableText(e.mensagem, style: const TextStyle(fontSize: 12.5)),

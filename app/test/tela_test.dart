@@ -8,6 +8,26 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
 
+/// Abre um menu pela chave do botão e toca num item.
+Future<void> escolher(WidgetTester t, String botao, String item) async {
+  await t.tap(find.byKey(ValueKey(botao)));
+  await t.pumpAndSettle();
+  await t.tap(find.text(item).last);
+  await t.pumpAndSettle();
+}
+
+Future<void> fecharMenu(WidgetTester t) async {
+  await t.tapAt(const Offset(1000, 600));
+  await t.pumpAndSettle();
+}
+
+Future<void> comCtrl(WidgetTester t, LogicalKeyboardKey k) async {
+  await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await t.sendKeyEvent(k);
+  await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await t.pump();
+}
+
 void main() {
   final lib = Platform.environment['EDITOR_FFI_LIB'];
 
@@ -29,7 +49,7 @@ void main() {
     await t.pump();
     expect(find.text('TRANSFORM'), findsOneWidget);
 
-    await t.tap(find.text('+ Adicionar objeto'));
+    await t.tap(find.text('+ Objeto'));
     await t.pump();
     expect(find.text('ADICIONAR OBJETO'), findsOneWidget);
     expect(find.text('FUTURO'), findsNWidgets(2)); // texto e corpo físico: ainda desativados
@@ -44,27 +64,25 @@ void main() {
 
     // o nome aparece na hierarquia e no campo do inspetor: confere pelo estado, não pela contagem de textos
     final antes = ed.itensDocumento().n;
-    await t.tap(find.text('Duplicar'));
+    await comCtrl(t, LogicalKeyboardKey.keyD);
     await t.pump();
     expect(ed.itensDocumento().n, antes + 1);
     expect(ed.nomesDocumento().where((n) => n == 'retangulo').length, 2);
 
-    await t.tap(find.text('Apagar'));
-    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pumpAndSettle();
     expect(find.text('APAGAR OBJETO'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pump();
     expect(ed.itensDocumento().n, antes + 1);
-    await t.tap(find.text('Apagar'));
-    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pumpAndSettle();
     await t.tap(find.text('Apagar').last);
     await t.pump();
     expect(ed.itensDocumento().n, antes);
-    await t.tap(find.text('Desfazer'));
-    await t.pump();
+    await comCtrl(t, LogicalKeyboardKey.keyZ);
     expect(ed.itensDocumento().n, antes + 1);
-    await t.tap(find.text('Refazer'));
-    await t.pump();
+    await comCtrl(t, LogicalKeyboardKey.keyY);
     expect(ed.itensDocumento().n, antes);
 
     await t.tap(find.text('Prévia'));
@@ -88,11 +106,6 @@ void main() {
     String zoomTxt() =>
         t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').firstWhere((s) => s.endsWith('%'));
 
-    // criação e remoção estão na barra de ferramentas do viewport, não na barra de arquivo
-    final ferr = find.ancestor(of: find.text('+ Adicionar objeto'), matching: find.byType(Row)).first;
-    expect(find.descendant(of: ferr, matching: find.text('Apagar')), findsOneWidget);
-    expect(find.descendant(of: ferr, matching: find.text('Enquadrar')), findsOneWidget);
-
     await t.tap(find.text('bloco_a'));
     await t.pump();
     expect(find.text('TRANSFORM'), findsOneWidget);
@@ -112,7 +125,7 @@ void main() {
     expect(int.parse(meio.replaceAll('%', '')), lessThanOrEqualTo(int.parse(depois.replaceAll('%', ''))));
     expect(find.text('TRANSFORM'), findsOneWidget);
 
-    await t.tap(find.text('Enquadrar'));
+    await t.tap(find.byKey(const ValueKey('enquadrar')));
     await t.pump();
     expect(zoomTxt(), antes);
   });
@@ -129,7 +142,7 @@ void main() {
     expect(find.textContaining('não salvo'), findsNothing);
 
     Future<void> criar() async {
-      await t.tap(find.text('+ Adicionar objeto'));
+      await t.tap(find.text('+ Objeto'));
       await t.pump();
       await t.tap(find.text('Retângulo'));
       await t.pump();
@@ -138,16 +151,15 @@ void main() {
     // criar e apagar o criado volta ao estado salvo
     await criar();
     expect(find.textContaining('não salvo'), findsOneWidget);
-    await t.tap(find.text('Apagar'));
-    await t.pump();
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pumpAndSettle();
     await t.tap(find.text('Apagar').last);
     await t.pump();
     expect(find.textContaining('não salvo'), findsNothing);
 
     // alterado: Novo pergunta; Cancelar mantém tudo
     await criar();
-    await t.tap(find.text('Novo'));
-    await t.pump();
+    await escolher(t, 'menu', 'Novo');
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pump();
@@ -156,8 +168,7 @@ void main() {
     expect(find.textContaining('não salvo'), findsOneWidget);
 
     // Descartar: cena nova, sem marcador
-    await t.tap(find.text('Novo'));
-    await t.pump();
+    await escolher(t, 'menu', 'Novo');
     await t.tap(find.text('Descartar'));
     await t.pump();
     await t.pump();
@@ -200,21 +211,22 @@ void main() {
     expect(find.text('HIERARQUIA'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.textContaining('principal'), findsWidgets);
+    await t.tap(find.byKey(const ValueKey('menu')));
+    await t.pumpAndSettle();
     expect(find.text('Fechar projeto'), findsOneWidget);
     expect(find.text('Novo'), findsNothing);
+    await fecharMenu(t);
 
-    await t.tap(find.text('+ Adicionar objeto'));
+    await t.tap(find.text('+ Objeto'));
     await t.pump();
     await t.tap(find.text('Retângulo'));
     await t.pump();
-    await t.tap(find.text('Fechar projeto'));
-    await t.pump();
+    await escolher(t, 'menu', 'Fechar projeto');
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pump();
     expect(find.text('HIERARQUIA'), findsOneWidget);
-    await t.tap(find.text('Fechar projeto'));
-    await t.pump();
+    await escolher(t, 'menu', 'Fechar projeto');
     await t.tap(find.text('Descartar'));
     await t.pump();
     await t.pump();
@@ -236,7 +248,7 @@ void main() {
     expect(find.text('CENAS'), findsOneWidget);
     expect(find.text('INICIAL'), findsOneWidget);
 
-    await t.tap(find.text('+ Nova'));
+    await t.tap(find.byKey(const ValueKey('cena-nova')));
     await t.pump();
     await t.enterText(find.byType(TextField), 'menu');
     await t.tap(find.text('OK'));
@@ -246,19 +258,19 @@ void main() {
     expect(find.text('menu'), findsWidgets);
 
     // com alteração pendente, abrir outra cena pergunta antes
-    await t.tap(find.text('+ Adicionar objeto'));
+    await t.tap(find.text('+ Objeto'));
     await t.pump();
     await t.tap(find.text('Retângulo'));
     await t.pump();
     await t.tap(find.text('principal'));
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await t.tap(find.text('Abrir'));
+    await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pump();
     expect(ed.cenaAtual, 'menu');
-    await t.tap(find.text('Abrir'));
+    await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
     await t.tap(find.text('Descartar'));
     await t.pump();
@@ -269,15 +281,15 @@ void main() {
     // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
     await t.tap(find.text('menu'));
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await t.tap(find.text('Tornar inicial'));
+    await escolher(t, 'cena-acoes', 'Tornar inicial');
     await t.pump();
     expect(ed.projetoTexto(2), 'menu');
-    await t.tap(find.text('Excluir'));
-    await t.pump();
-    expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: botão desativado');
+    await escolher(t, 'cena-acoes', 'Excluir');
+    expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: item desativado');
+    await fecharMenu(t);
     await t.tap(find.text('principal'));
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await t.tap(find.text('Renomear'));
+    await escolher(t, 'cena-acoes', 'Renomear');
     await t.pump();
     await t.enterText(find.byType(TextField), 'fase-01');
     await t.tap(find.text('OK'));
@@ -286,12 +298,12 @@ void main() {
     expect(ed.cenaAtual, 'fase-01');
     await t.tap(find.text('menu'));
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await t.tap(find.text('Abrir'));
+    await escolher(t, 'cena-acoes', 'Abrir');
     await t.pump();
     await t.pump();
     await t.tap(find.text('fase-01'));
     await t.pump(const Duration(milliseconds: 400)); // vence o timer do duplo clique
-    await t.tap(find.text('Excluir'));
+    await escolher(t, 'cena-acoes', 'Excluir');
     await t.pump();
     expect(find.text('EXCLUIR CENA'), findsOneWidget);
     await t.tap(find.text('Excluir').last);
@@ -314,7 +326,7 @@ void main() {
     // espada (12) tem Pai (heroi, 11): o mesmo botão duplica como irmã e a cópia fica selecionada
     await t.tap(find.text('espada'));
     await t.pump();
-    await t.tap(find.text('Duplicar'));
+    await comCtrl(t, LogicalKeyboardKey.keyD);
     await t.pump();
     expect(ed.itensDocumento().n, n0 + 1);
     final copia = ed.nomesDocumento().length - 1;
@@ -326,7 +338,7 @@ void main() {
     // heroi (raiz): leva a hierarquia (heroi, espada e a cópia da espada = 3 novas entidades)
     await t.tap(find.text('heroi'));
     await t.pump();
-    await t.tap(find.text('Duplicar'));
+    await comCtrl(t, LogicalKeyboardKey.keyD);
     await t.pump();
     expect(ed.itensDocumento().n, n0 + 1 + 3);
 
@@ -334,8 +346,7 @@ void main() {
     await t.tap(find.text('Prévia'));
     await t.pump(const Duration(milliseconds: 100));
     final antes = ed.itensDocumento().n;
-    await t.tap(find.text('Duplicar'), warnIfMissed: false);
-    await t.pump();
+    await comCtrl(t, LogicalKeyboardKey.keyD);
     expect(ed.itensDocumento().n, antes);
     await t.tap(find.text('Parar'));
     await t.pump();

@@ -99,10 +99,10 @@ class _TelaInicialState extends State<TelaInicial> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
-                      color: destaque ? const Color(0xFF14110B) : Cores.texto,
+                      color: destaque ? Cores.sobreAcento : Cores.texto,
                     ),
                   ),
-                  Text(dica, style: mono(10, destaque ? const Color(0xFF3A2D10) : Cores.fraco)),
+                  Text(dica, style: mono(10, destaque ? Cores.sobreAcento : Cores.fraco)),
                 ]),
               ),
             ),
@@ -134,7 +134,7 @@ class _TelaInicialState extends State<TelaInicial> {
                           cursor: r.existe ? SystemMouseCursors.click : SystemMouseCursors.basic,
                           child: Container(
                             padding: const EdgeInsets.only(left: 12, right: 4),
-                            decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
+                            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
                             child: Row(children: [
                               Expanded(
                                 child: Column(
@@ -254,7 +254,7 @@ class _DialogoCriarState extends State<_DialogoCriar> {
     final sep = (pai ?? '').contains('\\') ? '\\' : '/';
     return Dialog(
       backgroundColor: Cores.painel,
-      shape: const RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
       child: Container(
         width: 460,
         padding: const EdgeInsets.all(16),
