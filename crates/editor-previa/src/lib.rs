@@ -74,7 +74,9 @@ impl Previa {
         if r != OK {
             return Err(format!("runtime sem instâncias (código {r})"));
         }
-        if n != self.vistas.len() {
+        // O runtime pode criar entidades próprias depois das do documento (colisores dos tiles sólidos):
+        // as primeiras são as do documento, na mesma ordem; o resto não se desenha.
+        if n < self.vistas.len() {
             return Err(format!(
                 "runtime devolveu {n} instâncias, o documento tem {}",
                 self.vistas.len()
