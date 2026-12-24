@@ -122,6 +122,7 @@ const _campos = ['x', 'y', 'vx', 'vy', 'entrada_x', 'entrada_y', 'acao', 'id', '
 const _metodos = [
   'ler', 'definir', 'somar', 'emitir', 'tingir', 'piscar', 'destruir', 'clonar', 'parar', 'salvar', 'obter', 'velocidade',
   'hit_stop', 'interpolar', 'trocar_sprite', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
+  'dados_empurrar', 'dados_remover', 'dados_limpar', 'dados_definir', 'dados_apagar', 'dados_somar',
 ];
 const _math = [
   'random', 'randomSeed', 'noise', 'noiseSeed', 'clamp', 'lerp', 'dist', 'floor', 'ceil', 'round', 'abs', 'sqrt', 'min', 'max',
@@ -135,6 +136,69 @@ const _palavrasRhai = [
   'fn', 'let', 'if', 'else', 'for', 'while', 'return', 'true', 'false', 'math', 'dados', 'a_cada_passo', 'ao_iniciar',
   'ao_colidir',
 ];
+
+/// O que cada sugestão faz: como se escreve e uma frase.
+const ajudas = <String, (String, String)>{
+  'x': ('x', 'posição horizontal'),
+  'y': ('y', 'posição vertical'),
+  'vx': ('vx', 'velocidade horizontal'),
+  'vy': ('vy', 'velocidade vertical'),
+  'entrada_x': ('entrada_x', 'direção esquerda/direita, de -1 a 1'),
+  'entrada_y': ('entrada_y', 'direção cima/baixo, de -1 a 1'),
+  'acao': ('acao', 'botão de ação apertado'),
+  'id': ('id', 'número do objeto'),
+  'nome': ('nome', 'nome do objeto'),
+  'tempo': ('tempo', 'segundos de vida do objeto'),
+  'ler': ('ler("variável")', 'lê uma variável do jogo'),
+  'definir': ('definir("variável", valor)', 'muda uma variável do jogo'),
+  'somar': ('somar("variável", n)', 'soma na variável'),
+  'emitir': ('emitir("som")', 'toca um som ou avisa um evento'),
+  'tingir': ('tingir(r, g, b, segundos)', 'muda a cor por um tempo'),
+  'piscar': ('piscar(segundos)', 'o objeto pisca'),
+  'destruir': ('destruir()', 'remove o objeto'),
+  'clonar': ('clonar("modelo", x, y)', 'cria uma cópia do objeto "modelo"'),
+  'parar': ('parar()', 'fim de partida'),
+  'salvar': ('salvar("chave", valor)', 'guarda um valor no objeto'),
+  'obter': ('obter("chave")', 'lê o que o objeto guardou'),
+  'velocidade': ('velocidade(vezes, segundos)', 'câmera lenta'),
+  'hit_stop': ('hit_stop(segundos)', 'congela o jogo um instante'),
+  'interpolar': ('interpolar("propriedade", destino, segundos)', 'muda aos poucos'),
+  'trocar_sprite': ('trocar_sprite("arquivo.png")', 'troca o desenho do objeto'),
+  'pai': ('pai()', 'o objeto pai'),
+  'filhos': ('filhos()', 'lista de filhos'),
+  'filho': ('filho("nome")', 'um filho pelo nome ou número'),
+  'atributo': ('atributo("Componente", "campo")', 'lê um campo deste objeto'),
+  'atributo_de': ('atributo_de("objeto", "Componente", "campo")', 'lê um campo de outro objeto'),
+  'chamar': ('chamar("alvo", "comando")', 'manda um comando a um componente'),
+  'sortear': ('sortear(a, b)', 'número aleatório'),
+  'dados_empurrar': ('dados_empurrar("lista", valor)', 'põe no fim da lista'),
+  'dados_remover': ('dados_remover("lista", posição)', 'tira da lista'),
+  'dados_limpar': ('dados_limpar("lista")', 'esvazia a lista'),
+  'dados_definir': ('dados_definir("tabela", chave, valor)', 'muda um item'),
+  'dados_apagar': ('dados_apagar("tabela", "chave")', 'apaga um item'),
+  'dados_somar': ('dados_somar("tabela", "chave", n)', 'soma num item'),
+  'random': ('random(a, b)', 'número aleatório'),
+  'randomSeed': ('randomSeed(n)', 'fixa a sequência aleatória'),
+  'noise': ('noise(x, y)', 'ruído suave de 0 a 1'),
+  'noiseSeed': ('noiseSeed(n)', 'muda o ruído'),
+  'clamp': ('clamp(v, mínimo, máximo)', 'limita o valor'),
+  'lerp': ('lerp(a, b, t)', 'ponto entre a e b'),
+  'dist': ('dist(x1, y1, x2, y2)', 'distância entre dois pontos'),
+  'floor': ('floor(n)', 'arredonda para baixo'),
+  'ceil': ('ceil(n)', 'arredonda para cima'),
+  'round': ('round(n)', 'arredonda'),
+  'abs': ('abs(n)', 'tira o sinal'),
+  'sqrt': ('sqrt(n)', 'raiz quadrada'),
+  'min': ('min(a, b)', 'o menor'),
+  'max': ('max(a, b)', 'o maior'),
+  'sin': ('sin(ângulo)', 'seno, em radianos'),
+  'cos': ('cos(ângulo)', 'cosseno, em radianos'),
+  'atan2': ('atan2(y, x)', 'ângulo até o ponto'),
+  'pi': ('pi', '3,14159…'),
+  'a_cada_passo': ('a_cada_passo(e, dt)', 'roda o tempo todo'),
+  'ao_iniciar': ('ao_iniciar(e)', 'roda uma vez, no começo'),
+  'ao_colidir': ('ao_colidir(e, outro)', 'roda ao encostar em algo'),
+};
 
 /// Autocompletar: onde começa a palavra que está sendo escrita no cursor e o que pode completá-la.
 (int, List<String>) sugestoes(String texto, int cursor, bool lua) {
@@ -158,9 +222,54 @@ const _palavrasRhai = [
   } else {
     final depoisDePonto = inicio > 0 && (antes[inicio - 1] == '.' || antes[inicio - 1] == ':');
     if (palavra.length < 2 || depoisDePonto) return (inicio, const []);
-    todas = lua ? _palavrasLua : _palavrasRhai;
+    final daLinguagem = lua ? _palavrasLua : _palavrasRhai;
+    // palavra completa (ex.: "else"): Enter não pode trocá-la por outra
+    if (daLinguagem.contains(palavra)) return (inicio, const []);
+    // nomes que o próprio script já usa
+    final doScript = RegExp(r'\b[A-Za-z_]\w{3,}\b')
+        .allMatches(texto.replaceRange(inicio, cursor, ' '))
+        .map((m) => m.group(0)!);
+    todas = {...daLinguagem, ...doScript}.toList();
   }
-  return (inicio, [for (final s in todas) if (s.startsWith(palavra) && s != palavra) s].take(6).toList());
+  return (inicio, [for (final s in todas) if (s.startsWith(palavra) && s != palavra) s].take(8).toList());
+}
+
+/// Comenta ou descomenta a linha do cursor.
+(String, int) alternarComentario(String texto, int cursor, bool lua) {
+  cursor = cursor.clamp(0, texto.length);
+  final inicio = cursor == 0 ? 0 : texto.lastIndexOf('\n', cursor - 1) + 1;
+  var fim = texto.indexOf('\n', cursor);
+  if (fim < 0) fim = texto.length;
+  final linha = texto.substring(inicio, fim);
+  final recuo = linha.length - linha.trimLeft().length;
+  final marca = lua ? '--' : '//';
+  final resto = linha.substring(recuo);
+  final novo = resto.startsWith(marca)
+      ? linha.substring(0, recuo) + resto.substring(resto.startsWith('$marca ') ? 3 : 2)
+      : '${linha.substring(0, recuo)}$marca $resto';
+  final pos = (cursor + novo.length - linha.length).clamp(inicio, inicio + novo.length);
+  return (texto.replaceRange(inicio, fim, novo), pos);
+}
+
+/// Ao digitar `(`, `[` ou aspas, fecha sozinho; digitar o fechamento em cima dele só anda.
+class _Pares extends TextInputFormatter {
+  static const _abre = {'(': ')', '[': ']', '"': '"'};
+  @override
+  TextEditingValue formatEditUpdate(TextEditingValue antes, TextEditingValue depois) {
+    final i = depois.selection.baseOffset;
+    if (!antes.selection.isCollapsed || !depois.selection.isCollapsed) return depois;
+    if (i <= 0 || depois.text.length != antes.text.length + 1) return depois;
+    final c = depois.text[i - 1];
+    final proximo = i < depois.text.length ? depois.text[i] : '';
+    if (proximo == c && (c == ')' || c == ']' || c == '"')) {
+      return TextEditingValue(text: antes.text, selection: TextSelection.collapsed(offset: i));
+    }
+    final fecha = _abre[c];
+    if (fecha == null || !(proximo.isEmpty || ' \n)],'.contains(proximo))) return depois;
+    // aspas depois de letra é o fim de um texto
+    if (c == '"' && i >= 2 && RegExp(r'[\w"]').hasMatch(depois.text[i - 2])) return depois;
+    return TextEditingValue(text: depois.text.replaceRange(i, i, fecha), selection: depois.selection);
+  }
 }
 
 /// Um script aberto numa aba: o texto em edição e o que está gravado no disco.
@@ -240,79 +349,186 @@ class EditorScript extends StatefulWidget {
 
 class _EditorScriptState extends State<EditorScript> {
   final ScrollController _rolagem = ScrollController();
+  final ScrollController _lateral = ScrollController();
   final ScrollController _numeros = ScrollController();
   final FocusNode _foco = FocusNode();
-  bool _ajuda = true;
+  final GlobalKey _area = GlobalKey();
+  bool _ajuda = false;
+
+  List<String> _lista = const [];
+  int _escolha = 0;
+  Offset? _cursor; // canto de cima do cursor, dentro da área do código
+  String _texto = '';
+  TextSelection? _sel;
+  bool _programa = false; // mudança feita pelo editor: não abre a lista
+
+  ControleCodigo get _c => widget.script.controle;
 
   @override
   void initState() {
     super.initState();
+    _texto = _c.text;
+    _c.addListener(_aoEditar);
     _rolagem.addListener(() {
       if (_numeros.hasClients) _numeros.jumpTo(_rolagem.offset);
+      _medirDepois();
     });
+    _lateral.addListener(_medirDepois);
+    _medirDepois();
   }
 
   @override
   void dispose() {
+    _c.removeListener(_aoEditar);
     _rolagem.dispose();
+    _lateral.dispose();
     _numeros.dispose();
     _foco.dispose();
     super.dispose();
   }
 
+  void _aoEditar() {
+    final mudou = _c.text != _texto;
+    _texto = _c.text;
+    final sel = _c.selection;
+    if (!mudou && sel == _sel) return; // só a composição mudou: não fecha a lista
+    _sel = sel;
+    setState(() {
+      _lista = mudou && !_programa && sel.isValid && sel.isCollapsed ? sugestoes(_c.text, sel.end, _c.lua).$2 : const [];
+      _escolha = 0;
+    });
+    _medirDepois();
+  }
+
+  void _medirDepois() => WidgetsBinding.instance.addPostFrameCallback((_) => _medir());
+
+  void _medir() {
+    if (!mounted) return;
+    final campo = _foco.context?.findAncestorStateOfType<EditableTextState>();
+    final area = _area.currentContext?.findRenderObject() as RenderBox?;
+    final sel = _c.selection;
+    Offset? novo;
+    if (campo != null && area != null && sel.isValid) {
+      final r = campo.renderEditable.getLocalRectForCaret(TextPosition(offset: sel.extentOffset.clamp(0, _c.text.length)));
+      novo = area.globalToLocal(campo.renderEditable.localToGlobal(r.topLeft));
+    }
+    if (novo != _cursor) setState(() => _cursor = novo);
+  }
+
   void _trocar(String texto, int cursor) {
-    widget.script.controle.value = TextEditingValue(text: texto, selection: TextSelection.collapsed(offset: cursor));
+    _programa = true;
+    _c.value = TextEditingValue(text: texto, selection: TextSelection.collapsed(offset: cursor));
+    _programa = false;
     _foco.requestFocus();
     widget.aoMudar();
   }
 
   /// Tab: dois espaços no cursor.
   void _inserir(String t) {
-    final c = widget.script.controle;
-    final s = c.selection;
-    final ini = s.isValid ? s.start : c.text.length;
-    final fim = s.isValid ? s.end : c.text.length;
-    _trocar(c.text.replaceRange(ini, fim, t), ini + t.length);
+    final s = _c.selection;
+    final ini = s.isValid ? s.start : _c.text.length;
+    final fim = s.isValid ? s.end : _c.text.length;
+    _trocar(_c.text.replaceRange(ini, fim, t), ini + t.length);
   }
 
   /// Troca a palavra começada pela sugestão. Devolve `false` se não há o que completar.
   bool _completar([String? escolhida]) {
-    final c = widget.script.controle;
-    if (!c.selection.isCollapsed) return false;
-    final pos = c.selection.end;
-    final (inicio, lista) = sugestoes(c.text, pos, c.lua);
+    if (!_c.selection.isCollapsed) return false;
+    final pos = _c.selection.end;
+    final (inicio, lista) = sugestoes(_c.text, pos, _c.lua);
     if (lista.isEmpty) return false;
     final s = escolhida ?? lista.first;
     final abre = _metodos.contains(s) ? '(' : '';
-    _trocar(c.text.replaceRange(inicio, pos, '$s$abre'), inicio + s.length + abre.length);
+    _trocar(_c.text.replaceRange(inicio, pos, '$s$abre'), inicio + s.length + abre.length);
     return true;
   }
 
-  Widget _barraSugestoes() => ValueListenableBuilder<TextEditingValue>(
-        valueListenable: widget.script.controle,
-        builder: (_, v, __) {
-          final (_, lista) = v.selection.isCollapsed
-              ? sugestoes(v.text, v.selection.end, widget.script.controle.lua)
-              : (0, const <String>[]);
-          return Container(
-            height: 30,
+  void _mover(int passo) => setState(() => _escolha = (_escolha + passo) % _lista.length);
+
+  void _comentar() {
+    final (texto, cursor) = alternarComentario(_c.text, _c.selection.end, _c.lua);
+    _trocar(texto, cursor);
+  }
+
+  Widget _popup(BoxConstraints area) {
+    const largura = 380.0, altura = 26.0;
+    final tamanho = _lista.length * altura + 8;
+    final x = math.max(0.0, math.min(_cursor!.dx - 30, area.maxWidth - largura - 8));
+    var y = _cursor!.dy + _alturaLinha + 2;
+    if (y + tamanho > area.maxHeight) y = math.max(0.0, _cursor!.dy - tamanho - 2);
+    return Positioned(
+      left: x,
+      top: y,
+      width: largura,
+      child: TextFieldTapRegion(
+        child: Container(
+          key: const ValueKey('lista-sugestoes'),
+          padding: const EdgeInsets.symmetric(vertical: 3),
+          decoration: BoxDecoration(
             color: Cores.painel,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              for (final (i, s) in lista.indexed)
-                InkWell(
-                  key: ValueKey('sugestao-$s'),
-                  canRequestFocus: false,
-                  onTap: () => _completar(s),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                    child: Text(i == 0 ? '$s  ⇥' : s, style: mono(12, i == 0 ? Cores.acento : Cores.texto)),
-                  ),
+            border: Border.all(color: Cores.linha),
+            borderRadius: BorderRadius.circular(6),
+            boxShadow: const [BoxShadow(color: Color(0x55000000), blurRadius: 10, offset: Offset(0, 4))],
+          ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final (i, s) in _lista.indexed)
+              InkWell(
+                key: ValueKey('sugestao-$s'),
+                canRequestFocus: false,
+                onTap: () => _completar(s),
+                child: Container(
+                  height: altura,
+                  color: i == _escolha ? Cores.selecao : null,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(children: [
+                    Icon(
+                        _metodos.contains(s) || _math.contains(s)
+                            ? Icons.functions
+                            : _campos.contains(s)
+                                ? Icons.tune
+                                : Icons.abc,
+                        size: 14,
+                        color: Cores.acento),
+                    const SizedBox(width: 8),
+                    Text(s, style: mono(12.5, Cores.texto)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(ajudas[s]?.$2 ?? '',
+                          textAlign: TextAlign.right,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontSize: 11, color: Cores.fraco)),
+                    ),
+                  ]),
                 ),
-            ]),
-          );
-        },
-      );
+              ),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// Rodapé: como se usa a função em foco e onde está o cursor.
+  Widget _rodape() {
+    final sel = _c.selection;
+    final antes = sel.isValid ? _c.text.substring(0, sel.extentOffset.clamp(0, _c.text.length)) : '';
+    final linha = antes.substring(antes.lastIndexOf('\n') + 1);
+    final nome = _lista.isNotEmpty
+        ? _lista[_escolha]
+        : RegExp(r'(?:\be[.:]|\bmath\.)(\w+)\([^()]*\)?$').firstMatch(linha)?.group(1);
+    final ajuda = ajudas[nome];
+    return Container(
+      height: 28,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
+      child: Row(children: [
+        Expanded(
+          child: Text(ajuda == null ? 'Ctrl+Espaço sugere  ·  Ctrl+/ comenta  ·  Ctrl+S salva' : '${ajuda.$1}  —  ${ajuda.$2}',
+              overflow: TextOverflow.ellipsis, style: mono(11.5, ajuda == null ? Cores.fraco : Cores.texto)),
+        ),
+        Text('Linha ${'\n'.allMatches(antes).length + 1}, coluna ${linha.length + 1}', style: mono(11.5, Cores.fraco)),
+      ]),
+    );
+  }
 
   /// Trecho da ajuda: nunca apaga a seleção.
   void _usarTrecho(String t) {
@@ -328,14 +544,29 @@ class _EditorScriptState extends State<EditorScript> {
         final largura = math.max(c.maxWidth, maior * _fonte * 0.62 + 60);
         return SingleChildScrollView(
           scrollDirection: Axis.horizontal,
+          controller: _lateral,
           child: SizedBox(
             width: largura,
             height: c.maxHeight,
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.keyS, control: true): widget.aoSalvar,
+                const SingleActivator(LogicalKeyboardKey.slash, control: true): _comentar,
+                const SingleActivator(LogicalKeyboardKey.space, control: true): () {
+                  setState(() {
+                    _lista = sugestoes(_c.text, _c.selection.end, _c.lua).$2;
+                    _escolha = 0;
+                  });
+                },
                 const SingleActivator(LogicalKeyboardKey.tab): () {
-                  if (!_completar()) _inserir('  ');
+                  if (_lista.isEmpty || !_completar(_lista[_escolha])) _inserir('  ');
+                },
+                // só com a lista aberta: fechada, as teclas continuam do campo de texto
+                if (_lista.isNotEmpty) ...{
+                  const SingleActivator(LogicalKeyboardKey.arrowDown): () => _mover(1),
+                  const SingleActivator(LogicalKeyboardKey.arrowUp): () => _mover(-1),
+                  const SingleActivator(LogicalKeyboardKey.enter): () => _completar(_lista[_escolha]),
+                  const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => _lista = const []),
                 },
               },
               child: TextField(
@@ -349,9 +580,9 @@ class _EditorScriptState extends State<EditorScript> {
                 textAlignVertical: TextAlignVertical.top,
                 style: mono(_fonte, Cores.texto),
                 strutStyle: const StrutStyle(fontSize: _fonte, height: _alturaLinha / _fonte, forceStrutHeight: true),
-                inputFormatters: [_RecuoAutomatico(widget.script.controle.lua)],
+                inputFormatters: [_Pares(), _RecuoAutomatico(widget.script.controle.lua)],
                 decoration: const InputDecoration(
-                    isCollapsed: true, border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
+                    isCollapsed: true, filled: false, border: InputBorder.none, contentPadding: EdgeInsets.all(12)),
                 onChanged: (_) => widget.aoMudar(),
               ),
             ),
@@ -366,19 +597,18 @@ class _EditorScriptState extends State<EditorScript> {
       color: Cores.campo,
       child: Column(children: [
         Container(
-          height: 36,
+          height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(color: Cores.painel, border: Border(bottom: BorderSide(color: Cores.linha))),
           child: Row(children: [
             Expanded(
-              child: Text('scripts/${widget.script.nome}  ·  ${widget.script.controle.lua ? 'Luau' : 'Rhai'}  ·  $linhas linhas',
-                  overflow: TextOverflow.ellipsis, style: mono(11.5, Cores.fraco)),
+              child: Text('scripts / ${widget.script.nome}  ·  ${widget.script.controle.lua ? 'Luau' : 'Rhai'}',
+                  overflow: TextOverflow.ellipsis, style: mono(12, Cores.fraco)),
             ),
-            BotaoIcone(Icons.help_outline,
+            TextButton.icon(
                 key: const ValueKey('ajuda-script'),
-                dica: 'Trechos prontos',
-                nome: 'Ajuda',
-                ativo: _ajuda,
+                icon: const Icon(Icons.auto_awesome_motion_outlined, size: 16),
+                label: const Text('Trechos prontos'),
                 onPressed: () => setState(() => _ajuda = !_ajuda)),
             const SizedBox(width: 4),
             BotaoIcone(Icons.save_outlined,
@@ -409,7 +639,24 @@ class _EditorScriptState extends State<EditorScript> {
                 ),
               ),
             ),
-            Expanded(child: Column(children: [Expanded(child: _campo()), _barraSugestoes()])),
+            Expanded(
+              child: LayoutBuilder(builder: (_, area) {
+                final y = _cursor?.dy;
+                return ClipRect(
+                  child: Stack(key: _area, children: [
+                    if (y != null)
+                      Positioned(
+                          left: 0,
+                          right: 0,
+                          top: y,
+                          height: _alturaLinha,
+                          child: ColoredBox(color: Cores.texto.withValues(alpha: 0.05))),
+                    Positioned.fill(child: _campo()),
+                    if (_lista.isNotEmpty && _cursor != null) _popup(area),
+                  ]),
+                );
+              }),
+            ),
             if (_ajuda)
               Container(
                 width: 220,
@@ -433,6 +680,7 @@ class _EditorScriptState extends State<EditorScript> {
               ),
           ]),
         ),
+        _rodape(),
       ]),
     );
   }
