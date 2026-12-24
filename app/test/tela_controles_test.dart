@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/avancado.dart';
 import 'package:motor_editor_app/tela_controles.dart';
@@ -148,7 +149,7 @@ void main() {
     expect(TelaControles.deEstado({'controles': c}).problemas(), isEmpty);
   });
 
-  testWidgets('o diálogo monta a lista de controles e devolve o modelo', (t) async {
+  testWidgets('o diálogo Tela só mexe na tela', (t) async {
     t.view.physicalSize = const Size(1400, 900);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
@@ -166,66 +167,42 @@ void main() {
     ));
     await t.tap(find.text('abrir'));
     await t.pumpAndSettle();
+    expect(find.text('+ Joystick'), findsNothing);
     await t.tap(find.text('Expandir'));
     await t.pump();
     await t.tap(find.text('+ 1280x720'));
     await t.pump();
-    await t.tap(find.text('Personalizados'));
-    await t.pump();
-    await t.ensureVisible(find.text('+ Direcional'));
-    await t.tap(find.text('+ Direcional'), warnIfMissed: false);
-    await t.pump();
-    await t.ensureVisible(find.text('+ Botão'));
-    await t.tap(find.text('+ Botão'), warnIfMissed: false);
-    await t.pump();
-    // Já existe um direcional: o botão para criar outro não faz nada.
-    await t.ensureVisible(find.text('+ Direcional'));
-    await t.tap(find.text('+ Direcional'), warnIfMissed: false);
-    await t.pump();
-    await t.ensureVisible(find.text('Aplicar'));
     await t.tap(find.text('Aplicar'));
     await t.pumpAndSettle();
-    expect(saida, isNotNull);
     expect(saida!.modo, 'expandir');
     expect(saida!.resolucoes, [(1280, 720)]);
-    expect(saida!.controles!.map((c) => c.tipo).toList(), ['direcional', 'botao']);
-    expect(saida!.problemas(), isEmpty);
+    expect(saida!.controles, isNull);
   });
 
-  testWidgets('arrastar na prévia move o controle escolhido', (t) async {
-    t.view.physicalSize = const Size(1400, 900);
+  testWidgets('UI: adicionar joystick e botão, arrastar e apagar', (t) async {
+    t.view.physicalSize = const Size(1200, 700);
     t.view.devicePixelRatio = 1.0;
     addTearDown(t.view.reset);
-    final inicial = TelaControles(controles: [ControleToque.novo('botao')..x = 0.5..y = 0.5]);
-    TelaControles? saida;
+    var atual = TelaControles(controles: []);
     await t.pumpWidget(MaterialApp(
-      home: Builder(
-        builder: (c) => TextButton(
-          onPressed: () async => saida = await showDialog<TelaControles>(
-            context: c,
-            builder: (_) => DialogoTelaControles(inicial: inicial),
-          ),
-          child: const Text('abrir'),
-        ),
+      home: StatefulBuilder(
+        builder: (_, atualizar) => EdicaoUI(modelo: atual, aoAplicar: (m) => atualizar(() => atual = m.copia())),
       ),
     ));
-    await t.tap(find.text('abrir'));
-    await t.pumpAndSettle();
-    final previa = find.byKey(const ValueKey('previa'));
-    final tam = t.getSize(previa);
-    final centro = t.getCenter(previa);
-    // O controle está no centro da tela do jogo (que está centrada no aparelho). Arrasta 40 px para a direita.
-    final g = geometria('caber', 20 / 9, tam);
-    final origem = centro + (g.centro(inicial.controles!.first) - Offset(tam.width / 2, tam.height / 2));
-    await t.dragFrom(origem, const Offset(40, 0));
+    await t.tap(find.text('+ Joystick'));
     await t.pump();
-    await t.tap(find.text('Aplicar'));
-    await t.pumpAndSettle();
-    expect(saida, isNotNull);
-    final c = saida!.controles!.first;
-    expect(c.x, greaterThan(0.5));
-    expect(c.y, closeTo(0.5, 0.01));
-    // A prévia não mexe no modelo original (o diálogo trabalha numa cópia).
-    expect(inicial.controles!.first.x, 0.5);
+    await t.tap(find.text('+ Botão'));
+    await t.pump();
+    expect(atual.controles!.map((c) => c.tipo).toList(), ['direcional', 'botao']);
+    final previa = find.byKey(const ValueKey('previa-ui'));
+    final tam = t.getSize(previa);
+    final g = geometria('caber', 20 / 9, tam);
+    final antes = atual.controles!.last.x;
+    await t.dragFrom(t.getTopLeft(previa) + g.centro(atual.controles!.last), const Offset(-60, 0));
+    await t.pump();
+    expect(atual.controles!.last.x, lessThan(antes));
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pump();
+    expect(atual.controles!.map((c) => c.tipo).toList(), ['direcional']);
   });
 }

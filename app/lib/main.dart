@@ -477,6 +477,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Painel da esquerda: objetos (false) ou arquivos (true).
   bool abaArquivos = false;
 
+  static const _abaUI = '@ui';
+
   /// Scripts abertos em abas; `aba` nulo = a cena.
   final List<ScriptAberto> abertos = [];
   String? aba;
@@ -1266,7 +1268,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
-  /// Diálogo "Tela e controles": modo de tela, resoluções, tela cheia e controles de toque, com prévia.
+  /// Diálogo "Tela": modo, resoluções e tela cheia. Os controles ficam na aba UI.
   Future<void> _abrirTelaControles() async {
     if (previa) return;
     Map<String, dynamic> estado;
@@ -1284,9 +1286,25 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _tentar(() {
       final t = r.telaJson();
       ed.definirEstado('tela', t == null ? '' : jsonEncode(t));
-      final c = r.controlesJson();
-      ed.definirEstado('controles', c == null ? '' : jsonEncode(c));
-    }, ok: 'Tela e controles aplicados.');
+    }, ok: 'Tela aplicada.');
+  }
+
+  /// Aba "UI": os controles de toque da cena aberta.
+  Widget _edicaoUI() {
+    Map<String, dynamic> estado;
+    try {
+      estado = _objetoJson(ed.estadoJson());
+    } on ErroEditor {
+      estado = <String, dynamic>{};
+    }
+    return EdicaoUI(
+      key: ValueKey('ui-${ed.projetoAtivo ? ed.cenaAtual : ''}'),
+      modelo: TelaControles.deEstado(estado),
+      aoAplicar: (m) => _tentar(() {
+        final c = m.controlesJson();
+        ed.definirEstado('controles', c == null ? '' : jsonEncode(c));
+      }),
+    );
   }
 
   /// Escolhe um arquivo do computador (som, fonte ou script) e o copia para `assets/<categoria>/`.
@@ -2548,7 +2566,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre, icone: Icons.save_as_outlined),
       _ItemMenu.secao('Jogo'),
       _ItemMenu('jogo', 'Configurar jogo…', ativo: livre, icone: Icons.tune),
-      _ItemMenu('tela', 'Tela e controles…', ativo: livre, icone: Icons.smartphone),
+      _ItemMenu('tela', 'Tela…', ativo: livre, icone: Icons.smartphone),
       _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
       _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado', icone: Icons.speed),
       _ItemMenu.secao('Aparência'),
@@ -3124,6 +3142,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           for (final n in cenasAbertas)
             item('cena-aba-$n', Icons.movie_filter_outlined, n, aba == null && n == ed.cenaAtual, () => _irParaCena(n),
                 aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
+          item('aba-ui', Icons.gamepad_outlined, 'UI', aba == _abaUI, () => setState(() => aba = _abaUI)),
           for (final a in abertos)
             item('aba-${a.nome}', Icons.code, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
                 () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
@@ -3143,7 +3162,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if (arr.barra == 'esquerda') _faixaDaBarra(vertical: true),
           Expanded(
             child: script == null
-                ? _viewport()
+                ? (aba == _abaUI && !previa ? _edicaoUI() : _viewport())
                 : EditorScript(
                     key: ValueKey('script-aberto-${script.nome}'),
                     script: script,
@@ -3159,7 +3178,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ),
         ]),
       ),
-      if (script == null && _pintura) _barraPintura(),
+      if (aba == null && _pintura) _barraPintura(),
       if (arr.barra == 'baixo') _faixaDaBarra(),
     ]);
   }
