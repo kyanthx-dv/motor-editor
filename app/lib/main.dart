@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'avancado.dart';
 import 'campos.dart';
 import 'codigo.dart';
+import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
@@ -480,7 +481,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Painel da esquerda: objetos (false) ou arquivos (true).
   bool abaArquivos = false;
 
-  static const _abaUI = '@ui';
+  /// Modo UI ligado: a janela inteira vira o editor de interface.
+  bool modoUI = false;
+  final VistaViewport vpUi = VistaViewport();
 
   /// Scripts abertos em abas; `aba` nulo = a cena.
   final List<ScriptAberto> abertos = [];
@@ -1313,21 +1316,38 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }, ok: 'Tela aplicada.');
   }
 
-  /// Aba "UI": os controles de toque da cena aberta.
-  Widget _edicaoUI() {
+  /// Modo UI: as interfaces da cena por cima do mapa em cinza (ver `editor_ui.dart`).
+  Widget _modoUI() {
     Map<String, dynamic> estado;
     try {
       estado = _objetoJson(ed.estadoJson());
     } on ErroEditor {
       estado = <String, dynamic>{};
     }
-    return EdicaoUI(
-      key: ValueKey('ui-${ed.projetoAtivo ? ed.cenaAtual : ''}'),
-      modelo: TelaControles.deEstado(estado)..vertical = telaH > telaW,
-      aoAplicar: (m) => _tentar(() {
-        final c = m.controlesJson();
-        ed.definirEstado('controles', c == null ? '' : jsonEncode(c));
+    final raiz = ed.projetoAtivo ? ed.projetoTexto(1) : null;
+    return EditorUi(
+      key: ValueKey('ui-${ed.projetoAtivo ? ed.cenaAtual : ''}-$telaW'),
+      estado: estado,
+      tela: Size(telaW, telaH),
+      vp: vpUi,
+      mapa: _pintorDoMapa(vpUi, soMapa: true),
+      imagens: imagens,
+      raiz: raiz,
+      aplicar: (mudou) => _grupo(() {
+        for (final e in mudou.entries) {
+          ed.definirEstado(e.key, e.value == null ? '' : jsonEncode(e.value));
+        }
       }),
+      avisar: (t, {bool erro = false}) => _msg(t, erro: erro),
+      carregarImagem: (rel) {
+        if (raiz != null) _carregarImagem(raiz, rel);
+      },
+      pedirImagem: _pedirAsset,
+      desfazer: ed.podeDesfazer ? _desfazer : null,
+      refazer: ed.podeRefazer ? _refazer : null,
+      salvar: _salvar,
+      larguraEsquerda: arr.esquerda,
+      larguraDireita: arr.direita,
     );
   }
 
@@ -2537,6 +2557,51 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ]);
   }
 
+  void _trocarModo(bool ui) {
+    if (ui == modoUI) return;
+    if (ui && previa) _parar();
+    FocusManager.instance.primaryFocus?.unfocus(); // um campo em edição grava antes de sair
+    setState(() {
+      modoUI = ui;
+      if (ui) aba = null;
+    });
+    if (!ui) _focoVp.requestFocus();
+  }
+
+  /// Mapa | UI: troca o editor inteiro.
+  Widget _chaveDeModo() {
+    Widget lado(String chave, IconData i, String nome, String dica, bool ativo, VoidCallback f) => Tooltip(
+          message: dica,
+          waitDuration: const Duration(milliseconds: 500),
+          child: GestureDetector(
+            key: ValueKey(chave),
+            behavior: HitTestBehavior.opaque,
+            onTap: f,
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Container(
+                height: 26,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                decoration: BoxDecoration(color: ativo ? Cores.acento : null, borderRadius: BorderRadius.circular(5)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(i, size: 15, color: ativo ? Cores.sobreAcento : Cores.fraco),
+                  const SizedBox(width: 6),
+                  Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ativo ? Cores.sobreAcento : Cores.fraco)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(7), border: Border.all(color: Cores.linha)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        lado('modo-mapa', Icons.map_outlined, 'Mapa', 'Editar o mapa e os objetos', !modoUI, () => _trocarModo(false)),
+        lado('modo-ui', Icons.gamepad_outlined, 'UI', 'Editar botões, joystick, textos e telas do jogo', modoUI, () => _trocarModo(true)),
+      ]),
+    );
+  }
+
   /// Cabeçalho: menu, projeto, ferramentas (se estiverem aqui) e o Play.
   Widget _barra() => Container(
         height: 44,
@@ -2555,8 +2620,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ),
           if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
           const SizedBox(width: 16),
+          _chaveDeModo(),
+          const SizedBox(width: 12),
           Expanded(
-            child: arr.barra == 'cabecalho'
+            child: arr.barra == 'cabecalho' && !modoUI
                 ? Center(child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: _ferramentas()))
                 : const SizedBox(),
           ),
@@ -2923,6 +2990,24 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
+  /// O mapa como está; com [soMapa], sem seleção nem marcas (fundo do modo UI).
+  PintorViewport _pintorDoMapa(VistaViewport vista, {bool soMapa = false}) => PintorViewport(
+        quadro: quadro,
+        sel: soMapa ? null : sel,
+        extras: soMapa ? const {} : extras,
+        caixa: soMapa ? null : caixaSel,
+        vp: vista,
+        telaW: telaW,
+        telaH: telaH,
+        previa: previa,
+        sprites: sprites,
+        imagens: imagens,
+        mapas: mapas,
+        decor: decor,
+        porY: porY,
+        guia: _pintura && !soMapa ? _guiaPintura() : null,
+      );
+
   Widget _viewport() => LayoutBuilder(builder: (context, c) {
         _caixa = Size(c.maxWidth, c.maxHeight);
         if (!_enquadrado && !_caixa.isEmpty) {
@@ -2965,22 +3050,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 child: ClipRect(
                   child: CustomPaint(
                     size: _caixa,
-                    painter: PintorViewport(
-                      quadro: quadro,
-                      sel: sel,
-                      extras: extras,
-                      caixa: caixaSel,
-                      vp: vp,
-                      telaW: telaW,
-                      telaH: telaH,
-                      previa: previa,
-                      sprites: sprites,
-                      imagens: imagens,
-                      mapas: mapas,
-                      decor: decor,
-                      porY: porY,
-                      guia: _pintura ? _guiaPintura() : null,
-                    ),
+                    painter: _pintorDoMapa(vp),
                   ),
                 ),
               ),
@@ -3167,7 +3237,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           for (final n in cenasAbertas)
             item('cena-aba-$n', Icons.movie_filter_outlined, n, aba == null && n == ed.cenaAtual, () => _irParaCena(n),
                 aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
-          item('aba-ui', Icons.gamepad_outlined, 'UI', aba == _abaUI, () => setState(() => aba = _abaUI)),
           for (final a in abertos)
             item('aba-${a.nome}', Icons.code, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
                 () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
@@ -3187,7 +3256,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if (arr.barra == 'esquerda') _faixaDaBarra(vertical: true),
           Expanded(
             child: script == null
-                ? (aba == _abaUI && !previa ? _edicaoUI() : _viewport())
+                ? _viewport()
                 : EditorScript(
                     key: ValueKey('script-aberto-${script.nome}'),
                     script: script,
@@ -3316,7 +3385,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         body: Stack(children: [
           Column(children: [
             _barra(),
-            Expanded(
+            if (modoUI && !previa) Expanded(child: _modoUI()) else Expanded(
               child: Row(children: [
                 _trilho(),
                 SizedBox(width: arr.esquerda, child: _painelEsquerdo()),

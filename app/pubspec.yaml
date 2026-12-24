@@ -18,3 +18,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  fonts:
+    # A mesma fonte padrão do player (motor/padrao.ttf): o modo UI mostra o texto como no jogo.
+    - family: VeyraTexto
+      fonts:
+        - asset: fonts/LiberationSans-Bold.ttf
