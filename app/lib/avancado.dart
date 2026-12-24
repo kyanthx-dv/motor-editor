@@ -38,7 +38,7 @@ const modelosEstado = <(String, String, String)>[
   ('sons', 'nome do som e arquivo .wav', '{}'),
   ('musica', 'som que toca em loop', '"musica"'),
   ('botao_acao', 'botão de ação no toque', 'true'),
-  ('tela', 'modo de tela, resoluções e tela cheia', '{"modo": "caber", "resolucoes": [[800, 450], [1280, 720]]}'),
+  ('tela', 'horizontal ou vertical, modo de tela, resoluções e tela cheia', '{"modo": "caber", "orientacao": "horizontal", "resolucoes": [[800, 450], [1280, 720]]}'),
   (
     'controles',
     'controles de toque (também em "Tela…")',

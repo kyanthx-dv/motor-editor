@@ -380,6 +380,9 @@ class EditorNativo {
   void removerComponente(int id, String nome) => avancado(2, id: id, a: nome);
   String estadoJson() => avancado(3);
 
+  /// `estado.tela` que vale para o jogo todo (a da cena inicial), como JSON; `null` se está no padrão.
+  String telaDoJogoJson() => avancado(13);
+
   /// Define a chave de `estado`; [json] vazio remove a chave.
   void definirEstado(String chave, String json) => avancado(4, a: chave, b: json);
   List<String> scripts() {

@@ -1150,6 +1150,16 @@ fn avancado(e: *mut Editor, op: i32, id: u64, a: &str, b: &str) -> (c_int, Strin
 }
 
 #[test]
+fn a_tela_do_jogo_vem_do_documento_aberto() {
+    let e = ef_novo();
+    assert_eq!(avancado(e, 13, 0, "", "").1, "null");
+    let vertical = r#"{"orientacao":"vertical"}"#;
+    assert_eq!(avancado(e, 4, 0, "tela", vertical).0, EF_OK);
+    assert_eq!(avancado(e, 13, 0, "", "").1, vertical);
+    unsafe { ef_liberar(e) };
+}
+
+#[test]
 fn avancado_componentes_estado_e_undo() {
     let e = ef_novo();
     let mut id = 0u64;

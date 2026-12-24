@@ -401,7 +401,10 @@ class TelaEditor extends StatefulWidget {
 
 class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   late EditorNativo ed;
-  late final double telaW, telaH;
+  double telaW = larguraBase, telaH = alturaBase;
+
+  /// Cena da última leitura de [_lerTela]; `null` = ler de novo.
+  String? _telaDaCena;
   Quadro? quadro;
   List<String> nomes = [];
 
@@ -495,9 +498,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     super.initState();
     ed = widget.editor ?? EditorNativo.abrirBiblioteca();
     arr = Arrumacao.ler(_arquivoArrumacao);
-    final t = ed.tela();
-    telaW = t.$1;
-    telaH = t.$2;
     _ticker = createTicker(_tick);
     _tickZoom = createTicker(_tickDoZoom);
     _ciclo = AppLifecycleListener(onExitRequested: _aoSair);
@@ -534,6 +534,25 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  /// Tamanho da tela do jogo (deitada ou em pé): vale o da cena inicial, seja qual for a cena aberta.
+  void _lerTela() {
+    final cena = ed.projetoAtivo ? '${ed.projetoTexto(1)}/${ed.cenaAtual}' : '';
+    // Fora da cena inicial a tela vem do disco e não muda enquanto a cena é a mesma.
+    if (ed.projetoAtivo && ed.cenaAtual != ed.projetoTexto(2) && cena == _telaDaCena) return;
+    _telaDaCena = cena;
+    Object? tela;
+    try {
+      tela = jsonDecode(ed.telaDoJogoJson());
+    } on ErroEditor {
+      tela = null;
+    }
+    final t = tamanhoDaTela(tela);
+    if (t.width == telaW && t.height == telaH) return;
+    telaW = t.width;
+    telaH = t.height;
+    _enquadrado = false;
+  }
+
   void _atualizar({bool nomesTambem = false}) {
     if (pintando != null && sel != pintando) {
       pintando = null;
@@ -543,6 +562,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       quadro = previa ? ed.itensPrevia() : ed.itensDocumento();
       if (nomesTambem && !previa) {
         nomes = ed.nomesDocumento();
+        _lerTela();
         _montarArvore();
         _lerSprites();
         _lerIcones();
@@ -1271,6 +1291,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Diálogo "Tela": modo, resoluções e tela cheia. Os controles ficam na aba UI.
   Future<void> _abrirTelaControles() async {
     if (previa) return;
+    if (ed.projetoAtivo && ed.cenaAtual != ed.projetoTexto(2)) {
+      _msg('A Tela vale para o jogo todo: abra a cena "${ed.projetoTexto(2)}" para mudar.', erro: true);
+      return;
+    }
     Map<String, dynamic> estado;
     try {
       estado = _objetoJson(ed.estadoJson());
@@ -1299,7 +1323,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     return EdicaoUI(
       key: ValueKey('ui-${ed.projetoAtivo ? ed.cenaAtual : ''}'),
-      modelo: TelaControles.deEstado(estado),
+      modelo: TelaControles.deEstado(estado)..vertical = telaH > telaW,
       aoAplicar: (m) => _tentar(() {
         final c = m.controlesJson();
         ed.definirEstado('controles', c == null ? '' : jsonEncode(c));
@@ -1857,6 +1881,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   void _cenaInicial(String nome) {
+    _telaDaCena = null;
     try {
       ed.cenaDefinirInicial(nome);
       _recarregarCenas();
@@ -1880,10 +1905,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Formatos do "Jogar no celular": rótulo e tamanho da janela do player.
   static const _aparelhos = [
-    ('900x405', 'Celular deitado (20:9)', Icons.stay_current_landscape),
-    ('800x450', 'Celular deitado (16:9)', Icons.stay_current_landscape),
-    ('405x900', 'Celular em pé', Icons.stay_current_portrait),
-    ('960x720', 'Tablet deitado (4:3)', Icons.tablet_android),
+    // O player vira a janela sozinho quando o jogo é em pé.
+    ('900x405', 'Celular (20:9)', Icons.smartphone),
+    ('800x450', 'Celular (16:9)', Icons.smartphone),
+    ('960x720', 'Tablet (4:3)', Icons.tablet_android),
   ];
 
   void _mostrarErroDoPlayer(String texto) {
@@ -1900,7 +1925,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _playCelular(Offset pos) async {
     final tamanho = await _menuContexto<String>(pos, [
-      const _ItemMenu.secao('Jogar no celular (simulado)'),
+      _ItemMenu.secao(telaH > telaW ? 'Jogar no celular em pé (simulado)' : 'Jogar no celular deitado (simulado)'),
       for (final a in _aparelhos) _ItemMenu(a.$1, a.$2, icone: a.$3),
     ]);
     if (tamanho != null && mounted) await _play(celular: tamanho);

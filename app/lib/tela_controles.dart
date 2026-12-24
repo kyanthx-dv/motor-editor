@@ -16,14 +16,20 @@ const double _aspectoBase = larguraBase / alturaBase;
 const double _aspectoMaximo = 21 / 9;
 
 const modosTela = <(String, String, String)>[
-  ('caber', 'Caber', 'Mostra a tela inteira, com faixas pretas se a proporção da janela for outra.'),
-  ('inteiro', 'Inteiro', 'Como "caber", mas só com escala inteira (pixel nítido).'),
-  ('esticar', 'Esticar', 'Preenche a janela e deforma a imagem.'),
-  ('preencher', 'Preencher', 'Preenche a janela sem deformar e corta as bordas.'),
-  ('expandir', 'Expandir', 'A tela cresce para os lados e mostra mais mundo (até 21:9). Use com câmera.'),
+  ('caber', 'Caber', 'No computador mostra o jogo inteiro, com faixas pretas se a janela tiver outra proporção. No celular a tela enche e mostra mais mundo.'),
+  ('inteiro', 'Inteiro', 'Como "caber", mas no computador a escala é sempre inteira (pixel nítido).'),
+  ('esticar', 'Esticar', 'Enche a tela e deforma a imagem.'),
+  ('preencher', 'Preencher', 'Enche a tela sem deformar e corta as bordas.'),
+  ('expandir', 'Expandir', 'Enche a tela mostrando mais mundo, também no computador (até 21:9). Bom com câmera.'),
 ];
 
+/// Tamanho da tela lógica do jogo (o mesmo do player) para um valor de `estado.tela`.
+Size tamanhoDaTela(Object? tela) => tela is Map && tela['orientacao'] == 'vertical'
+    ? const Size(alturaBase, larguraBase)
+    : const Size(larguraBase, alturaBase);
+
 const resolucoesComuns = <(int, int)>[(800, 450), (1280, 720), (1600, 900), (1920, 1080)];
+const resolucoesEmPe = <(int, int)>[(450, 800), (540, 960), (720, 1280)];
 
 const coresControle = <(String, List<int>)>[
   ('âmbar', [255, 200, 64]),
@@ -124,12 +130,16 @@ final _nomeBotao = RegExp(r'^[A-Za-z0-9_]{1,24}$');
 class TelaControles {
   TelaControles({
     this.modo = 'caber',
+    this.vertical = false,
     List<(int, int)>? resolucoes,
     this.telaCheia = false,
     this.controles,
   }) : resolucoes = resolucoes ?? <(int, int)>[];
 
   String modo;
+
+  /// Jogo em pé (450x800). O celular fica travado nesta orientação.
+  bool vertical;
   List<(int, int)> resolucoes;
   bool telaCheia;
 
@@ -140,6 +150,7 @@ class TelaControles {
     var modo = 'caber';
     final res = <(int, int)>[];
     var cheia = false;
+    var vertical = false;
     final t = estado['tela'];
     if (t is Map) {
       final m = t['modo'];
@@ -153,6 +164,7 @@ class TelaControles {
         }
       }
       cheia = t['tela_cheia'] == true;
+      vertical = t['orientacao'] == 'vertical';
     }
     List<ControleToque>? ctl;
     final c = estado['controles'];
@@ -162,21 +174,30 @@ class TelaControles {
           if (e is Map) ControleToque.deJson(Map<String, dynamic>.from(e)),
       ];
     }
-    return TelaControles(modo: modo, resolucoes: res, telaCheia: cheia, controles: ctl);
+    return TelaControles(modo: modo, vertical: vertical, resolucoes: res, telaCheia: cheia, controles: ctl);
   }
 
   TelaControles copia() => TelaControles(
         modo: modo,
+        vertical: vertical,
         resolucoes: [...resolucoes],
         telaCheia: telaCheia,
         controles: controles?.map((c) => c.copia()).toList(),
       );
 
+  /// Troca a orientação e vira as resoluções junto.
+  void virar(bool emPe) {
+    if (vertical == emPe) return;
+    vertical = emPe;
+    resolucoes = [for (final r in resolucoes) if ((r.$1 < r.$2) == emPe) r else (r.$2, r.$1)];
+  }
+
   /// Valor de `estado.tela`, ou `null` se tudo está no padrão (a chave some do jogo).
   Map<String, dynamic>? telaJson() {
-    if (modo == 'caber' && resolucoes.isEmpty && !telaCheia) return null;
+    if (modo == 'caber' && !vertical && resolucoes.isEmpty && !telaCheia) return null;
     return {
       'modo': modo,
+      if (vertical) 'orientacao': 'vertical',
       if (resolucoes.isNotEmpty) 'resolucoes': [for (final r in resolucoes) [r.$1, r.$2]],
       if (telaCheia) 'tela_cheia': true,
     };
@@ -223,7 +244,7 @@ class GeometriaPrevia {
   /// A tela lógica do jogo, em pixels da prévia (pode passar do aparelho em `preencher`).
   final Rect area;
 
-  /// Tamanho da tela lógica: 800x450 na base; em `expandir` a largura acompanha o aparelho.
+  /// Tamanho da tela lógica: 800x450 (ou 450x800) na base; quando a tela cresce, acompanha o aparelho.
   final double largura, altura;
 
   double get escalaX => area.width / largura;
@@ -231,8 +252,11 @@ class GeometriaPrevia {
 
   Offset centro(ControleToque c) => Offset(area.left + c.x * area.width, area.top + c.y * area.height);
 
-  /// O raio é fração da ALTURA lógica; em `esticar` vira elipse.
-  Offset raios(ControleToque c) => Offset(c.raio * altura * escalaX, c.raio * altura * escalaY);
+  /// O raio é fração do lado MENOR da tela lógica; em `esticar` vira elipse.
+  Offset raios(ControleToque c) {
+    final r = c.raio * math.min(largura, altura);
+    return Offset(r * escalaX, r * escalaY);
+  }
 
   /// Posição em frações (x, y) da tela lógica para um ponto da prévia.
   Offset fracao(Offset p) => Offset((p.dx - area.left) / area.width, (p.dy - area.top) / area.height);
@@ -256,9 +280,11 @@ class GeometriaPrevia {
   }
 }
 
-/// Mesma conta do player (`tela::ajuste` e `tela::logica_expandida`).
-GeometriaPrevia geometria(String modo, double aspectoAparelho, Size caixa) {
-  final a = aspectoAparelho;
+/// Mesma conta do player (`tela::ajuste`, `tela::logica_expandida` e, com [celular], `tela::logica_sem_faixas`).
+/// [aspectoAparelho] é o do aparelho deitado; num jogo [vertical] ele aparece em pé.
+GeometriaPrevia geometria(String modoPedido, double aspectoAparelho, Size caixa, {bool vertical = false, bool celular = false}) {
+  final a = vertical ? 1 / aspectoAparelho : aspectoAparelho;
+  final modo = celular && (modoPedido == 'caber' || modoPedido == 'inteiro') ? 'expandir' : modoPedido;
   final double aw, ah;
   if (caixa.width / caixa.height > a) {
     ah = caixa.height;
@@ -268,8 +294,22 @@ GeometriaPrevia geometria(String modo, double aspectoAparelho, Size caixa) {
     ah = aw / a;
   }
   final aparelho = Rect.fromLTWH((caixa.width - aw) / 2, (caixa.height - ah) / 2, aw, ah);
-  final lh = alturaBase;
-  final lw = modo == 'expandir' ? lh * a.clamp(_aspectoBase, _aspectoMaximo) : larguraBase;
+  var lw = vertical ? alturaBase : larguraBase;
+  var lh = vertical ? larguraBase : alturaBase;
+  if (modo == 'expandir') {
+    if (celular) {
+      // no celular nunca há faixas: cresce o lado que sobrar
+      if (a >= lw / lh) {
+        lw = lh * a;
+      } else {
+        lh = lw / a;
+      }
+    } else if (vertical) {
+      lh = lw * (1 / a).clamp(_aspectoBase, _aspectoMaximo);
+    } else {
+      lw = lh * a.clamp(_aspectoBase, _aspectoMaximo);
+    }
+  }
   final sx0 = aw / lw;
   final sy0 = ah / lh;
   final double sx, sy;
@@ -290,24 +330,30 @@ GeometriaPrevia geometria(String modo, double aspectoAparelho, Size caixa) {
   );
 }
 
-const _aparelhos = <(String, double)>[
-  ('16:9', 16 / 9),
-  ('20:9 celular', 20 / 9),
-  ('4:3', 4 / 3),
-  ('21:9', 21 / 9),
+/// Rótulo, proporção (deitado) e se é celular/tablet (tela sempre cheia).
+const _aparelhos = <(String, double, bool)>[
+  ('Celular 20:9', 20 / 9, true),
+  ('Celular 16:9', 16 / 9, true),
+  ('Tablet 4:3', 4 / 3, true),
+  ('Monitor 16:9', 16 / 9, false),
+  ('Monitor 21:9', 21 / 9, false),
 ];
 
 Color _corDe(List<int>? c, Color padrao) => c == null ? padrao : Color.fromARGB(255, c[0], c[1], c[2]);
 
+GeometriaPrevia _geometriaDe(TelaControles m, (String, double, bool) aparelho, Size caixa) =>
+    // o monitor continua deitado: num jogo em pé o que muda é a janela
+    geometria(m.modo, aparelho.$2, caixa, vertical: m.vertical, celular: aparelho.$3);
+
 class _PreviaPainter extends CustomPainter {
-  _PreviaPainter(this.modelo, this.aspecto, this.selecionado);
+  _PreviaPainter(this.modelo, this.aparelho, this.selecionado);
   final TelaControles modelo;
-  final double aspecto;
+  final (String, double, bool) aparelho;
   final int? selecionado;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = geometria(modelo.modo, aspecto, size);
+    final g = _geometriaDe(modelo, aparelho, size);
     canvas.drawRect(g.aparelho, Paint()..color = const Color(0xFF050505));
     canvas.save();
     canvas.clipRect(g.aparelho);
@@ -383,10 +429,20 @@ class DialogoTelaControles extends StatefulWidget {
 
 class _DialogoTelaControlesState extends State<DialogoTelaControles> {
   late final TelaControles _m = widget.inicial.copia();
-  double _aspecto = 20 / 9;
+  (String, double, bool) _aparelho = _aparelhos.first;
   double _novaL = 1024, _novaA = 576;
 
   void _mudar(void Function() f) => setState(f);
+
+  void _virar(bool emPe) => _mudar(() {
+        _m.virar(emPe);
+        if (emPe && !_aparelho.$3) _aparelho = _aparelhos.first;
+        if ((_novaL < _novaA) != emPe) {
+          final l = _novaL;
+          _novaL = _novaA;
+          _novaA = l;
+        }
+      });
 
   Widget _titulo(String t) => Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 6),
@@ -396,7 +452,19 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
   Widget _secaoTela() {
     final descricao = modosTela.firstWhere((m) => m.$1 == _m.modo).$3;
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _titulo('Tela'),
+      _titulo('Orientação'),
+      Wrap(spacing: 4, runSpacing: 4, children: [
+        Botao('Horizontal', ativo: !_m.vertical, onPressed: () => _virar(false)),
+        Botao('Vertical', ativo: _m.vertical, onPressed: () => _virar(true)),
+      ]),
+      const SizedBox(height: 6),
+      Text(
+        _m.vertical
+            ? 'Jogo em pé (450x800). O celular fica travado em pé.'
+            : 'Jogo deitado (800x450). O celular fica travado deitado.',
+        style: mono(10.5, Cores.fraco),
+      ),
+      _titulo('Ajuste'),
       Wrap(spacing: 4, runSpacing: 4, children: [
         for (final m in modosTela)
           Botao(m.$2, ativo: _m.modo == m.$1, onPressed: () => _mudar(() => _m.modo = m.$1)),
@@ -418,7 +486,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
       ]),
       const SizedBox(height: 4),
       Wrap(spacing: 4, runSpacing: 4, children: [
-        for (final r in resolucoesComuns)
+        for (final r in _m.vertical ? resolucoesEmPe : resolucoesComuns)
           if (!_m.resolucoes.contains(r))
             Botao('+ ${r.$1}x${r.$2}', onPressed: () => _mudar(() => _m.resolucoes.add(r))),
       ]),
@@ -436,7 +504,8 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
   Widget _previa() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         _titulo('Prévia'),
         Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final a in _aparelhos) Botao(a.$1, ativo: (_aspecto - a.$2).abs() < 1e-6, onPressed: () => _mudar(() => _aspecto = a.$2)),
+          for (final a in _aparelhos)
+            if (a.$3 || !_m.vertical) Botao(a.$1, ativo: _aparelho == a, onPressed: () => _mudar(() => _aparelho = a)),
         ]),
         const SizedBox(height: 8),
         SizedBox(
@@ -444,15 +513,17 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
           child: LayoutBuilder(
             builder: (context, caixa) {
               final tam = Size(caixa.maxWidth, caixa.maxHeight);
-              return CustomPaint(key: const ValueKey('previa'), size: tam, painter: _PreviaPainter(_m, _aspecto, null));
+              return CustomPaint(key: const ValueKey('previa'), size: tam, painter: _PreviaPainter(_m, _aparelho, null));
             },
           ),
         ),
         const SizedBox(height: 6),
         Text(
-          _m.modo == 'preencher'
-              ? 'No modo preencher as bordas do jogo ficam fora do aparelho.'
-              : 'A área mais clara é a tela do jogo; fora dela ficam as faixas pretas.',
+          _aparelho.$3
+              ? (_m.modo == 'preencher'
+                  ? 'No modo preencher as bordas do jogo ficam fora do aparelho.'
+                  : 'No celular o jogo enche sempre a tela, sem faixas pretas.')
+              : 'A área mais clara é a tela do jogo; se sobrar espaço no monitor, ficam faixas pretas.',
           style: mono(10.5, Cores.fraco),
         ),
       ]);
@@ -511,7 +582,7 @@ class EdicaoUI extends StatefulWidget {
 class _EdicaoUIState extends State<EdicaoUI> {
   late TelaControles _m = widget.modelo.copia();
   int? _sel;
-  double _aspecto = 20 / 9;
+  (String, double, bool) _aparelho = _aparelhos.first;
   bool _arrastando = false;
 
   @override
@@ -544,7 +615,14 @@ class _EdicaoUIState extends State<EdicaoUI> {
 
   void _adicionar(String tipo) => _mudar(() {
         final l = _m.controles ??= [];
-        l.add(ControleToque.novo(tipo));
+        final c = ControleToque.novo(tipo);
+        if (_m.vertical) {
+          // em pé há menos largura: mais para dentro e mais embaixo
+          c.x = c.direcional ? 0.24 : 0.8;
+          c.y = 0.86;
+          c.raio = c.direcional ? 0.15 : 0.12;
+        }
+        l.add(c);
         _sel = l.length - 1;
       });
 
@@ -637,7 +715,7 @@ class _EdicaoUIState extends State<EdicaoUI> {
   Widget _previa() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 4, runSpacing: 4, children: [
           for (final a in _aparelhos)
-            Botao(a.$1, ativo: (_aspecto - a.$2).abs() < 1e-6, onPressed: () => setState(() => _aspecto = a.$2)),
+            if (a.$3) Botao(a.$1, ativo: _aparelho == a, onPressed: () => setState(() => _aparelho = a)),
         ]),
         const SizedBox(height: 8),
         Expanded(
@@ -651,7 +729,7 @@ class _EdicaoUIState extends State<EdicaoUI> {
                   behavior: HitTestBehavior.opaque,
                   dragStartBehavior: DragStartBehavior.down,
                   onPanStart: (d) => setState(() {
-                    final i = geometria(_m.modo, _aspecto, tam).acertar(_lista, d.localPosition);
+                    final i = _geometriaDe(_m, _aparelho, tam).acertar(_lista, d.localPosition);
                     _arrastando = i != null;
                     if (i != null) _sel = i;
                   }),
@@ -660,12 +738,12 @@ class _EdicaoUIState extends State<EdicaoUI> {
                   onPanUpdate: (d) => setState(() {
                     final c = _atual;
                     if (c == null || !_arrastando) return;
-                    final f = geometria(_m.modo, _aspecto, tam).fracao(d.localPosition);
+                    final f = _geometriaDe(_m, _aparelho, tam).fracao(d.localPosition);
                     c.x = f.dx.clamp(0.0, 1.0);
                     c.y = f.dy.clamp(0.0, 1.0);
                   }),
-                  onTapDown: (d) => setState(() => _sel = geometria(_m.modo, _aspecto, tam).acertar(_lista, d.localPosition)),
-                  child: CustomPaint(size: tam, painter: _PreviaPainter(_m, _aspecto, _sel)),
+                  onTapDown: (d) => setState(() => _sel = _geometriaDe(_m, _aparelho, tam).acertar(_lista, d.localPosition)),
+                  child: CustomPaint(size: tam, painter: _PreviaPainter(_m, _aparelho, _sel)),
                 ),
               );
             },
