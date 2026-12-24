@@ -118,6 +118,51 @@ class ControleCodigo extends TextEditingController {
   return (novo, novo.length);
 }
 
+const _campos = ['x', 'y', 'vx', 'vy', 'entrada_x', 'entrada_y', 'acao', 'id', 'nome', 'tempo'];
+const _metodos = [
+  'ler', 'definir', 'somar', 'emitir', 'tingir', 'piscar', 'destruir', 'clonar', 'parar', 'salvar', 'obter', 'velocidade',
+  'hit_stop', 'interpolar', 'trocar_sprite', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
+];
+const _math = [
+  'random', 'randomSeed', 'noise', 'noiseSeed', 'clamp', 'lerp', 'dist', 'floor', 'ceil', 'round', 'abs', 'sqrt', 'min', 'max',
+  'sin', 'cos', 'atan2', 'pi',
+];
+const _palavrasLua = [
+  'function', 'end', 'local', 'if', 'then', 'else', 'elseif', 'for', 'while', 'return', 'true', 'false', 'nil', 'and', 'not',
+  'math', 'dados', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
+];
+const _palavrasRhai = [
+  'fn', 'let', 'if', 'else', 'for', 'while', 'return', 'true', 'false', 'math', 'dados', 'a_cada_passo', 'ao_iniciar',
+  'ao_colidir',
+];
+
+/// Autocompletar: onde começa a palavra que está sendo escrita no cursor e o que pode completá-la.
+(int, List<String>) sugestoes(String texto, int cursor, bool lua) {
+  if (cursor < 0 || cursor > texto.length) return (0, const []);
+  final antes = texto.substring(0, cursor);
+  final linha = antes.substring(antes.lastIndexOf('\n') + 1);
+  // Dentro de comentário não sugere.
+  if (linha.contains(lua ? '--' : '//')) return (cursor, const []);
+  final palavra = RegExp(r'[A-Za-z_]\w*$').firstMatch(antes)?.group(0) ?? '';
+  final inicio = cursor - palavra.length;
+  final dono = RegExp(r'(?<![\w.])(e|math)([.:])$').firstMatch(antes.substring(0, inicio));
+  List<String> todas;
+  if (dono != null) {
+    if (dono.group(1) == 'math') {
+      todas = dono.group(2) == '.' ? _math : const [];
+    } else if (lua) {
+      todas = dono.group(2) == ':' ? _metodos : _campos;
+    } else {
+      todas = dono.group(2) == '.' ? [..._campos, ..._metodos] : const [];
+    }
+  } else {
+    final depoisDePonto = inicio > 0 && (antes[inicio - 1] == '.' || antes[inicio - 1] == ':');
+    if (palavra.length < 2 || depoisDePonto) return (inicio, const []);
+    todas = lua ? _palavrasLua : _palavrasRhai;
+  }
+  return (inicio, [for (final s in todas) if (s.startsWith(palavra) && s != palavra) s].take(6).toList());
+}
+
 /// Um script aberto numa aba: o texto em edição e o que está gravado no disco.
 class ScriptAberto {
   ScriptAberto(this.nome, String texto)
@@ -230,6 +275,45 @@ class _EditorScriptState extends State<EditorScript> {
     _trocar(c.text.replaceRange(ini, fim, t), ini + t.length);
   }
 
+  /// Troca a palavra começada pela sugestão. Devolve `false` se não há o que completar.
+  bool _completar([String? escolhida]) {
+    final c = widget.script.controle;
+    if (!c.selection.isCollapsed) return false;
+    final pos = c.selection.end;
+    final (inicio, lista) = sugestoes(c.text, pos, c.lua);
+    if (lista.isEmpty) return false;
+    final s = escolhida ?? lista.first;
+    final abre = _metodos.contains(s) ? '(' : '';
+    _trocar(c.text.replaceRange(inicio, pos, '$s$abre'), inicio + s.length + abre.length);
+    return true;
+  }
+
+  Widget _barraSugestoes() => ValueListenableBuilder<TextEditingValue>(
+        valueListenable: widget.script.controle,
+        builder: (_, v, __) {
+          final (_, lista) = v.selection.isCollapsed
+              ? sugestoes(v.text, v.selection.end, widget.script.controle.lua)
+              : (0, const <String>[]);
+          return Container(
+            height: 30,
+            color: Cores.painel,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final (i, s) in lista.indexed)
+                InkWell(
+                  key: ValueKey('sugestao-$s'),
+                  canRequestFocus: false,
+                  onTap: () => _completar(s),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                    child: Text(i == 0 ? '$s  ⇥' : s, style: mono(12, i == 0 ? Cores.acento : Cores.texto)),
+                  ),
+                ),
+            ]),
+          );
+        },
+      );
+
   /// Trecho da ajuda: nunca apaga a seleção.
   void _usarTrecho(String t) {
     final c = widget.script.controle;
@@ -250,7 +334,9 @@ class _EditorScriptState extends State<EditorScript> {
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.keyS, control: true): widget.aoSalvar,
-                const SingleActivator(LogicalKeyboardKey.tab): () => _inserir('  '),
+                const SingleActivator(LogicalKeyboardKey.tab): () {
+                  if (!_completar()) _inserir('  ');
+                },
               },
               child: TextField(
                 key: const ValueKey('texto-script'),
@@ -323,7 +409,7 @@ class _EditorScriptState extends State<EditorScript> {
                 ),
               ),
             ),
-            Expanded(child: _campo()),
+            Expanded(child: Column(children: [Expanded(child: _campo()), _barraSugestoes()])),
             if (_ajuda)
               Container(
                 width: 220,
