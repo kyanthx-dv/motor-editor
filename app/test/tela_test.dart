@@ -637,6 +637,23 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
   });
 
+  testWidgets('botão direito no vazio da cena abre o menu', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    final cena = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorViewport);
+    final g = await t.startGesture(t.getCenter(cena), kind: PointerDeviceKind.mouse, buttons: kSecondaryMouseButton);
+    await g.up();
+    await t.pumpAndSettle();
+    expect(find.text('Criar objeto aqui…'), findsOneWidget);
+    expect(find.text('Selecionar tudo'), findsOneWidget);
+    await t.tapAt(const Offset(5, 710));
+    await t.pumpAndSettle();
+  });
+
   testWidgets('selecionar centenas de objetos e apagar não trava', (t) async {
     t.view.physicalSize = const Size(1280, 720);
     t.view.devicePixelRatio = 1;
