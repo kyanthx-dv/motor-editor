@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'cor.dart';
+import 'interface.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
 
@@ -146,10 +147,10 @@ class FormAparencia extends StatelessWidget {
         ]),
       );
 
-  Widget _num(String campo, String rotulo, double v, double min, double max, Object Function(double) para, {bool inteiro = true}) => CampoNum(
+  Widget _num(String campo, String rotulo, double v, double min, double max, Object Function(double) para, {bool inteiro = true, double largura = 88}) => CampoNum(
         key: ValueKey('ap-$campo-$chave'),
         rotulo: rotulo,
-        largura: 88,
+        largura: largura,
         valor: v,
         inteiro: inteiro,
         min: min,
@@ -200,17 +201,23 @@ class FormAparencia extends StatelessWidget {
             ),
           ),
         ],
-        _num('alfa', 'Opacidade %', numero(valor['alfa'], 1) * 100, 0, 100, (v) => redondo(v / 100)),
-        _num('rot', 'Giro °', numero(valor['rot']) * 180 / math.pi, -360, 360, (v) => double.parse((v * math.pi / 180).toStringAsFixed(5))),
-        _num('arco_iris', 'Arco-íris s', arco, 0, 600, (v) => redondo(v), inteiro: false),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 6),
-          child: Text(
-            arco > 0 ? 'Passa por todas as cores a cada ${redondo(arco)} s. Use 0 para desligar.' : 'Arco-íris: segundos de uma volta por todas as cores.',
-            style: TextStyle(fontSize: 11, color: Cores.fraco, height: 1.35),
+        Row(children: [
+          Expanded(child: _num('alfa', 'Opaco %', numero(valor['alfa'], 1) * 100, 0, 100, (v) => redondo(v / 100), largura: 52)),
+          const SizedBox(width: 6),
+          Expanded(
+              child: _num('rot', 'Giro °', numero(valor['rot']) * 180 / math.pi, -360, 360,
+                  (v) => double.parse((v * math.pi / 180).toStringAsFixed(5)),
+                  largura: 40)),
+        ]),
+        Row(children: [
+          Expanded(
+            child: Tooltip(
+              message: 'Segundos para passar por todas as cores. 0 = desligado',
+              child: _num('arco_iris', 'Arco-íris (s)', arco, 0, 600, (v) => redondo(v), inteiro: false),
+            ),
           ),
-        ),
-        Align(alignment: Alignment.centerLeft, child: Botao('Ver código', key: const ValueKey('ap-codigo'), onPressed: habilitado ? verCodigo : null)),
+          BotaoIcone(Icons.code, key: const ValueKey('ap-codigo'), dica: 'Ver código', onPressed: habilitado ? verCodigo : null),
+        ]),
       ]),
     );
   }
