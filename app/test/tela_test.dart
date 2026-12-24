@@ -599,6 +599,8 @@ void main() {
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ajuda-script')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('trecho-Andar')));
     await t.pump();
     expect(find.textContaining('e.vx = e.entrada_x', findRichText: true), findsWidgets);
@@ -610,6 +612,29 @@ void main() {
     await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
     await t.pumpAndSettle();
     expect(find.byKey(const ValueKey('texto-script')), findsNothing);
+  });
+
+  testWidgets('com projeto aberto, salvar grava a cena (botão e Ctrl+S)', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_salvar_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.recentesConfig('${tmp.path}/recentes.json');
+    ed.projetoCriar(tmp.path, 'Jogo');
+    ed.criar(10, 10);
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    expect(ed.alterado, isTrue);
+    await t.tap(find.byKey(const ValueKey('salvar')));
+    await t.pump();
+    expect(ed.alterado, isFalse);
+    ed.criar(50, 10);
+    await comCtrl(t, LogicalKeyboardKey.keyS);
+    await t.pump();
+    expect(ed.alterado, isFalse);
+    await t.pump(const Duration(milliseconds: 400));
   });
 
   testWidgets('selecionar centenas de objetos e apagar não trava', (t) async {

@@ -84,6 +84,9 @@ void main() {
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     await foto('4d-script');
+    await t.enterText(find.byKey(const ValueKey('texto-script')), 'function a_cada_passo(e, dt)\n  e:so');
+    await t.pump();
+    await foto('4e-script-sugestoes');
 
     final ed = EditorNativo.abrirBiblioteca(caminho: lib);
     ed.abrir('test/cena-jogo.json');

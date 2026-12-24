@@ -38,6 +38,10 @@ void main() {
     expect(sugestoes('fun', 3, true).$2, ['function']);
     expect(sugestoes('-- fun', 6, true).$2, isEmpty);
     expect(sugestoes('nome.so', 7, true).$2, isEmpty);
+    expect(sugestoes('else', 4, true).$2, isEmpty);
+    expect(sugestoes('local passos = 1\npas', 20, true).$2, ['passos']);
+    expect(alternarComentario('  a = 1', 4, true).$1, '  -- a = 1');
+    expect(alternarComentario('  -- a = 1', 4, true).$1, '  a = 1');
   });
 
   test('título do erro diz o arquivo e a linha', () {

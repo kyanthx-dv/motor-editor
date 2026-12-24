@@ -1718,8 +1718,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _salvarCena() async {
     if (previa) return;
-    if (arquivo == null) return _salvarComo();
-    _tentar(() => ed.salvar(arquivo), ok: 'Salvo (contrato válido).');
+    // com projeto aberto o núcleo recusa caminho: a cena salva onde ela já está
+    final projeto = ed.projetoAtivo;
+    if (!projeto && arquivo == null) return _salvarComo();
+    _tentar(() => ed.salvar(projeto ? null : arquivo), ok: 'Salvo (contrato válido).');
   }
 
   Future<void> _salvarComo() async {
