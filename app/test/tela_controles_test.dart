@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/avancado.dart';
 import 'package:motor_editor_app/tela_controles.dart';
@@ -215,32 +214,5 @@ void main() {
     expect(saida!.vertical, isTrue);
     expect(saida!.resolucoes, [(720, 1280)]);
     expect(saida!.controles, isNull);
-  });
-
-  testWidgets('UI: adicionar joystick e botão, arrastar e apagar', (t) async {
-    t.view.physicalSize = const Size(1200, 700);
-    t.view.devicePixelRatio = 1.0;
-    addTearDown(t.view.reset);
-    var atual = TelaControles(controles: []);
-    await t.pumpWidget(MaterialApp(
-      home: StatefulBuilder(
-        builder: (_, atualizar) => EdicaoUI(modelo: atual, aoAplicar: (m) => atualizar(() => atual = m.copia())),
-      ),
-    ));
-    await t.tap(find.text('+ Joystick'));
-    await t.pump();
-    await t.tap(find.text('+ Botão'));
-    await t.pump();
-    expect(atual.controles!.map((c) => c.tipo).toList(), ['direcional', 'botao']);
-    final previa = find.byKey(const ValueKey('previa-ui'));
-    final tam = t.getSize(previa);
-    final g = geometria('caber', 20 / 9, tam, celular: true);
-    final antes = atual.controles!.last.x;
-    await t.dragFrom(t.getTopLeft(previa) + g.centro(atual.controles!.last), const Offset(-60, 0));
-    await t.pump();
-    expect(atual.controles!.last.x, lessThan(antes));
-    await t.sendKeyEvent(LogicalKeyboardKey.delete);
-    await t.pump();
-    expect(atual.controles!.map((c) => c.tipo).toList(), ['direcional']);
   });
 }

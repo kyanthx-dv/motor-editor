@@ -1,0 +1,176 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motor_editor_app/ui_modelo.dart';
+
+(double, double) medir(Json e) => (100, 20);
+
+Json el(ModeloUi m, String id) {
+  Json? achar(List<Object?> l) {
+    for (final e in l) {
+      if (e is! Json) continue;
+      if (e['id'] == id) return e;
+      final f = achar(e['filhos'] is List ? e['filhos'] as List : const []);
+      if (f != null) return f;
+    }
+    return null;
+  }
+
+  return achar(m.raiz)!;
+}
+
+void main() {
+  test('posição pela âncora, como no player', () {
+    final d = dispor([
+      {'tipo': 'painel', 'ancora': 'base_dir', 'x': -10, 'y': -20, 'w': 100, 'h': 50, 'filhos': [
+        {'tipo': 'texto', 'texto': 'a', 'ancora': 'centro'}
+      ]},
+      {'tipo': 'painel', 'visivel': false, 'w': 10, 'h': 10},
+    ], 800, 450, medir);
+    expect(d.length, 2);
+    expect((d[0].caixa.x, d[0].caixa.y), (690, 380));
+    expect((d[1].caixa.x, d[1].caixa.y, d[1].caixa.w), (690, 395, 100));
+    expect(d[1].caminho, [0, 0]);
+  });
+
+  test('coluna e linha arrumam os filhos; o oculto não ocupa lugar', () {
+    List<Disposto> com(String l) => dispor([
+          {'tipo': 'painel', 'w': 200, 'h': 200, 'layout': l, 'margem': 10, 'espaco': 5, 'filhos': [
+            {'tipo': 'painel', 'w': 30, 'h': 20},
+            {'tipo': 'painel', 'w': 30, 'h': 20, 'visivel': false},
+            {'tipo': 'painel', 'w': 30, 'h': 20},
+          ]},
+        ], 800, 450, medir);
+    expect(com('coluna').last.caixa.y, 35);
+    expect(com('linha').last.caixa.x, 45);
+    expect(com('linha').last.fila, 'linha');
+  });
+
+  test('trocar a âncora não tira o elemento do lugar', () {
+    const tela = Caixa(0, 0, 800, 450);
+    final e = <String, dynamic>{'tipo': 'painel', 'x': 600, 'y': 300, 'w': 100, 'h': 40};
+    final antes = dispor([e], 800, 450, medir).single.caixa;
+    for (final a in ancoras.keys) {
+      posicionar(e, antes, tela, ancora: a);
+      final d = dispor([e], 800, 450, medir).single.caixa;
+      expect((d.x, d.y), (antes.x, antes.y), reason: a);
+    }
+    expect(ancoraPerto(antes, tela), 'base_dir');
+    expect(ancoraPerto(const Caixa(350, 10, 100, 30), tela), 'topo');
+  });
+
+  test('encaixar puxa para o centro e as bordas', () {
+    const tela = Caixa(0, 0, 800, 450);
+    final (c, linhas) = encaixar(const Caixa(347, 3, 100, 50), [tela], 6);
+    expect((c.x, c.y), (350, 0));
+    expect(linhas, [(true, 400.0), (false, 0.0)]);
+    expect(encaixar(const Caixa(200, 100, 100, 50), [tela], 6).$2, isEmpty);
+  });
+
+  test('criar elementos: ids livres, variáveis declaradas e nada além do necessário muda', () {
+    final original = <String, dynamic>{'vars': {'pontos': 3}, 'gravidade': {'x': 0, 'y': 0}, 'controles': []};
+    final m = ModeloUi(original);
+    for (final t in tiposUi) {
+      expect(m.inserir(m.novo(t.$1, arquivo: 'a.png', tamanho: (900, 300)), const []), isNotNull);
+      expect(m.inserir(m.novo(t.$1, arquivo: 'a.png'), const []), isNotNull);
+    }
+    final ids = m.ids;
+    expect(ids, containsAll(['botao', 'botao_2', 'analogico_2']));
+    expect(ids.length, tiposUi.length * 2);
+    expect(m.vars.keys, containsAll(['pontos', 'analogico_forca', 'joystick_angulo', 'barra_valor', 'barra_2_valor']));
+    expect(el(m, 'joystick')['mover'], isTrue);
+    expect(el(m, 'analogico')['mover'], isFalse);
+    expect(el(m, 'imagem')['w'], 300);
+    expect(m.mudancas(original).keys.toSet(), {'interface', 'vars'});
+    expect(ModeloUi(original).mudancas(original), isEmpty);
+    m.definirTexto(el(m, 'texto'), 'Ouro {ouro} de {pontos}');
+    expect(m.vars['ouro'], 0);
+    expect(m.vars['pontos'], 3);
+    expect(expandirTexto('{pontos} {nada}', m.vars), '3 {nada}');
+  });
+
+  test('ação do botão vira regra, volta igual e acompanha o id', () {
+    final m = ModeloUi({'controles': []});
+    expect(m.criarInterface('loja'), isTrue);
+    m.atual = null;
+    m.inserir(m.novo('botao'), const []);
+    final b = el(m, 'botao');
+    expect(m.acaoDe(b), const AcaoToque('nada'));
+    m.definirAcao(b, const AcaoToque('abrir_interface', 'loja'));
+    expect(m.regras, [
+      {'quando': {'evento': 'ui', 'nome': 'botao'}, 'fazer': [{'abrir_interface': {'nome': 'loja'}}]}
+    ]);
+    expect(m.renomear(b, 'abrir'), isTrue);
+    expect(m.acaoDe(b), const AcaoToque('abrir_interface', 'loja'));
+    expect(m.renomearInterface('loja', 'mercado'), isTrue);
+    expect(m.acaoDe(b).valor, 'mercado');
+    m.definirAcao(b, const AcaoToque('entrada', 'tiro'));
+    expect(m.regras, isEmpty);
+    expect(b['entrada'], 'tiro');
+    expect(m.vars['botao_tiro'], isFalse);
+    // Regra com condição é do dev: fica como está.
+    m.definirAcao(b, const AcaoToque('nada'));
+    (m.estado['regras'] as List).add(<String, dynamic>{
+      'quando': <String, dynamic>{'evento': 'ui', 'nome': 'abrir'},
+      'se': [],
+      'fazer': [],
+    });
+    expect(m.acaoDe(b).tipo, 'propria');
+    m.definirAcao(b, const AcaoToque('propria'));
+    expect(m.regras.length, 1);
+    m.remover(m.caminhoDe(b)!);
+    expect(m.regras, isEmpty);
+  });
+
+  test('excluir uma interface leva junto quem a abria', () {
+    final m = ModeloUi({'controles': []})..criarInterface('loja');
+    m.inserir(m.novo('botao'), const []);
+    m.definirAcao(m.em([0])!, const AcaoToque('fechar_interface', 'loja'));
+    m.atual = null;
+    m.inserir(m.novo('botao'), const []);
+    expect(m.em([0])!['id'], 'botao_2');
+    m.definirAcao(m.em([0])!, const AcaoToque('abrir_interface', 'loja'));
+    m.excluirInterface('loja');
+    expect(m.regras, isEmpty);
+    expect(m.mudancas({'controles': []}).containsKey('interfaces'), isFalse);
+    expect(m.criarInterface('Loja do Zé'), isFalse);
+    expect(arrumarNome('Loja do Zé'), 'loja_do_ze');
+  });
+
+  test('mover entre painéis, reordenar, duplicar e o limite de níveis', () {
+    final m = ModeloUi({});
+    final p = m.inserir(m.novo('painel'), const [])!;
+    m.inserir(m.novo('botao'), const []);
+    m.definirAcao(m.em([1])!, const AcaoToque('pausar'));
+    expect(m.levarPara([1], p), [0, 0]);
+    expect(m.levarPara([0], [0, 0]), isNull, reason: 'dentro dele mesmo');
+    final d = m.duplicar([0])!;
+    expect(d, [1]);
+    expect(m.em([1, 0])!['id'], 'botao_2');
+    expect(m.acaoDe(m.em([1, 0])!), const AcaoToque('pausar'), reason: 'a cópia faz o mesmo que o original');
+    expect(m.reordenar([1], -1), [0]);
+    expect(m.em([0])!['id'], 'painel_2');
+    expect(m.levarPara([0, 0], const []), [2]);
+    var pai = <int>[];
+    for (var i = 0; i < maxNiveis; i++) {
+      pai = m.inserir(m.novo('painel'), pai)!;
+    }
+    expect(m.inserir(m.novo('painel'), pai), isNull);
+  });
+
+  test('controles antigos viram elementos no mesmo lugar', () {
+    final m = ModeloUi({
+      'controles': [
+        {'tipo': 'direcional', 'x': 0.2, 'y': 0.8, 'raio': 0.1},
+        {'tipo': 'botao', 'nome': 'acao', 'x': 0.9, 'y': 0.8, 'raio': 0.1},
+      ]
+    });
+    expect(m.controlesAntigos, isTrue);
+    m.converterControles(800, 450);
+    expect(m.controlesAntigos, isFalse);
+    final d = dispor(m.raiz, 800, 450, medir);
+    expect((d[0].caixa.cx, d[0].caixa.cy, d[0].caixa.w), (160, 360, 90));
+    expect((d[1].caixa.cx, d[1].caixa.cy), (720, 360));
+    expect(m.em([0])!['ancora'], 'base_esq');
+    expect(m.acaoDe(m.em([1])!), const AcaoToque('entrada', 'acao'));
+    expect(ModeloUi({}).joystickAutomatico, isTrue);
+  });
+}

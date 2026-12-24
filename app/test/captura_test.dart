@@ -32,6 +32,7 @@ void main() {
         for (final p in ['Regular', 'Medium', 'Bold']) '$raiz/bin/cache/artifacts/material_fonts/Roboto-$p.ttf',
       ]);
       await _fonte('MaterialIcons', ['$raiz/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
+      await _fonte('VeyraTexto', ['fonts/LiberationSans-Bold.ttf']);
       await _fonte('Consolas', ['$sistema/dejavu/DejaVuSansMono.ttf', '$sistema/dejavu/DejaVuSansMono-Bold.ttf']);
     });
 
@@ -108,5 +109,47 @@ void main() {
       await foto('6-tema-${p.id}');
     }
     trocarTema(paletas.first);
+
+    // Modo UI
+    await t.tap(find.byKey(const ValueKey('modo-ui')));
+    await t.pumpAndSettle();
+    await foto('7-ui-vazia');
+    await t.tap(find.byKey(const ValueKey('ui-criar')));
+    await t.pumpAndSettle();
+    await foto('7b-ui-criar');
+    await t.tapAt(const Offset(5, 760));
+    await t.pumpAndSettle();
+    for (final tipo in ['joystick', 'analogico', 'texto', 'barra', 'slider', 'alternar', 'botao']) {
+      await t.tap(find.byKey(const ValueKey('ui-criar')));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.byKey(ValueKey('opcao-$tipo')));
+      await t.tap(find.byKey(ValueKey('opcao-$tipo')));
+      await t.pumpAndSettle();
+      // espalha os que nascem no meio
+      final n = ['texto', 'barra', 'slider', 'alternar'].indexOf(tipo);
+      if (n >= 0) {
+        for (var i = 0; i < 9 + n * 4; i++) {
+          await t.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+          await t.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+          await t.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await t.pump();
+      }
+    }
+    await foto('8-ui-botao');
+    await t.tap(find.byKey(const ValueKey('ui-nova')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('ui-campo-nome')), 'Loja');
+    await t.tap(find.text('Criar'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ui-criar')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('opcao-coluna')));
+    await t.tap(find.byKey(const ValueKey('opcao-coluna')));
+    await t.pumpAndSettle();
+    await foto('9-ui-loja');
+    await t.sendKeyEvent(LogicalKeyboardKey.escape);
+    await t.pump();
+    await foto('9b-ui-interface');
   }, skip: !ligado);
 }

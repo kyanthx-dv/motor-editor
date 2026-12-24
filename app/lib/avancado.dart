@@ -41,7 +41,7 @@ const modelosEstado = <(String, String, String)>[
   ('tela', 'horizontal ou vertical, modo de tela, resoluções e tela cheia', '{"modo": "caber", "orientacao": "horizontal", "resolucoes": [[800, 450], [1280, 720]]}'),
   (
     'controles',
-    'controles de toque (também em "Tela…")',
+    'controles de toque simples (o modo UI faz melhor)',
     '[{"tipo": "direcional", "x": 0.14, "y": 0.74, "raio": 0.13}, {"tipo": "botao", "nome": "acao", "x": 0.88, "y": 0.76, "raio": 0.11}]'
   ),
   (
