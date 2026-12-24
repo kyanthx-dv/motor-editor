@@ -1915,7 +1915,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       base = await Directory.systemTemp.createTemp('motor_play_');
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
-      if (!_temQuemControlar()) _msg('Esta cena não tem Jogador: o joystick não move nada. Use Criar → Jogador.', erro: true);
       final arqErros = '${base.path}${Platform.pathSeparator}erros.json';
       final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, if (celular != null) ...['--celular', celular]]);
       _jogo = p;
@@ -2075,17 +2074,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       case 'jogar':
         await _play();
     }
-  }
-
-  /// Sem objeto controlado nem script, nada responde ao teclado ou ao joystick.
-  bool _temQuemControlar() {
-    final q = quadro;
-    if (q == null) return true;
-    for (var i = 0; i < q.n; i++) {
-      final c = _objetoJson(ed.componentesJson(q.id(i)));
-      if (c.containsKey('Controller') || c.containsKey('Script')) return true;
-    }
-    return false;
   }
 
   Future<void> _criarObjeto({int? pai, Offset? em}) async {
@@ -3162,6 +3150,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                     aoSalvar: () => _gravarScript(script),
                     aoMudar: () => setState(() {}),
                     aoUsarVariavel: _garantirVariavel,
+                    variaveis: () {
+                      final v = _objetoJson(ed.estadoJson())['vars'];
+                      return v is Map ? [for (final k in v.keys) '$k'] : const <String>[];
+                    },
+                    objetos: () => [...nomes],
                   ),
           ),
         ]),

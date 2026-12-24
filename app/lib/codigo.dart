@@ -202,12 +202,31 @@ const ajudas = <String, (String, String)>{
 
 /// Autocompletar: onde começa a palavra que está sendo escrita no cursor e o que pode completá-la.
 /// `pedido` (Ctrl+Espaço): sugere mesmo sem nada escrito.
-(int, List<String>) sugestoes(String texto, int cursor, bool lua, {bool pedido = false}) {
+(int, List<String>) sugestoes(String texto, int cursor, bool lua,
+    {bool pedido = false, List<String> variaveis = const [], List<String> objetos = const []}) {
   if (cursor < 0 || cursor > texto.length) return (0, const []);
   final antes = texto.substring(0, cursor);
   final linha = antes.substring(antes.lastIndexOf('\n') + 1);
   // Dentro de comentário não sugere.
   if (linha.contains(lua ? '--' : '//')) return (cursor, const []);
+  // Entre aspas: nomes de variáveis ou de objetos, conforme a função.
+  if ('"'.allMatches(linha).length.isOdd) {
+    final parte = linha.substring(linha.lastIndexOf('"') + 1);
+    final antesDasAspas = linha.substring(0, linha.lastIndexOf('"'));
+    const deVariavel = r'\be[.:](?:ler|definir|somar)\(\s*';
+    final List<String> nomes;
+    if (RegExp('$deVariavel\$').hasMatch(antesDasAspas)) {
+      nomes = {
+        ...variaveis,
+        ...RegExp('$deVariavel"([^"\\n]+)"').allMatches(texto).map((m) => m.group(1)!),
+      }.toList();
+    } else if (RegExp(r'\b(?:clonar|atributo_de|chamar)\(\s*$').hasMatch(antesDasAspas)) {
+      nomes = objetos.toSet().toList();
+    } else {
+      nomes = const [];
+    }
+    return (cursor - parte.length, [for (final n in nomes) if (n.startsWith(parte) && n != parte) n].take(8).toList());
+  }
   final palavra = RegExp(r'[A-Za-z_]\w*$').firstMatch(antes)?.group(0) ?? '';
   final inicio = cursor - palavra.length;
   final dono = RegExp(r'(?<![\w.])(e|math)([.:])$').firstMatch(antes.substring(0, inicio));
@@ -226,10 +245,15 @@ const ajudas = <String, (String, String)>{
     final daLinguagem = lua ? _palavrasLua : _palavrasRhai;
     // palavra completa (ex.: "else"): Enter não pode trocá-la por outra
     if (daLinguagem.contains(palavra)) return (inicio, const []);
-    // nomes que o próprio script já usa
-    final doScript = RegExp(r'\b[A-Za-z_]\w{3,}\b')
-        .allMatches(texto.replaceRange(inicio, cursor, ' '))
-        .map((m) => m.group(0)!);
+    // nomes que o próprio script já usa (fora de comentários e de textos)
+    final codigo = texto
+        .replaceRange(inicio, cursor, ' ')
+        .replaceAll(RegExp(lua ? r'--[^\n]*' : r'//[^\n]*'), ' ')
+        .replaceAll(RegExp(r'"[^"\n]*"'), ' ');
+    final doScript = RegExp(r'\b[A-Za-z_]\w+\b')
+        .allMatches(codigo)
+        .map((m) => m.group(0)!)
+        .where((n) => !_metodos.contains(n) && !_campos.contains(n) && !_math.contains(n));
     todas = {...daLinguagem, ...doScript}.toList();
   }
   return (inicio, [for (final s in todas) if (s.startsWith(palavra) && s != palavra) s].take(8).toList());
@@ -339,7 +363,16 @@ const trechosLua = <(String, String, String)>[
 ];
 
 class EditorScript extends StatefulWidget {
-  const EditorScript({super.key, required this.script, required this.aoSalvar, required this.aoMudar, this.aoUsarVariavel});
+  const EditorScript(
+      {super.key,
+      required this.script,
+      required this.aoSalvar,
+      required this.aoMudar,
+      this.aoUsarVariavel,
+      this.variaveis,
+      this.objetos});
+  final List<String> Function()? variaveis;
+  final List<String> Function()? objetos;
   final ScriptAberto script;
   final VoidCallback aoSalvar;
   final VoidCallback aoMudar;
@@ -388,6 +421,16 @@ class _EditorScriptState extends State<EditorScript> {
     super.dispose();
   }
 
+  List<String> _sugerirEm(int cursor, {bool pedido = false}) => sugestoes(_c.text, cursor, _c.lua,
+          pedido: pedido, variaveis: widget.variaveis?.call() ?? const [], objetos: widget.objetos?.call() ?? const [])
+      .$2;
+
+  /// O cursor está entre aspas: as sugestões são nomes, não funções.
+  bool get _emAspas {
+    final antes = _c.selection.isValid ? _c.text.substring(0, _c.selection.extentOffset.clamp(0, _c.text.length)) : '';
+    return '"'.allMatches(antes.substring(antes.lastIndexOf('\n') + 1)).length.isOdd;
+  }
+
   void _aoEditar() {
     final mudou = _c.text != _texto;
     _texto = _c.text;
@@ -395,7 +438,7 @@ class _EditorScriptState extends State<EditorScript> {
     if (!mudou && sel == _sel) return; // só a composição mudou: não fecha a lista
     _sel = sel;
     setState(() {
-      _lista = mudou && !_programa && sel.isValid && sel.isCollapsed ? sugestoes(_c.text, sel.end, _c.lua).$2 : const [];
+      _lista = mudou && !_programa && sel.isValid && sel.isCollapsed ? _sugerirEm(sel.end) : const [];
       _escolha = 0;
     });
     _medirDepois();
@@ -436,9 +479,8 @@ class _EditorScriptState extends State<EditorScript> {
   bool _completar(String s) {
     if (!_c.selection.isCollapsed) return false;
     final pos = _c.selection.end;
-    final (inicio, lista) = sugestoes(_c.text, pos, _c.lua, pedido: true);
-    if (lista.isEmpty) return false;
-    final abre = _metodos.contains(s) ? '(' : '';
+    final (inicio, _) = sugestoes(_c.text, pos, _c.lua, pedido: true);
+    final abre = !_emAspas && _metodos.contains(s) ? '(' : '';
     _trocar(_c.text.replaceRange(inicio, pos, '$s$abre'), inicio + s.length + abre.length);
     return true;
   }
@@ -447,7 +489,7 @@ class _EditorScriptState extends State<EditorScript> {
 
   void _sugerir() {
     setState(() {
-      _lista = sugestoes(_c.text, _c.selection.end, _c.lua, pedido: true).$2;
+      _lista = _sugerirEm(_c.selection.end, pedido: true);
       _escolha = 0;
     });
   }
@@ -509,7 +551,9 @@ class _EditorScriptState extends State<EditorScript> {
                   padding: const EdgeInsets.symmetric(horizontal: 8),
                   child: Row(children: [
                     Icon(
-                        _metodos.contains(s) || _math.contains(s)
+                        _emAspas
+                            ? Icons.data_object
+                            : _metodos.contains(s) || _math.contains(s)
                             ? Icons.functions
                             : _campos.contains(s)
                                 ? Icons.tune
@@ -520,7 +564,7 @@ class _EditorScriptState extends State<EditorScript> {
                     Text(s, style: mono(12.5, Cores.texto)),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(ajudas[s]?.$2 ?? '',
+                      child: Text(_emAspas ? 'nome' : ajudas[s]?.$2 ?? '',
                           textAlign: TextAlign.right,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(fontSize: 11, color: Cores.fraco)),
@@ -542,7 +586,7 @@ class _EditorScriptState extends State<EditorScript> {
     final nome = _lista.isNotEmpty
         ? _lista[_escolha]
         : RegExp(r'(?:\be[.:]|\bmath\.)(\w+)\([^()]*\)?$').firstMatch(linha)?.group(1);
-    final ajuda = ajudas[nome];
+    final ajuda = _lista.isNotEmpty && _emAspas ? null : ajudas[nome];
     return Container(
       height: 28,
       padding: const EdgeInsets.symmetric(horizontal: 10),
