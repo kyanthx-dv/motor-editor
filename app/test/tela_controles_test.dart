@@ -126,6 +126,41 @@ void main() {
     expect(g.area.height, lessThan(g.aparelho.height));
   });
 
+  test('no celular nunca há faixas, deitado ou em pé', () {
+    const caixa = Size(600, 400);
+    for (final vertical in [false, true]) {
+      for (final a in [20 / 9, 16 / 9, 4 / 3, 2.6]) {
+        for (final modo in ['caber', 'inteiro', 'expandir']) {
+          final g = geometria(modo, a, caixa, vertical: vertical, celular: true);
+          expect(g.area.width, closeTo(g.aparelho.width, 1e-6), reason: '$modo $a $vertical');
+          expect(g.area.height, closeTo(g.aparelho.height, 1e-6), reason: '$modo $a $vertical');
+          expect(g.aparelho.height > g.aparelho.width, vertical);
+          final base = vertical ? const Size(450, 800) : const Size(800, 450);
+          expect(g.largura, greaterThanOrEqualTo(base.width - 1e-6));
+          expect(g.altura, greaterThanOrEqualTo(base.height - 1e-6));
+        }
+      }
+    }
+    // Em pé o raio é fração da largura.
+    final g = geometria('caber', 16 / 9, const Size(450, 800), vertical: true, celular: true);
+    expect(g.raios(ControleToque(tipo: 'botao', raio: 0.1)).dx, closeTo(45, 1e-6));
+  });
+
+  test('vertical: lê, escreve e vira as resoluções', () {
+    final m = TelaControles.deEstado({
+      'tela': {'orientacao': 'vertical'}
+    });
+    expect(m.vertical, isTrue);
+    expect(m.telaJson(), {'modo': 'caber', 'orientacao': 'vertical'});
+    final n = TelaControles(resolucoes: [(1280, 720)])..virar(true);
+    expect(n.resolucoes, [(720, 1280)]);
+    n.virar(false);
+    expect(n.resolucoes, [(1280, 720)]);
+    expect(n.telaJson()!.containsKey('orientacao'), isFalse);
+    expect(tamanhoDaTela(m.telaJson()), const Size(450, 800));
+    expect(tamanhoDaTela(null), const Size(800, 450));
+  });
+
   test('acertar escolhe o controle sob o ponto e a posição volta em frações', () {
     final g = geometria('caber', 16 / 9, const Size(800, 450));
     final a = ControleToque.novo('direcional'); // 0.14, 0.74
@@ -172,10 +207,13 @@ void main() {
     await t.pump();
     await t.tap(find.text('+ 1280x720'));
     await t.pump();
+    await t.tap(find.text('Vertical'));
+    await t.pump();
     await t.tap(find.text('Aplicar'));
     await t.pumpAndSettle();
     expect(saida!.modo, 'expandir');
-    expect(saida!.resolucoes, [(1280, 720)]);
+    expect(saida!.vertical, isTrue);
+    expect(saida!.resolucoes, [(720, 1280)]);
     expect(saida!.controles, isNull);
   });
 
@@ -196,7 +234,7 @@ void main() {
     expect(atual.controles!.map((c) => c.tipo).toList(), ['direcional', 'botao']);
     final previa = find.byKey(const ValueKey('previa-ui'));
     final tam = t.getSize(previa);
-    final g = geometria('caber', 20 / 9, tam);
+    final g = geometria('caber', 20 / 9, tam, celular: true);
     final antes = atual.controles!.last.x;
     await t.dragFrom(t.getTopLeft(previa) + g.centro(atual.controles!.last), const Offset(-60, 0));
     await t.pump();

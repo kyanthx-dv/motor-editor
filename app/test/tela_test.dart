@@ -637,6 +637,27 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
   });
 
+  testWidgets('tela vertical vale em todas as cenas do projeto', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_vertical_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.recentesConfig('${tmp.path}/recentes.json');
+    ed.projetoCriar(tmp.path, 'Jogo');
+    ed.definirEstado('tela', '{"orientacao":"vertical"}');
+    ed.salvar();
+    ed.cenaCriar('fase2');
+    if (ed.cenaAtual != 'fase2') ed.cenaAbrir('fase2');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    final cena = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorViewport);
+    final p = t.widget<CustomPaint>(cena).painter! as PintorViewport;
+    expect((p.telaW, p.telaH), (450.0, 800.0));
+    await t.pump(const Duration(milliseconds: 400));
+  });
+
   testWidgets('botão direito no vazio da cena abre o menu', (t) async {
     t.view.physicalSize = const Size(1280, 720);
     t.view.devicePixelRatio = 1;

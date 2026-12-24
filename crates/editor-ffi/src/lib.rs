@@ -1048,6 +1048,17 @@ fn nome_da_cena<'a>(p: *const u8, n: usize) -> Result<&'a str, (c_int, String)> 
     texto(p, n).ok_or((EF_ARGUMENTO, "nome de cena inválido".to_string()))
 }
 
+/// `estado.tela` que vale para o jogo: a da cena inicial (a do disco, se outra cena está aberta). `null` = padrão.
+fn tela_do_jogo(ed: &Editor) -> Value {
+    let da_cena = |d: &Documento| d.estado_json().get("tela").cloned().unwrap_or(Value::Null);
+    match (&ed.projeto, &ed.cena) {
+        (Some(p), Some(c)) if c != p.cena_inicial() => {
+            p.abrir_cena_inicial().map_or(Value::Null, |d| da_cena(&d))
+        }
+        _ => da_cena(&ed.doc),
+    }
+}
+
 fn projeto_atual(ed: &Editor) -> Result<&Projeto, (c_int, String)> {
     ed.projeto
         .as_ref()
@@ -1532,6 +1543,7 @@ pub unsafe extern "C" fn ef_avancado(
                 let v = json(a)?;
                 Some(editar(ed, |d| d.criar_mapa(v))?.to_string())
             }
+            13 => Some(tela_do_jogo(ed).to_string()),
             _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
         };
         if let Some(t) = saida {
