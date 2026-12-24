@@ -306,7 +306,7 @@ const alcas = <(double, double)>[(0, 0), (0.5, 0), (1, 0), (0, 0.5), (1, 0.5), (
 
 /// Deslocamento, zoom e opacidade de um efeito de entrada no instante [k] (0 = fora, 1 = no lugar).
 (Offset, double, double) quadroDoEfeito(String efeito, double k, Size tela) {
-  final s = 1 - (1 - k) * (1 - k) * (1 - k);
+  final s = k * k * (3 - 2 * k); // a mesma curva do player
   return switch (efeito) {
     'fade' => (Offset.zero, 1, s),
     'deslizar_cima' => (Offset(0, tela.height * (1 - s)), 1, 1),

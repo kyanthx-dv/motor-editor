@@ -1420,6 +1420,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       ),
       _chave('Já começa aberta', c['aberta'] == true, (v) => _mudar(() => v ? c['aberta'] = true : c.remove('aberta')), k: 'ui-aberta'),
       _chave('O jogo para enquanto está aberta', c['congela'] == true, (v) => _mudar(() => v ? c['congela'] = true : c.remove('congela'))),
+      if (c['congela'] == true) _dica('Os scripts também param. Ponha aqui um botão que feche a interface.'),
       ..._blocoEfeito('Ao abrir', Icons.login, c, 'entrada'),
       Align(alignment: Alignment.centerLeft, child: Botao('Ver o efeito', key: const ValueKey('ui-ver-efeito'), onPressed: () => _verEfeito(c))),
       ..._blocoEfeito('Ao fechar', Icons.logout, c, 'saida'),
