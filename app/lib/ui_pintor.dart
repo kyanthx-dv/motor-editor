@@ -116,8 +116,10 @@ class DesenhoUi {
       return;
     }
     final p = Paint()
-      ..filterQuality = FilterQuality.none
-      ..color = Colors.white.withValues(alpha: opac);
+      ..filterQuality = imagemPronta(im['arquivo']) ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = false
+      ..color = Colors.white.withValues(alpha: (opac * numero(im['alfa'], 1)).clamp(0, 1).toDouble());
+    if (im['cor'] != null) p.colorFilter = ColorFilter.mode(corDe(im['cor']), BlendMode.modulate);
     final iw = img.width.toDouble(), ih = img.height.toDouble();
     final f = im['fatias'];
     final l = f is num ? [f, f, f, f] : (f is List && f.length == 4 ? f : null);
@@ -128,7 +130,9 @@ class DesenhoUi {
     // 9-slice: cantos inteiros, o resto estica.
     final e = numero(l[0]), t = numero(l[1]), d = numero(l[2]), b = numero(l[3]);
     final sx = [0.0, e, math.max(e, iw - d), iw], sy = [0.0, t, math.max(t, ih - b), ih];
-    final k = math.min(1.0, math.min(r.width / math.max(1, e + d), r.height / math.max(1, t + b)));
+    final maior = [e, t, d, b].reduce(math.max);
+    final canto = im['canto'] is num && maior > 0 ? numero(im['canto']) / maior : 1.0;
+    final k = math.min(canto, math.min(r.width / math.max(1, e + d), r.height / math.max(1, t + b)));
     final dx = [r.left, r.left + e * k, r.right - d * k, r.right], dy = [r.top, r.top + t * k, r.bottom - b * k, r.bottom];
     for (var i = 0; i < 3; i++) {
       for (var j = 0; j < 3; j++) {
@@ -174,7 +178,11 @@ class DesenhoUi {
       case 'imagem':
         forma({
           ...est,
-          'imagem': {'arquivo': e['arquivo'], if (e['fatias'] != null) 'fatias': e['fatias']}
+          'imagem': {
+            'arquivo': e['arquivo'],
+            for (final k in const ['fatias', 'canto', 'cor'])
+              if (e[k] != null) k: e[k]
+          }
         }, caixa, opac);
       case 'barra':
         forma(est, caixa, opac);
@@ -257,7 +265,7 @@ class DesenhoUi {
   void _joystick(Json e, Json est, Rect c, double opac) {
     forma(est, c, opac);
     final d = math.min(c.width, c.height);
-    if (est['cor'] == null && est['borda'] == null) {
+    if (est['cor'] == null && est['borda'] == null && est['imagem'] == null) {
       forma({
         'cor': [150, 150, 160],
         'raio': d / 2,
@@ -268,6 +276,7 @@ class DesenhoUi {
       }, Rect.fromCenter(center: c.center, width: d, height: d), opac * 0.4);
     }
     final k = d * 0.45;
+    if (e['bola'] is Json) return _imagem(e['bola'] as Json, Rect.fromCenter(center: c.center, width: k, height: k), opac);
     forma({'cor': e['cor_botao'] ?? const [255, 255, 255], 'raio': k / 2}, Rect.fromCenter(center: c.center, width: k, height: k), opac * 0.85);
   }
 

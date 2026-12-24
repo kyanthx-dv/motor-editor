@@ -8,6 +8,20 @@ typedef Json = Map<String, dynamic>;
 /// Fonte lisa que vem dentro do player (tem acentos e não precisa estar em `assets/`).
 const fontePadrao = 'motor/padrao.ttf';
 
+/// Imagens brancas que vêm dentro do player (não precisam estar em `assets/`): tomam a cor que o dev escolher.
+const imagensProntas = <(String, String)>[
+  ('motor/quadrado.png', 'Quadrado'),
+  ('motor/arredondado.png', 'Cantos redondos'),
+  ('motor/circulo.png', 'Círculo'),
+  ('motor/bola.png', 'Bola'),
+  ('motor/aro.png', 'Aro'),
+];
+bool imagemPronta(Object? arquivo) => imagensProntas.any((i) => i.$1 == arquivo);
+const _arredondado = 'motor/arredondado.png';
+
+/// Pedaço (em pixels da imagem) que não estica nos cantos de `motor/arredondado.png`.
+const _fatiasDoArredondado = 24;
+
 /// Níveis de filhos que o player aceita.
 const maxNiveis = 6;
 
@@ -392,15 +406,23 @@ class ModeloUi {
 
   Json _novo(String tipo, String? arquivo, (int, int)? tamanho) {
     final id = idLivre(tipo);
-    Map<String, dynamic> vidro(int raio) => {
-          'cor': [24, 28, 40],
-          'alfa': 0.75,
-          'raio': raio,
-          'borda': {
-            'largura': 1,
-            'cor': [120, 130, 160]
-          },
+    Map<String, dynamic> fundo(List<int> cor, int canto, [double? alfa]) => {
+          'imagem': {'arquivo': _arredondado, 'fatias': _fatiasDoArredondado, 'canto': canto, 'cor': cor, if (alfa != null) 'alfa': alfa},
         };
+    Map<String, dynamic> vidro() => fundo([40, 46, 66], 14, 0.8);
+    Map<String, dynamic> so(List<int> cor) => {
+          'imagem': {'cor': cor}
+        };
+    final alavanca = {
+      'estilo': {
+        'imagem': {
+          'arquivo': 'motor/circulo.png',
+          'cor': [150, 150, 160],
+          'alfa': 0.35
+        }
+      },
+      'bola': {'arquivo': 'motor/bola.png', 'alfa': 0.85},
+    };
     switch (tipo) {
       case 'botao':
         return {
@@ -411,16 +433,9 @@ class ModeloUi {
           'texto': 'Botão',
           'fonte': fontePadrao,
           'tamanho': 20,
-          'estilo': {
-            'cor': [58, 96, 190],
-            'raio': 12
-          },
-          'hover': {
-            'cor': [76, 116, 214]
-          },
-          'pressionado': {
-            'cor': [40, 70, 146]
-          },
+          'estilo': fundo([58, 96, 190], 12),
+          'hover': so([76, 116, 214]),
+          'pressionado': so([40, 70, 146]),
         };
       case 'joystick':
         garantirVars({'${id}_angulo': 0, '${id}_ativo': false});
@@ -430,6 +445,7 @@ class ModeloUi {
           'w': 150,
           'h': 150,
           'mover': true,
+          ...alavanca,
           'vars': {'angulo': '${id}_angulo', 'ativo': '${id}_ativo'},
         };
       case 'analogico':
@@ -440,6 +456,7 @@ class ModeloUi {
           'w': 150,
           'h': 150,
           'mover': false,
+          ...alavanca,
           'vars': {
             for (final k in ['x', 'y', 'angulo', 'forca', 'ativo']) k: '${id}_$k'
           },
@@ -515,11 +532,77 @@ class ModeloUi {
           'h': math.max(1, (ih * k).round()),
         };
       case 'coluna':
-        return {'id': id, 'tipo': 'painel', 'w': 200, 'h': 220, 'layout': 'coluna', 'margem': 10, 'espaco': 8, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 200, 'h': 220, 'layout': 'coluna', 'margem': 10, 'espaco': 8, 'estilo': vidro(), 'filhos': <Object?>[]};
       case 'linha':
-        return {'id': id, 'tipo': 'painel', 'w': 320, 'h': 70, 'layout': 'linha', 'margem': 10, 'espaco': 8, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 320, 'h': 70, 'layout': 'linha', 'margem': 10, 'espaco': 8, 'estilo': vidro(), 'filhos': <Object?>[]};
       default:
-        return {'id': id, 'tipo': 'painel', 'w': 240, 'h': 160, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 240, 'h': 160, 'estilo': vidro(), 'filhos': <Object?>[]};
+    }
+  }
+
+  /// Arquivo da imagem do fundo do elemento, se ele tem uma.
+  static String? imagemDe(Json e) {
+    final est = e['estilo'];
+    final im = est is Json ? est['imagem'] : null;
+    return im is Json ? im['arquivo'] as String? : null;
+  }
+
+  /// Troca a imagem do fundo do elemento sem perder a cor nem os cantos. `null` = só cor, sem imagem.
+  static void porImagem(Json e, String? arquivo) {
+    final est = (e['estilo'] is Json ? e['estilo'] : e['estilo'] = <String, dynamic>{}) as Json;
+    final velha = est['imagem'] is Json ? est['imagem'] as Json : null;
+    if (arquivo == null) {
+      if (velha == null) return;
+      est.remove('imagem');
+      final eraPronta = imagemPronta(velha['arquivo']);
+      if (eraPronta) {
+        est['cor'] = velha['cor'] ?? [255, 255, 255];
+        velha['alfa'] == null ? est.remove('alfa') : est['alfa'] = velha['alfa'];
+        if (e['forma'] != 'circulo') velha['canto'] == null ? est.remove('raio') : est['raio'] = velha['canto'];
+      }
+      for (final k in const ['hover', 'pressionado']) {
+        final v = e[k];
+        if (v is! Json || v['imagem'] is! Json) continue;
+        final cor = (v.remove('imagem') as Json)['cor'];
+        if (cor != null && eraPronta) v['cor'] = cor;
+        if (v.isEmpty) e.remove(k);
+      }
+      return;
+    }
+    final pronta = imagemPronta(arquivo);
+    final nova = <String, dynamic>{'arquivo': arquivo};
+    if (arquivo == _arredondado) {
+      nova['fatias'] = _fatiasDoArredondado;
+      nova['canto'] = velha?['canto'] ?? math.min(256, math.max(1, numero(est['raio'], 12))).round();
+    }
+    if (velha != null) {
+      // Uma cor posta numa imagem do motor não serve para um PNG colorido, e o contrário também não.
+      if (pronta == imagemPronta(velha['arquivo'])) {
+        if (velha['cor'] != null) nova['cor'] = velha['cor'];
+      }
+      if (velha['alfa'] != null) nova['alfa'] = velha['alfa'];
+    } else {
+      if (pronta && est['cor'] != null) nova['cor'] = est['cor'];
+      if (est['alfa'] != null) nova['alfa'] = est['alfa'];
+      // O que passou para a imagem sai do fundo (num PNG do projeto fica guardado para quando ele sair).
+      if (pronta) {
+        est
+          ..remove('cor')
+          ..remove('alfa')
+          ..remove('raio');
+      }
+    }
+    est['imagem'] = nova;
+    for (final k in const ['hover', 'pressionado']) {
+      final v = e[k];
+      if (v is! Json) continue;
+      if (v['imagem'] is Json) {
+        // A cor de cada estado era da imagem antiga.
+        if (!nova.containsKey('cor') && !(v['imagem'] as Json).containsKey('arquivo')) v.remove('imagem');
+      } else if (pronta && v['cor'] != null) {
+        v['imagem'] = <String, dynamic>{'cor': v.remove('cor')};
+      }
+      if (v.isEmpty) e.remove(k);
     }
   }
 
@@ -801,9 +884,8 @@ class ModeloUi {
         e
           ..['forma'] = 'circulo'
           ..['texto'] = nome == 'acao' ? 'A' : nome;
-        (e['estilo'] as Json)
-          ..remove('raio')
-          ..['alfa'] = 0.7;
+        porImagem(e, 'motor/circulo.png');
+        ((e['estilo'] as Json)['imagem'] as Json)['alfa'] = 0.7;
         definirAcao(e, AcaoToque('entrada', arrumarNome(nome)));
       }
       posicionar(e, caixa, tela, ancora: ancoraPerto(caixa, tela), tamanho: true);

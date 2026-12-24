@@ -197,6 +197,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       if (e is! Json) continue;
       imagem(e['icone']);
       if (e['tipo'] == 'imagem') imagem(e['arquivo']);
+      if (e['bola'] is Json) imagem((e['bola'] as Json)['arquivo']);
       for (final k in ['estilo', 'hover', 'pressionado']) {
         final s = e[k];
         if (s is Json && s['imagem'] is Json) imagem((s['imagem'] as Json)['arquivo']);
@@ -1004,6 +1005,97 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         ]),
       );
 
+  /// Imagem do motor (branca, pintada com qualquer cor), PNG do projeto ou, se [nenhuma], só cor.
+  Widget _figura(String rotulo, String? atual, void Function(String?) f, {String? nenhuma, required String k}) => _escolha(rotulo, atual ?? '', [
+        if (nenhuma != null) ('', nenhuma),
+        ...imagensProntas,
+        if (atual != null && !imagemPronta(atual)) (atual, atual.split('/').last),
+        if (widget.raiz != null) ('+', 'PNG do projeto…'),
+      ], (v) async {
+        var a = v;
+        if (v == '+') {
+          final r = await widget.pedirImagem();
+          if (r == null || !mounted) return;
+          a = r;
+        }
+        if (a != (atual ?? '')) _mudar(() => f(a.isEmpty ? null : a));
+      }, k: k);
+
+  /// Cor, cantos e opacidade de uma imagem (`im` é o mapa que tem `arquivo`).
+  List<Widget> _daImagem(Json im, String k, {bool alfa = true}) {
+    final f = im['fatias'];
+    final pronta = imagemPronta(im['arquivo']);
+    return [
+      CampoCor(
+        key: _k('${k}cor'),
+        rotulo: 'Cor',
+        valor: _corEm(im),
+        vazio: pronta ? 'branco' : 'a do desenho',
+        onValor: (c) => _mudar(() => im['cor'] = c),
+        aoTirar: () => _mudar(() => im.remove('cor')),
+      ),
+      if (!pronta && f is! List)
+        CampoNum(
+            key: _k('${k}fatias'),
+            rotulo: 'Borda fixa',
+            largura: 88,
+            valor: numero(f),
+            inteiro: true,
+            min: 0,
+            max: 512,
+            onValor: (v) => _mudar(() {
+                  if (v < 1) {
+                    im
+                      ..remove('fatias')
+                      ..remove('canto');
+                  } else {
+                    im['fatias'] = redondo(v);
+                  }
+                })),
+      if (f != null)
+        CampoNum(
+            key: _k('${k}canto'),
+            rotulo: 'Cantos',
+            largura: 88,
+            valor: numero(im['canto'], f is num ? f.toDouble() : [for (final x in f as List) numero(x)].fold(0, math.max)),
+            inteiro: true,
+            min: 1,
+            max: 256,
+            onValor: (v) => _mudar(() => im['canto'] = redondo(v))),
+      if (alfa)
+        CampoNum(
+            key: _k('${k}alfa'),
+            rotulo: 'Fundo %',
+            largura: 88,
+            valor: numero(im['alfa'], 1) * 100,
+            inteiro: true,
+            min: 0,
+            max: 100,
+            onValor: (v) => _mudar(() => im['alfa'] = redondo(v / 100))),
+    ];
+  }
+
+  /// Cor do botão com o mouse em cima ou apertado: da imagem, se ele tem uma, ou do fundo.
+  Widget _corDoEstado(String rotulo, Json e, String estado) {
+    if (ModeloUi.imagemDe(e) != null) {
+      final v = e[estado];
+      final im = v is Json ? v['imagem'] : null;
+      return CampoCor(
+        key: _k('$estado-im'),
+        rotulo: rotulo,
+        valor: _corEm(im),
+        vazio: 'igual',
+        onValor: (c) => _mudar(() => _sub(_sub(e, estado), 'imagem')['cor'] = c),
+        aoTirar: () => _mudar(() {
+          (im as Json).remove('cor');
+          if (im.isEmpty) (v as Json).remove('imagem');
+          if ((v as Json).isEmpty) e.remove(estado);
+        }),
+      );
+    }
+    return _corDo(rotulo, e, estado, tirar: true, vazio: 'igual');
+  }
+
   List<Widget> _blocoTexto(Json e, {String chaveCor = 'cor'}) {
     final fontes = _fontes();
     final f = e['fonte'];
@@ -1101,10 +1193,12 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                 if (v == 'circulo') {
                   e['forma'] = v;
                   if (e['estilo'] is Json) (e['estilo'] as Json).remove('raio');
+                  if (const ['motor/arredondado.png', 'motor/quadrado.png'].contains(ModeloUi.imagemDe(e))) ModeloUi.porImagem(e, 'motor/circulo.png');
                   final l = math.min(numero(e['w'], 60), numero(e['h'], 60));
                   e['w'] = e['h'] = redondo(math.max(l, 60));
                 } else {
                   e.remove('forma');
+                  if (ModeloUi.imagemDe(e) == 'motor/circulo.png') ModeloUi.porImagem(e, 'motor/arredondado.png');
                 }
               });
             }),
@@ -1121,13 +1215,35 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           ],
         'imagem' => [
             _titulo('Imagem', Icons.image_outlined),
-            _imagemDe('Arquivo', e['arquivo'] as String?, (a) => e['arquivo'] = a, tirar: false),
+            _figura('Desenho', e['arquivo'] as String?, (a) {
+              e
+                ..['arquivo'] = a
+                ..remove('fatias')
+                ..remove('canto');
+              if (a == 'motor/arredondado.png') {
+                e
+                  ..['fatias'] = 24
+                  ..['canto'] = 12;
+              }
+            }, k: 'ui-figura'),
+            ..._daImagem(e, 'img', alfa: false),
           ],
         'joystick' => [
             _titulo(_tipoDe(e) == 'joystick' ? 'Joystick' : 'Analógico', Icons.gamepad_outlined),
             _chave('Move o jogador', _tipoDe(e) == 'joystick', (v) => _mudar(() => e['mover'] = v)),
             _num(e, 'zona_morta', 'Folga %', 0.2, min: 0, max: 99, largura: 88, fator: 100),
-            CampoCor(key: _k('bola'), rotulo: 'Cor da bola', valor: _corEm(e, 'cor_botao'), onValor: (c) => _mudar(() => e['cor_botao'] = c), vazio: 'branco'),
+            _figura('Bola', e['bola'] is Json ? (e['bola'] as Json)['arquivo'] as String? : null, (a) {
+              final velha = e['bola'] is Json ? e['bola'] as Json : null;
+              if (a == null) {
+                e.remove('bola');
+              } else {
+                e['bola'] = <String, dynamic>{...?velha, 'arquivo': a};
+              }
+            }, nenhuma: 'Padrão', k: 'ui-bola'),
+            if (e['bola'] is Json)
+              CampoCor(key: _k('bolaim'), rotulo: 'Cor da bola', valor: _corEm(e['bola']), onValor: (c) => _mudar(() => (e['bola'] as Json)['cor'] = c), vazio: 'branco')
+            else
+              CampoCor(key: _k('bola'), rotulo: 'Cor da bola', valor: _corEm(e, 'cor_botao'), onValor: (c) => _mudar(() => e['cor_botao'] = c), vazio: 'branco'),
             if (e['vars'] is Json) ...[
               const SizedBox(height: 4),
               Text('Variáveis para o script', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
@@ -1265,9 +1381,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final est = e['estilo'] is Json ? e['estilo'] as Json : const <String, dynamic>{};
     final borda = est['borda'];
     final circulo = e['forma'] == 'circulo';
+    final im = est['imagem'] is Json ? est['imagem'] as Json : null;
     return [
       _titulo('Aparência', Icons.palette_outlined),
-      if (e['tipo'] != 'imagem') ...[
+      if (e['tipo'] != 'imagem')
+        _figura('Desenho', im?['arquivo'] as String?, (a) {
+          _estilo(e);
+          ModeloUi.porImagem(e, a);
+        }, nenhuma: 'Só cor', k: 'ui-desenho'),
+      if (im != null) ..._daImagem(im, 'est'),
+      if (e['tipo'] != 'imagem' && im == null) ...[
         _corDo('Cor', e, 'estilo', tirar: e['tipo'] != 'botao' && est['cor2'] == null, vazio: e['tipo'] == 'botao' ? 'padrão' : 'nenhuma'),
         if (est['cor'] != null) _corDo('2ª cor', e, 'estilo', chave: 'cor2', tirar: true, vazio: 'nenhuma'),
         if (est['cor2'] != null)
@@ -1310,6 +1433,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                 })),
         if (borda is Json)
           CampoCor(key: _k('corborda'), rotulo: 'Cor da borda', valor: _corEm(borda), onValor: (c) => _mudar(() => _sub(_estilo(e), 'borda')['cor'] = c), vazio: 'branco'),
+      ],
+      if (e['tipo'] != 'imagem')
         _chave('Sombra', est['sombra'] is Json, (v) => _mudar(() {
               final s = _estilo(e);
               if (v) {
@@ -1318,15 +1443,10 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                 s.remove('sombra');
               }
             })),
-        _imagemDe('Imagem', est['imagem'] is Json ? (est['imagem'] as Json)['arquivo'] as String? : null, (a) {
-          final s = _estilo(e);
-          a == null ? s.remove('imagem') : s['imagem'] = <String, dynamic>{'arquivo': a};
-        }),
-      ],
       _num(e, 'opacidade', 'Tudo %', e['tipo'] == 'botao' && e['estilo'] == null ? 0.45 : 1, min: 0, max: 100, largura: 88, fator: 100),
       if (e['tipo'] == 'botao') ...[
-        _corDo('Mouse em cima', e, 'hover', tirar: true, vazio: 'igual'),
-        _corDo('Apertado', e, 'pressionado', tirar: true, vazio: 'igual'),
+        _corDoEstado('Mouse em cima', e, 'hover'),
+        _corDoEstado('Apertado', e, 'pressionado'),
       ],
     ];
   }

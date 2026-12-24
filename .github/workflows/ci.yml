@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 69754467a71e705234dcbcc52f96455fc1b41de1
+  MOTOR_RUNTIME_REF: af0bcbe84f9d078347dfd724a4964eab0b188937
 
 jobs:
   editor-core:
@@ -127,6 +127,7 @@ jobs:
           rm -rf lib test
           cp -r "$GITHUB_WORKSPACE/app/lib" lib
           cp -r "$GITHUB_WORKSPACE/app/fonts" fonts
+          cp -r "$GITHUB_WORKSPACE/app/motor" motor
           cp -r "$GITHUB_WORKSPACE/app/test" test
           cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
           printf 'linter:\n  rules:\n' > analysis_options.yaml
@@ -167,6 +168,9 @@ jobs:
           cargo build --release --manifest-path crates/editor-ffi/Cargo.toml
           ls -l crates/editor-ffi/target/release/editor_ffi.dll
           EDITOR_EXPORT_DIR="$GITHUB_WORKSPACE/exportado" cargo test --manifest-path crates/editor-ffi/Cargo.toml
+      - name: As imagens prontas do editor são as do player
+        shell: bash
+        run: for f in app/motor/*.png; do cmp "$f" "motor-runtime/examples/player_nativo/src/recursos/$(basename "$f")"; done
       - name: Compilar player.exe (SDL2 embutido)
         shell: bash
         env:
@@ -207,6 +211,7 @@ jobs:
           rm -rf lib test
           cp -r "$GITHUB_WORKSPACE/app/lib" lib
           cp -r "$GITHUB_WORKSPACE/app/fonts" fonts
+          cp -r "$GITHUB_WORKSPACE/app/motor" motor
           cp "$GITHUB_WORKSPACE/app/pubspec.yaml" pubspec.yaml
           printf 'linter:\n  rules:\n' > analysis_options.yaml
           flutter pub get

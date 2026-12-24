@@ -173,4 +173,21 @@ void main() {
     expect(m.acaoDe(m.em([1])!), const AcaoToque('entrada', 'acao'));
     expect(ModeloUi({}).joystickAutomatico, isTrue);
   });
+
+  test('trocar a imagem do fundo guarda a cor e os cantos', () {
+    final m = ModeloUi({'controles': []});
+    final b = m.novo('botao');
+    expect(ModeloUi.imagemDe(b), 'motor/arredondado.png');
+    ModeloUi.porImagem(b, null);
+    expect(b['estilo'], {'cor': [58, 96, 190], 'raio': 12});
+    expect(b['hover'], {'cor': [76, 116, 214]});
+    ModeloUi.porImagem(b, 'motor/arredondado.png');
+    expect(b, {...m.novo('botao'), 'id': b['id']});
+    // Um PNG colorido não fica pintado com a cor de antes, nem no hover.
+    ModeloUi.porImagem(b, 'ui/botao.png');
+    expect(b['estilo']['imagem'], {'arquivo': 'ui/botao.png'});
+    expect(b.containsKey('hover'), false);
+    ModeloUi.porImagem(b, 'motor/circulo.png');
+    expect(b['estilo']['imagem'], {'arquivo': 'motor/circulo.png'});
+  });
 }
