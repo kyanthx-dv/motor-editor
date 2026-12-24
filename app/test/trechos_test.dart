@@ -39,6 +39,8 @@ void main() {
     expect(sugestoes('-- fun', 6, true).$2, isEmpty);
     expect(sugestoes('nome.so', 7, true).$2, isEmpty);
     expect(sugestoes('else', 4, true).$2, isEmpty);
+    expect(sugestoes('', 0, true).$2, isEmpty);
+    expect(sugestoes('', 0, true, pedido: true).$2, contains('function'));
     expect(sugestoes('local passos = 1\npas', 20, true).$2, ['passos']);
     expect(alternarComentario('  a = 1', 4, true).$1, '  -- a = 1');
     expect(alternarComentario('  -- a = 1', 4, true).$1, '  a = 1');

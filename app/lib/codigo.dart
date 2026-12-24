@@ -201,7 +201,8 @@ const ajudas = <String, (String, String)>{
 };
 
 /// Autocompletar: onde começa a palavra que está sendo escrita no cursor e o que pode completá-la.
-(int, List<String>) sugestoes(String texto, int cursor, bool lua) {
+/// `pedido` (Ctrl+Espaço): sugere mesmo sem nada escrito.
+(int, List<String>) sugestoes(String texto, int cursor, bool lua, {bool pedido = false}) {
   if (cursor < 0 || cursor > texto.length) return (0, const []);
   final antes = texto.substring(0, cursor);
   final linha = antes.substring(antes.lastIndexOf('\n') + 1);
@@ -221,7 +222,7 @@ const ajudas = <String, (String, String)>{
     }
   } else {
     final depoisDePonto = inicio > 0 && (antes[inicio - 1] == '.' || antes[inicio - 1] == ':');
-    if (palavra.length < 2 || depoisDePonto) return (inicio, const []);
+    if ((palavra.length < 2 && !pedido) || depoisDePonto) return (inicio, const []);
     final daLinguagem = lua ? _palavrasLua : _palavrasRhai;
     // palavra completa (ex.: "else"): Enter não pode trocá-la por outra
     if (daLinguagem.contains(palavra)) return (inicio, const []);
@@ -432,18 +433,44 @@ class _EditorScriptState extends State<EditorScript> {
   }
 
   /// Troca a palavra começada pela sugestão. Devolve `false` se não há o que completar.
-  bool _completar([String? escolhida]) {
+  bool _completar(String s) {
     if (!_c.selection.isCollapsed) return false;
     final pos = _c.selection.end;
-    final (inicio, lista) = sugestoes(_c.text, pos, _c.lua);
+    final (inicio, lista) = sugestoes(_c.text, pos, _c.lua, pedido: true);
     if (lista.isEmpty) return false;
-    final s = escolhida ?? lista.first;
     final abre = _metodos.contains(s) ? '(' : '';
     _trocar(_c.text.replaceRange(inicio, pos, '$s$abre'), inicio + s.length + abre.length);
     return true;
   }
 
   void _mover(int passo) => setState(() => _escolha = (_escolha + passo) % _lista.length);
+
+  void _sugerir() {
+    setState(() {
+      _lista = sugestoes(_c.text, _c.selection.end, _c.lua, pedido: true).$2;
+      _escolha = 0;
+    });
+  }
+
+  /// Menu do botão direito: o de sempre (copiar, colar…) mais os comandos do script.
+  Widget _menuTexto(BuildContext context, EditableTextState campo) {
+    ContextMenuButtonItem item(String rotulo, VoidCallback f) => ContextMenuButtonItem(
+        label: rotulo,
+        onPressed: () {
+          ContextMenuController.removeAny();
+          f();
+        });
+    return AdaptiveTextSelectionToolbar.buttonItems(
+      anchors: campo.contextMenuAnchors,
+      buttonItems: [
+        ...campo.contextMenuButtonItems,
+        item('Sugerir  (Ctrl+Espaço)', _sugerir),
+        item('Comentar linha  (Ctrl+;)', _comentar),
+        item('Trechos prontos', () => setState(() => _ajuda = !_ajuda)),
+        item('Salvar  (Ctrl+S)', widget.aoSalvar),
+      ],
+    );
+  }
 
   void _comentar() {
     final (texto, cursor) = alternarComentario(_c.text, _c.selection.end, _c.lua);
@@ -522,7 +549,7 @@ class _EditorScriptState extends State<EditorScript> {
       decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
       child: Row(children: [
         Expanded(
-          child: Text(ajuda == null ? 'Ctrl+Espaço sugere  ·  Ctrl+/ comenta  ·  Ctrl+S salva' : '${ajuda.$1}  —  ${ajuda.$2}',
+          child: Text(ajuda == null ? 'Ctrl+Espaço sugere  ·  Ctrl+; comenta  ·  Ctrl+S salva' : '${ajuda.$1}  —  ${ajuda.$2}',
               overflow: TextOverflow.ellipsis, style: mono(11.5, ajuda == null ? Cores.fraco : Cores.texto)),
         ),
         Text('Linha ${'\n'.allMatches(antes).length + 1}, coluna ${linha.length + 1}', style: mono(11.5, Cores.fraco)),
@@ -551,13 +578,13 @@ class _EditorScriptState extends State<EditorScript> {
             child: CallbackShortcuts(
               bindings: {
                 const SingleActivator(LogicalKeyboardKey.keyS, control: true): widget.aoSalvar,
+                // "/" muda de lugar conforme o teclado (no português é Shift+7)
                 const SingleActivator(LogicalKeyboardKey.slash, control: true): _comentar,
-                const SingleActivator(LogicalKeyboardKey.space, control: true): () {
-                  setState(() {
-                    _lista = sugestoes(_c.text, _c.selection.end, _c.lua).$2;
-                    _escolha = 0;
-                  });
-                },
+                const SingleActivator(LogicalKeyboardKey.digit7, control: true, shift: true): _comentar,
+                const SingleActivator(LogicalKeyboardKey.numpadDivide, control: true): _comentar,
+                const SingleActivator(LogicalKeyboardKey.semicolon, control: true): _comentar,
+                const SingleActivator(LogicalKeyboardKey.space, control: true): _sugerir,
+                const SingleActivator(LogicalKeyboardKey.keyJ, control: true): _sugerir,
                 const SingleActivator(LogicalKeyboardKey.tab): () {
                   if (_lista.isEmpty || !_completar(_lista[_escolha])) _inserir('  ');
                 },
@@ -571,6 +598,7 @@ class _EditorScriptState extends State<EditorScript> {
               },
               child: TextField(
                 key: const ValueKey('texto-script'),
+                contextMenuBuilder: _menuTexto,
                 controller: widget.script.controle,
                 focusNode: _foco,
                 scrollController: _rolagem,

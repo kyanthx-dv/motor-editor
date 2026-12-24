@@ -432,6 +432,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Set<String> _lendo = {};
   String _raizImagens = '';
   int? sel;
+  Offset? _direito; // onde o botão direito desceu (para saber se foi clique ou arrasto)
   /// Outros objetos selecionados além de `sel` (seleção múltipla). Só apresentação: as operações em grupo passam
   /// pelo mesmo `editor-core`, agrupadas numa única entrada de histórico.
   final Set<int> extras = {};
@@ -805,11 +806,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _tentar(() => ed.spriteDefinir(id, rel), nomesTambem: true);
   }
 
-  Future<void> _adicionarSprite() async {
+  Future<void> _adicionarSprite({Offset? em}) async {
     if (previa) return;
     final rel = await _pedirAsset();
     if (rel == null || !mounted || previa) return;
-    final c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+    final c = em ?? _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
     _grupo(() {
       sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble());
       ed.spriteDefinir(sel!, rel);
@@ -1600,10 +1601,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _menuDe(int id, Offset pos) async {
     if (previa) return;
-    _selecionarId(id);
+    if (!_todos.contains(id)) _selecionarId(id); // mantém a seleção de vários
     final tem = ed.pai(id) != 0;
+    final script = _arquivoDoScript(_objetoJson(ed.componentesJson(id))['Script']);
     final r = await _menuContexto<String>(pos, [
       _ItemMenu.secao(_nomeDe(id)),
+      if (script != null) _ItemMenu('script', 'Abrir script', icone: Icons.code),
       _ItemMenu('novo', 'Adicionar filho…', icone: Icons.add),
       _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
       _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
@@ -1613,6 +1616,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ]);
     if (!mounted || r == null) return;
     switch (r) {
+      case 'script':
+        _abrirScript(script!);
       case 'novo':
         await _criarObjeto(pai: id);
       case 'nome':
@@ -1910,6 +1915,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       base = await Directory.systemTemp.createTemp('motor_play_');
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
+      if (!_temQuemControlar()) _msg('Esta cena não tem Jogador: o joystick não move nada. Use Criar → Jogador.', erro: true);
       final arqErros = '${base.path}${Platform.pathSeparator}erros.json';
       final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, if (celular != null) ...['--celular', celular]]);
       _jogo = p;
@@ -2035,7 +2041,54 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Janela "Criar objeto". Com [pai], o novo objeto nasce perto dele e vira filho.
-  Future<void> _criarObjeto({int? pai}) async {
+  /// Botão direito na cena (sem arrastar): menu do objeto ou do lugar clicado.
+  Future<void> _menuDaCena(Offset local, Offset global) async {
+    if (previa || _pintura) return;
+    final mundo = _mundo(local);
+    int? id;
+    try {
+      id = ed.escolher(mundo.dx, mundo.dy);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    }
+    if (id != null) return _menuDe(id, _local(global));
+    final r = await _menuContexto<String>(_local(global), [
+      const _ItemMenu('criar', 'Criar objeto aqui…', icone: Icons.add),
+      _ItemMenu('tudo', 'Selecionar tudo', icone: Icons.select_all, atalho: 'Ctrl+A'),
+      _ItemMenu('ver', 'Ver a tela toda', icone: Icons.center_focus_strong_outlined, atalho: 'Home'),
+      _ItemMenu('desfazer', 'Desfazer', ativo: ed.podeDesfazer, icone: Icons.undo, atalho: 'Ctrl+Z'),
+      _ItemMenu('refazer', 'Refazer', ativo: ed.podeRefazer, icone: Icons.redo, atalho: 'Ctrl+Y'),
+      _ItemMenu('jogar', 'Jogar', icone: Icons.play_arrow, atalho: 'F5'),
+    ]);
+    if (!mounted || r == null) return;
+    switch (r) {
+      case 'criar':
+        await _criarObjeto(em: mundo);
+      case 'tudo':
+        _selecionarTudo();
+      case 'ver':
+        _enquadrar();
+      case 'desfazer':
+        _desfazer();
+      case 'refazer':
+        _refazer();
+      case 'jogar':
+        await _play();
+    }
+  }
+
+  /// Sem objeto controlado nem script, nada responde ao teclado ou ao joystick.
+  bool _temQuemControlar() {
+    final q = quadro;
+    if (q == null) return true;
+    for (var i = 0; i < q.n; i++) {
+      final c = _objetoJson(ed.componentesJson(q.id(i)));
+      if (c.containsKey('Controller') || c.containsKey('Script')) return true;
+    }
+    return false;
+  }
+
+  Future<void> _criarObjeto({int? pai, Offset? em}) async {
     if (previa) return;
     final semProjeto = ed.projetoAtivo ? null : 'Precisa de um projeto aberto';
     final tipo = await showDialog<String>(
@@ -2061,11 +2114,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (tipo == null || !mounted || previa) return;
     aba = null;
     if (tipo == 'sprite') {
-      await _adicionarSprite();
+      await _adicionarSprite(em: em);
       final novo = sel;
       if (pai != null && novo != null && novo != pai) _reparentar(novo, pai);
     } else {
-      var c = _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+      var c = em ?? _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
       if (pai != null) {
         final p = ed.propriedades(pai);
         c = Offset(p.x + p.w / 2 + 24, p.y);
@@ -2194,6 +2247,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   void _down(PointerDownEvent e) {
     _focoVp.requestFocus();
+    if ((e.buttons & kSecondaryMouseButton) != 0) _direito = e.position;
     if ((e.buttons & (kMiddleMouseButton | kSecondaryMouseButton)) != 0) {
       _panning = true;
       return;
@@ -2869,7 +2923,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 onPointerDown: _down,
                 onPointerMove: _move,
                 onPointerHover: (e) => setState(() => cursor = _mundo(e.localPosition)),
-                onPointerUp: (_) => _soltar(),
+                onPointerUp: (e) {
+                  final inicio = _direito;
+                  _direito = null;
+                  _soltar();
+                  if (inicio != null && (e.position - inicio).distance < 6) _menuDaCena(e.localPosition, e.position);
+                },
                 onPointerCancel: (_) => _soltar(),
                 onPointerSignal: _roda,
                 child: ClipRect(
