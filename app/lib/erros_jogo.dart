@@ -109,3 +109,12 @@ class DialogoErros extends StatelessWidget {
         ),
       );
 }
+
+/// Título da janela de erro do player: diz o arquivo e a linha quando dá para saber.
+String tituloDoErro(String texto) {
+  final arquivo = RegExp(r'script (scripts/.+?\.(?:luau|rhai))').firstMatch(texto)?.group(1);
+  if (arquivo == null) return 'O jogo não abriu ou fechou com erro';
+  final linha = RegExp('${RegExp.escape(arquivo)}:(\\d+):').firstMatch(texto)?.group(1) ??
+      RegExp(r'\(line (\d+)').firstMatch(texto)?.group(1);
+  return linha == null ? 'Erro no script $arquivo' : 'Erro no script $arquivo, linha $linha';
+}

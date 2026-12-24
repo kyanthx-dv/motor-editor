@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/avancado.dart';
 import 'package:motor_editor_app/codigo.dart';
+import 'package:motor_editor_app/erros_jogo.dart';
 
 void main() {
   const andar = 'e.vx = 1\n';
@@ -27,5 +28,22 @@ void main() {
     const todo = 'fn a_cada_passo(e, dt) {\n}\n';
     final (t, _) = inserirTrecho(modeloScriptRhai, 0, todo, false);
     expect(t, modeloScriptRhai);
+  });
+
+  test('autocompletar', () {
+    expect(sugestoes('e:so', 4, true).$2, contains('somar'));
+    expect(sugestoes('e.v', 3, true).$2, ['vx', 'vy']);
+    expect(sugestoes('e.so', 4, false).$2, contains('somar'));
+    expect(sugestoes('math.ran', 8, true).$2, ['random', 'randomSeed']);
+    expect(sugestoes('fun', 3, true).$2, ['function']);
+    expect(sugestoes('-- fun', 6, true).$2, isEmpty);
+    expect(sugestoes('nome.so', 7, true).$2, isEmpty);
+  });
+
+  test('título do erro diz o arquivo e a linha', () {
+    expect(tituloDoErro("player: erro: script scripts/a.luau: syntax error: scripts/a.luau:3: Expected"),
+        'Erro no script scripts/a.luau, linha 3');
+    expect(tituloDoErro("player: erro: script scripts/a b.rhai: Unexpected '}' (line 3, position 1)"),
+        'Erro no script scripts/a b.rhai, linha 3');
   });
 }

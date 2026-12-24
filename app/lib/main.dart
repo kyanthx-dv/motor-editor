@@ -148,8 +148,8 @@ const _prontos = <String, ({String nome, int w, int h, List<int> cor, Map<String
     h: 48,
     cor: [87, 179, 245],
     comps: {
-      'Body': '{"w": 32, "h": 48, "massa": 1}',
-      'Controller': '{"aceleracao": 1700, "velMax": 270}',
+      'Body': '{"w": 32, "h": 48, "massa": 1, "amortecimento": 12}',
+      'Controller': '{"aceleracao": 3600, "velMax": 280}',
       'Etiquetas': '["jogador"]',
     }
   ),
@@ -1084,11 +1084,25 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Icon(_iconesComponente[e.key] ?? Icons.extension_outlined, size: 17, color: Cores.acento),
             const SizedBox(width: 8),
             Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(e.key, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                if (!temFormulario(e.key))
-                  Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
-              ]),
+              child: GestureDetector(
+                key: ValueKey('recolher-${e.key}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() {
+                  if (!secoesFechadas.remove('rec:${e.key}')) secoesFechadas.add('rec:${e.key}');
+                }),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(_nomesDosRecursos[e.key] ?? e.key,
+                          overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
+                    ),
+                    if (temFormulario(e.key))
+                      Icon(secoesFechadas.contains('rec:${e.key}') ? Icons.chevron_right : Icons.expand_more, size: 15, color: Cores.fraco),
+                  ]),
+                  if (!temFormulario(e.key))
+                    Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
+                ]),
+              ),
             ),
             if (e.key == 'Script' && _arquivoDoScript(e.value) != null)
               BotaoIcone(Icons.open_in_new,
@@ -1104,7 +1118,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 dica: 'Remover ${e.key}',
                 onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key), nomesTambem: true) : null),
           ]),
-          if (temFormulario(e.key) && (e.value is Map || e.value is List))
+          if (temFormulario(e.key) && !secoesFechadas.contains('rec:${e.key}') && (e.value is Map || e.value is List))
             Padding(
               padding: const EdgeInsets.only(right: 6, top: 2),
               child: FormComponente(
@@ -1852,7 +1866,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: Cores.painel,
-        title: const Text('O jogo não abriu ou fechou com erro'),
+        title: Text(tituloDoErro(texto)),
         content: SizedBox(width: 560, child: SingleChildScrollView(child: SelectableText(texto, style: mono(12, Cores.texto)))),
         actions: [Botao('Fechar', onPressed: () => Navigator.of(ctx).pop())],
       ),
@@ -2883,6 +2897,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         );
       });
 
+  static const _nomesDosRecursos = {
+    'Body': 'Física',
+    'Controller': 'Controle do jogador',
+    'Etiquetas': 'Etiquetas',
+    'Animacao': 'Animação',
+    'Script': 'Script',
+    'IA': 'Inteligência (IA)',
+    'Coletavel': 'Coletável',
+    'vida': 'Vida',
+    'Tiles': 'Mapa de tiles',
+    'Prop': 'Decoração',
+  };
+
   static const _nomesDasSecoes = {
     'Transform': ('Posição', Icons.control_camera),
     'Sprite': ('Imagem', Icons.image_outlined),
@@ -2947,8 +2974,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
         ),
         ]),
-        ..._dobravel('Sprite', _blocoSprite(s, habil)),
-        ..._dobravel('Componentes', _blocoComponentes(s, habil)),
         ..._dobravel('Retângulo', [
         _secao('Retângulo'),
         _par(
@@ -2984,6 +3009,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             ),
         ]),
         ]),
+        ..._dobravel('Sprite', _blocoSprite(s, habil)),
         ..._dobravel('Velocidade', [
         _secao('Velocidade'),
         _par(
@@ -2991,6 +3017,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
         ),
         ]),
+        ..._dobravel('Componentes', _blocoComponentes(s, habil)),
       ]);
     }
     return Container(
