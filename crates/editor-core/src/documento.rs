@@ -121,6 +121,14 @@ impl Documento {
         }
     }
 
+    /// Cena nova de um projeto: vazia e sem controles de toque automáticos (o dev coloca os que quiser).
+    pub fn cena_de_jogo() -> Self {
+        let mut d = Self::novo();
+        d.raiz["estado"]["controles"] = json!([]);
+        d.salvo = d.raiz.clone();
+        d
+    }
+
     /// Lê um `cena.json`. Só confere a estrutura mínima para poder editar; o contrato é do `ValidadorContrato`.
     pub fn de_texto(texto: &str) -> R<Self> {
         let raiz: Value = serde_json::from_str(texto).map_err(|e| {

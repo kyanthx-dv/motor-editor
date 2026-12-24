@@ -1,10 +1,11 @@
-// "Tela e controles": modo de tela, resoluções, tela cheia e controles de toque do jogo, com prévia num aparelho.
+// "Tela" e "UI": modo de tela, resoluções, tela cheia e controles de toque do jogo, com prévia num aparelho.
 // O modelo é Dart puro (testável sem janela); quem guarda e confere o contrato é o player (`estado.tela` e
-// `estado.controles`), este diálogo só escreve o JSON certo e mostra como fica.
+// `estado.controles`), o editor só escreve o JSON certo e mostra como fica.
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'tema.dart';
 
@@ -372,7 +373,7 @@ class _PreviaPainter extends CustomPainter {
   bool shouldRepaint(covariant _PreviaPainter old) => true;
 }
 
-/// Diálogo "Tela e controles". Devolve o modelo novo ou `null` se cancelou.
+/// Diálogo "Tela". Devolve o modelo novo ou `null` se cancelou.
 class DialogoTelaControles extends StatefulWidget {
   const DialogoTelaControles({super.key, required this.inicial});
   final TelaControles inicial;
@@ -382,33 +383,10 @@ class DialogoTelaControles extends StatefulWidget {
 
 class _DialogoTelaControlesState extends State<DialogoTelaControles> {
   late final TelaControles _m = widget.inicial.copia();
-  int? _sel;
   double _aspecto = 20 / 9;
   double _novaL = 1024, _novaA = 576;
-  bool _arrastando = false;
 
   void _mudar(void Function() f) => setState(f);
-
-  List<ControleToque> get _lista => _m.controles ?? const [];
-
-  ControleToque? get _atual {
-    final s = _sel;
-    final l = _m.controles;
-    return (s != null && l != null && s >= 0 && s < l.length) ? l[s] : null;
-  }
-
-  void _adicionar(String tipo) => _mudar(() {
-        final l = _m.controles ??= [];
-        l.add(ControleToque.novo(tipo));
-        _sel = l.length - 1;
-      });
-
-  void _remover() => _mudar(() {
-        final s = _sel;
-        if (s == null || _m.controles == null) return;
-        _m.controles!.removeAt(s);
-        _sel = _m.controles!.isEmpty ? null : math.min(s, _m.controles!.length - 1);
-      });
 
   Widget _titulo(String t) => Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 6),
@@ -455,38 +433,158 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
     ]);
   }
 
+  Widget _previa() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _titulo('Prévia'),
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final a in _aparelhos) Botao(a.$1, ativo: (_aspecto - a.$2).abs() < 1e-6, onPressed: () => _mudar(() => _aspecto = a.$2)),
+        ]),
+        const SizedBox(height: 8),
+        SizedBox(
+          height: 300,
+          child: LayoutBuilder(
+            builder: (context, caixa) {
+              final tam = Size(caixa.maxWidth, caixa.maxHeight);
+              return CustomPaint(key: const ValueKey('previa'), size: tam, painter: _PreviaPainter(_m, _aspecto, null));
+            },
+          ),
+        ),
+        const SizedBox(height: 6),
+        Text(
+          _m.modo == 'preencher'
+              ? 'No modo preencher as bordas do jogo ficam fora do aparelho.'
+              : 'A área mais clara é a tela do jogo; fora dela ficam as faixas pretas.',
+          style: mono(10.5, Cores.fraco),
+        ),
+      ]);
+
+  @override
+  Widget build(BuildContext context) {
+    final problemas = _m.problemas();
+    return Dialog(
+      backgroundColor: Cores.painel,
+      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
+      child: Container(
+        width: 900,
+        constraints: const BoxConstraints(maxHeight: 640),
+        padding: const EdgeInsets.all(16),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('TELA', style: rotulo(Cores.acento)),
+          const SizedBox(height: 6),
+          Flexible(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                flex: 5,
+                child: SingleChildScrollView(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_secaoTela()]),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(flex: 4, child: _previa()),
+            ]),
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 28,
+            child: Text(problemas.isEmpty ? '' : problemas.first, style: mono(10.5, Cores.erro), maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+          const SizedBox(height: 6),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
+            const SizedBox(width: 6),
+            Botao('Aplicar', destaque: true, onPressed: problemas.isEmpty ? () => Navigator.of(context).pop(_m) : null),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Edição de UI no centro do editor: os controles de toque da cena, arrastados direto sobre a tela.
+class EdicaoUI extends StatefulWidget {
+  const EdicaoUI({super.key, required this.modelo, required this.aoAplicar});
+  final TelaControles modelo;
+  final void Function(TelaControles) aoAplicar;
+  @override
+  State<EdicaoUI> createState() => _EdicaoUIState();
+}
+
+class _EdicaoUIState extends State<EdicaoUI> {
+  late TelaControles _m = widget.modelo.copia();
+  int? _sel;
+  double _aspecto = 20 / 9;
+  bool _arrastando = false;
+
+  @override
+  void didUpdateWidget(EdicaoUI velho) {
+    super.didUpdateWidget(velho);
+    if (_arrastando) return; // o arrasto só vai para a cena quando solta
+    _m = widget.modelo.copia();
+    if (_sel != null && _sel! >= _lista.length) _sel = null;
+  }
+
+  /// Muda e grava na cena (se o player aceitar).
+  void _mudar(void Function() f) {
+    setState(f);
+    if (_m.problemas().isEmpty) widget.aoAplicar(_m);
+  }
+
+  void _soltar() {
+    if (!_arrastando) return;
+    _arrastando = false;
+    _mudar(() {});
+  }
+
+  List<ControleToque> get _lista => _m.controles ?? const [];
+
+  ControleToque? get _atual {
+    final s = _sel;
+    final l = _m.controles;
+    return (s != null && l != null && s >= 0 && s < l.length) ? l[s] : null;
+  }
+
+  void _adicionar(String tipo) => _mudar(() {
+        final l = _m.controles ??= [];
+        l.add(ControleToque.novo(tipo));
+        _sel = l.length - 1;
+      });
+
+  void _remover() => _mudar(() {
+        final s = _sel;
+        if (s == null || _m.controles == null) return;
+        _m.controles!.removeAt(s);
+        _sel = _m.controles!.isEmpty ? null : math.min(s, _m.controles!.length - 1);
+      });
+
+  Widget _titulo(String t) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 6),
+        child: Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+      );
+
   Widget _secaoControles() {
-    final usaPadrao = _m.controles == null;
+    if (_m.controles == null) {
+      // projetos antigos: o player põe um joystick sozinho
+      return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _titulo('Controles'),
+        Text('Esta cena usa o joystick automático (projetos antigos).', style: mono(11, Cores.fraco)),
+        const SizedBox(height: 8),
+        Botao('Tirar o joystick automático', onPressed: () => _mudar(() => _m.controles = [])),
+      ]);
+    }
     final atual = _atual;
     final jaTemDirecional = _lista.any((c) => c.direcional);
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _titulo('Controles de toque'),
-      Row(children: [
-        Botao('Padrão do player', ativo: usaPadrao, onPressed: () => _mudar(() {
-              _m.controles = null;
-              _sel = null;
-            })),
-        const SizedBox(width: 4),
-        Botao('Personalizados', ativo: !usaPadrao, onPressed: () => _mudar(() => _m.controles ??= [])),
-      ]),
-      const SizedBox(height: 6),
-      Text(
-        usaPadrao
-            ? 'Sem lista, valem os controles antigos: direcional flutuante na metade esquerda e, com botao_acao, o botão de ação.'
-            : 'Cada controle responde só ao próprio círculo. Arraste na prévia para posicionar.',
-        style: mono(10.5, Cores.fraco),
-      ),
-      if (!usaPadrao) ...[
-        const SizedBox(height: 8),
+      _titulo('Controles'),
+      Text(_lista.isEmpty ? 'Nenhum controle nesta cena.' : 'Arraste na tela para posicionar. Delete remove o escolhido.',
+          style: mono(10.5, Cores.fraco)),
+      const SizedBox(height: 8),
         Wrap(spacing: 4, runSpacing: 4, children: [
           for (var i = 0; i < _lista.length; i++)
-            Botao(_lista[i].direcional ? 'direcional' : 'botão ${_lista[i].nome}',
-                ativo: _sel == i, onPressed: () => _mudar(() => _sel = i)),
-          Botao('+ Direcional', onPressed: (jaTemDirecional || _lista.length >= 8) ? null : () => _adicionar('direcional')),
+            Botao(_lista[i].direcional ? 'joystick' : 'botão ${_lista[i].nome}',
+                ativo: _sel == i, onPressed: () => setState(() => _sel = i)),
+          Botao('+ Joystick', onPressed: (jaTemDirecional || _lista.length >= 8) ? null : () => _adicionar('direcional')),
           Botao('+ Botão', onPressed: _lista.length >= 8 ? null : () => _adicionar('botao')),
         ]),
         if (atual != null) ..._formulario(atual),
-      ],
     ]);
   }
 
@@ -537,91 +635,68 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
       ];
 
   Widget _previa() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _titulo('Prévia'),
         Wrap(spacing: 4, runSpacing: 4, children: [
-          for (final a in _aparelhos) Botao(a.$1, ativo: (_aspecto - a.$2).abs() < 1e-6, onPressed: () => _mudar(() => _aspecto = a.$2)),
+          for (final a in _aparelhos)
+            Botao(a.$1, ativo: (_aspecto - a.$2).abs() < 1e-6, onPressed: () => setState(() => _aspecto = a.$2)),
         ]),
         const SizedBox(height: 8),
-        SizedBox(
-          height: 300,
+        Expanded(
           child: LayoutBuilder(
             builder: (context, caixa) {
               final tam = Size(caixa.maxWidth, caixa.maxHeight);
-              return GestureDetector(
-                key: const ValueKey('previa'),
-                behavior: HitTestBehavior.opaque,
-                dragStartBehavior: DragStartBehavior.down,
-                onPanStart: (d) => _mudar(() {
-                  final g = geometria(_m.modo, _aspecto, tam);
-                  final i = g.acertar(_lista, d.localPosition);
-                  _arrastando = i != null;
-                  if (i != null) _sel = i;
-                }),
-                onPanEnd: (_) => _arrastando = false,
-                onPanCancel: () => _arrastando = false,
-                onPanUpdate: (d) => _mudar(() {
-                  final c = _atual;
-                  if (c == null || !_arrastando) return;
-                  final f = geometria(_m.modo, _aspecto, tam).fracao(d.localPosition);
-                  c.x = f.dx.clamp(0.0, 1.0);
-                  c.y = f.dy.clamp(0.0, 1.0);
-                }),
-                onTapDown: (d) => _mudar(() {
-                  final g = geometria(_m.modo, _aspecto, tam);
-                  _sel = g.acertar(_lista, d.localPosition);
-                }),
-                child: CustomPaint(size: tam, painter: _PreviaPainter(_m, _aspecto, _sel)),
+              return Listener(
+                onPointerDown: (_) => _foco.requestFocus(),
+                child: GestureDetector(
+                  key: const ValueKey('previa-ui'),
+                  behavior: HitTestBehavior.opaque,
+                  dragStartBehavior: DragStartBehavior.down,
+                  onPanStart: (d) => setState(() {
+                    final i = geometria(_m.modo, _aspecto, tam).acertar(_lista, d.localPosition);
+                    _arrastando = i != null;
+                    if (i != null) _sel = i;
+                  }),
+                  onPanEnd: (_) => _soltar(),
+                  onPanCancel: _soltar,
+                  onPanUpdate: (d) => setState(() {
+                    final c = _atual;
+                    if (c == null || !_arrastando) return;
+                    final f = geometria(_m.modo, _aspecto, tam).fracao(d.localPosition);
+                    c.x = f.dx.clamp(0.0, 1.0);
+                    c.y = f.dy.clamp(0.0, 1.0);
+                  }),
+                  onTapDown: (d) => setState(() => _sel = geometria(_m.modo, _aspecto, tam).acertar(_lista, d.localPosition)),
+                  child: CustomPaint(size: tam, painter: _PreviaPainter(_m, _aspecto, _sel)),
+                ),
               );
             },
           ),
         ),
-        const SizedBox(height: 6),
-        Text(
-          _m.modo == 'preencher'
-              ? 'No modo preencher as bordas do jogo ficam fora do aparelho; controles nas pontas podem ser cortados.'
-              : 'A área mais clara é a tela do jogo; fora dela ficam as faixas pretas.',
-          style: mono(10.5, Cores.fraco),
-        ),
       ]);
 
+  final FocusNode _foco = FocusNode();
+
   @override
-  Widget build(BuildContext context) {
-    final problemas = _m.problemas();
-    return Dialog(
-      backgroundColor: Cores.painel,
-      shape: RoundedRectangleBorder(side: BorderSide(color: Cores.linha)),
-      child: Container(
-        width: 900,
-        constraints: const BoxConstraints(maxHeight: 640),
-        padding: const EdgeInsets.all(16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('TELA E CONTROLES', style: rotulo(Cores.acento)),
-          const SizedBox(height: 6),
-          Flexible(
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Expanded(
-                flex: 5,
-                child: SingleChildScrollView(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [_secaoTela(), _secaoControles()]),
-                ),
-              ),
-              const SizedBox(width: 16),
-              Expanded(flex: 4, child: _previa()),
-            ]),
-          ),
-          const SizedBox(height: 8),
-          SizedBox(
-            height: 28,
-            child: Text(problemas.isEmpty ? '' : problemas.first, style: mono(10.5, Cores.erro), maxLines: 2, overflow: TextOverflow.ellipsis),
-          ),
-          const SizedBox(height: 6),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
-            const SizedBox(width: 6),
-            Botao('Aplicar', destaque: true, onPressed: problemas.isEmpty ? () => Navigator.of(context).pop(_m) : null),
-          ]),
-        ]),
-      ),
-    );
+  void dispose() {
+    _foco.dispose();
+    super.dispose();
   }
+
+  @override
+  Widget build(BuildContext context) => CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.delete): _remover},
+        child: Focus(
+          focusNode: _foco,
+          child: Material(
+            color: Cores.viewport,
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Expanded(child: _previa()),
+                const SizedBox(width: 10),
+                SizedBox(width: 230, child: SingleChildScrollView(child: _secaoControles())),
+              ]),
+            ),
+          ),
+        ),
+      );
 }

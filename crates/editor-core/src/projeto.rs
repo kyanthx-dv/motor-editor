@@ -123,7 +123,7 @@ impl Projeto {
                 .map_err(|e| format!("não foi possível criar {}: {e}", pasta.display()))?;
         }
         // A cena primeiro, o projeto.json por último: só existe projeto.json em projeto completo.
-        Documento::novo().salvar(&self.caminho_cena(CENA_PADRAO))?;
+        Documento::cena_de_jogo().salvar(&self.caminho_cena(CENA_PADRAO))?;
         escrever_atomico(&self.raiz.join(ARQUIVO_PROJETO), &self.para_texto())
     }
 
@@ -288,7 +288,7 @@ impl Projeto {
     pub fn criar_cena(&self, nome: &str) -> R<()> {
         let caminho = self.caminho_cena_valido(nome)?;
         self.sem_duplicata(nome, None)?;
-        let mut vazia = Documento::novo();
+        let mut vazia = Documento::cena_de_jogo();
         vazia.salvar(&caminho).inspect_err(|_| {
             let _ = std::fs::remove_file(caminho.with_extension("json.tmp"));
         })
