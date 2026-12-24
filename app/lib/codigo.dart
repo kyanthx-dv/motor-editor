@@ -465,7 +465,7 @@ class _EditorScriptState extends State<EditorScript> {
       buttonItems: [
         ...campo.contextMenuButtonItems,
         item('Sugerir  (Ctrl+Espaço)', _sugerir),
-        item('Comentar linha  (Ctrl+;)', _comentar),
+        item('Comentar linha  (Ctrl+Shift+7)', _comentar),
         item('Trechos prontos', () => setState(() => _ajuda = !_ajuda)),
         item('Salvar  (Ctrl+S)', widget.aoSalvar),
       ],
@@ -549,7 +549,7 @@ class _EditorScriptState extends State<EditorScript> {
       decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
       child: Row(children: [
         Expanded(
-          child: Text(ajuda == null ? 'Ctrl+Espaço sugere  ·  Ctrl+; comenta  ·  Ctrl+S salva' : '${ajuda.$1}  —  ${ajuda.$2}',
+          child: Text(ajuda == null ? 'Ctrl+Espaço sugere  ·  Ctrl+Shift+7 comenta  ·  Ctrl+S salva' : '${ajuda.$1}  —  ${ajuda.$2}',
               overflow: TextOverflow.ellipsis, style: mono(11.5, ajuda == null ? Cores.fraco : Cores.texto)),
         ),
         Text('Linha ${'\n'.allMatches(antes).length + 1}, coluna ${linha.length + 1}', style: mono(11.5, Cores.fraco)),
