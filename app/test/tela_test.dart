@@ -117,7 +117,7 @@ void main() {
     await t.pump();
 
     String zoomTxt() =>
-        t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').firstWhere((s) => s.endsWith('%'));
+        t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? '').firstWhere((s) => RegExp(r'\d\s?%$').hasMatch(s));
 
     await t.tap(find.text('bloco_a'));
     await t.pump();
