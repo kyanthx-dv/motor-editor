@@ -39,6 +39,11 @@ void main() {
     expect(sugestoes('-- fun', 6, true).$2, isEmpty);
     expect(sugestoes('nome.so', 7, true).$2, isEmpty);
     expect(sugestoes('else', 4, true).$2, isEmpty);
+    expect(sugestoes('local abc = 0\nreturn ab', 23, true).$2, ['abc']);
+    expect(sugestoes('e:somar("po', 11, true, variaveis: ['pontos', 'vida']).$2, ['pontos']);
+    expect(sugestoes('e:ler("', 7, true, variaveis: ['vida']).$2, ['vida']);
+    expect(sugestoes('e:clonar("mo', 12, true, objetos: ['modelo']).$2, ['modelo']);
+    expect(sugestoes('e:emitir("po', 12, true, variaveis: ['pontos']).$2, isEmpty);
     expect(sugestoes('', 0, true).$2, isEmpty);
     expect(sugestoes('', 0, true, pedido: true).$2, contains('function'));
     expect(sugestoes('local passos = 1\npas', 20, true).$2, ['passos']);
