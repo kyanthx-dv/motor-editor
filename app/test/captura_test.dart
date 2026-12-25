@@ -233,6 +233,8 @@ void main() {
     trocarTema(paletas.first);
     await t.tap(find.byKey(const ValueKey('script-ana.luau')));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('cat-camera')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('cat-camera')));
     await t.pumpAndSettle();
     await foto('8d-blocos-conversa');

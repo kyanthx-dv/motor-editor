@@ -243,7 +243,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
         },
         feedback: Transform.translate(
           offset: const Offset(-14, -14),
-          child: Material(color: Colors.transparent, child: IgnorePointer(child: solta())),
+          child: Material(color: Colors.transparent, child: IgnorePointer(child: Builder(builder: (_) => solta()))),
         ),
         childWhenDragging: p.sair == null ? filho : Opacity(opacity: 0.35, child: filho),
         child: filho,
