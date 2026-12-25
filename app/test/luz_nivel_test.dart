@@ -10,6 +10,7 @@ import 'package:motor_editor_app/luz.dart';
 import 'package:motor_editor_app/main.dart';
 import 'package:motor_editor_app/modelos_projeto.dart';
 import 'package:motor_editor_app/nivel.dart';
+import 'package:motor_editor_app/tela_inicial.dart';
 
 void main() {
   final lib = Platform.environment['EDITOR_FFI_LIB'];
