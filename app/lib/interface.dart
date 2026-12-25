@@ -128,7 +128,7 @@ class _BotaoIconeState extends State<BotaoIcone> {
               Icon(widget.icone, size: 17, color: cor),
               if (widget.nome != null) ...[
                 const SizedBox(width: 6),
-                Text(widget.nome!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor)),
+                Flexible(child: Text(widget.nome!, overflow: TextOverflow.ellipsis, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor))),
               ],
             ]),
           ),

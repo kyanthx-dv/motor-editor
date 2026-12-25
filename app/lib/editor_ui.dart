@@ -262,7 +262,11 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   void _escolher(List<int>? c) => setState(() => _sel = c);
 
   void _abrirInterface(String? nome) {
-    if (widget.centro != null) widget.aoMostrarUi?.call();
+    if (widget.centro != null) {
+      widget.aoMostrarUi?.call();
+      // voltar do script para a mesma tela mantém o elemento escolhido
+      if (nome == _m.atual) return;
+    }
     setState(() {
       _m.atual = nome;
       _sel = null;
