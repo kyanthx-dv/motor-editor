@@ -21,6 +21,8 @@ flutter:
   assets:
     # As mesmas imagens brancas do player (motor/*.png): o CI confere que são iguais.
     - motor/
+    # Imagens e sons do jogo de exemplo (lib/exemplo.dart).
+    - exemplo/
   fonts:
     # A mesma fonte padrão do player (motor/padrao.ttf): o modo UI mostra o texto como no jogo.
     - family: VeyraTexto

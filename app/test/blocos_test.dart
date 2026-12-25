@@ -53,6 +53,30 @@ List<Bloco> todos() => [
         b('interface', {'f': 'fechar', 'n': 'loja'}),
         b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'fun', 'f': 'round', 'a': {'v': 'distancia', 'o': {'o': 'nome', 'n': 'alvo'}}}}),
         b('avisar', {'n': 'pronto'}),
+        b('guardar', {'o': {'o': 'perto', 'f': 'bicho', 'd': 900}, 'g': {'onde': 'local', 'n': 'alvo dele'}}),
+        b('guardar', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo dele'}, 'g': {'onde': 'jogo', 'n': 'alvo'}}),
+        b('guardar', {'o': {'o': 'sorteado', 'f': 'bicho'}, 'g': {'onde': 'objeto', 'n': 'alvo'}}),
+        b('esperar', {'s': 0.05}),
+        b('se', {'c': {'v': 'existe', 'o': {'o': 'var', 'onde': 'jogo', 'n': 'alvo'}}}, [
+          b('mudar', {'a': 'vx', 'o': {'o': 'var', 'onde': 'jogo', 'n': 'alvo'}, 'v': 12}),
+          b('somar', {'a': 'vx', 'o': {'o': 'var', 'onde': 'objeto', 'n': 'alvo'}, 'v': 3}),
+          b('piscar', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo dele'}}),
+        ]),
+        b('para_objeto', {'f': 'bicho'}, [
+          b('var_somar', {'n': va('jogo', 'bichos'), 'v': {'v': 'contar', 'f': 'bicho'}}),
+          b('ligar', {'o': {'o': 'cada'}}),
+        ]),
+        b('copia', {'n': 'bicho', 'x': 70, 'y': 80, 'vx': 5, 'vy': 6, 'g': {'onde': 'local', 'n': 'novo'}}),
+        b('mudar', {'a': 'x', 'o': {'o': 'var', 'onde': 'local', 'n': 'novo'}, 'v': 77}),
+        b('aos_poucos', {'s': 0.05, 'r': 2, 'vv': true}),
+        b('seguir', {'o': {'o': 'var', 'onde': 'local', 'n': 'novo'}, 'd': 40}),
+        b('parado'),
+        b('som', {'n': 'moeda', 'v': 40}),
+        b('musica', {'n': 'moeda', 'v': 60}),
+        b('sem_musica'),
+        b('particulas', {'q': 12, 'c': '#FF0000', 'tam': 5}),
+        b('cena', {'n': 'fase2', 's': 0.3}),
+        b('perguntar', {'c': 'Talvez', 'd': 'Depois', 'r': va('jogo', 'resposta')}, []),
         b('lista_por', {'v': 'pedra', 'n': 'mochila'}),
         b('lista_por', {'v': 'chave', 'n': 'mochila'}),
         b('lista_por', {'v': 7, 'n': 'mochila'}),
@@ -96,11 +120,41 @@ List<Bloco> todos() => [
       b('tecla', {}, [
         b('sempre', {}, [b('sair')])
       ]),
+      b('tela', {}, [
+        b('se', {'c': {'v': 'e_ou', 'op': 'or', 'a': {'v': 'tela'}, 'b': {'v': 'tecla', 'k': 'W'}}}, [
+          b('var_mudar', {'n': va('jogo', 'toque'), 'v': conta({'v': 'toque', 'q': 'x'}, '+', {'v': 'toque', 'q': 'y'})}),
+        ]),
+      ]),
       b('clicado', {}, [b('destruir')]),
       b('tocar', {'quem': 'alvo'}, [b('destruir', {'o': {'o': 'outro'}})]),
     ];
 
 void main() {
+  test('pílula só encaixa onde faz sentido', () {
+    expect(encaixa(Cabe.numero, Cabe.texto), isTrue);
+    expect(encaixa(Cabe.texto, Cabe.numero), isFalse);
+    expect(encaixa(Cabe.logico, Cabe.numero), isFalse);
+    expect(encaixa(Cabe.variavel, Cabe.logico), isTrue);
+    expect(encaixa(Cabe.objeto, Cabe.tudo), isFalse);
+    expect(encaixa(Cabe.objeto, Cabe.objeto), isTrue);
+    expect(cabeEm(definicoes['esperar']!.campos['s']!), Cabe.numero);
+    expect(cabeEm(definicoes['lista_por']!.campos['n']!), Cabe.lista);
+    expect(tipoDe({'o': 'perto', 'f': ''}), Cabe.objeto);
+    expect(tipoDe({'v': 'existe', 'o': {'o': 'eu'}}), Cabe.logico);
+  });
+
+  test('script antigo sem um campo novo continua abrindo', () {
+    final l = lerBlocos('--[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"comecar","corpo":[{"t":"ligar","l":"ligar","p":"contorno"}]}]}]==]')!;
+    expect((l.first['corpo'] as List).first['o'], {'o': 'eu'});
+  });
+
+  test('scripts prontos geram Lua; só fica por escolher o que depende do jogo', () {
+    for (final p in prontos.entries) {
+      final g = gerarLua(p.value.$2());
+      expect(g.problemas.length, p.key == 'gerador' ? 1 : 0, reason: '${p.key}: ${g.problemas.values}');
+    }
+  });
+
   test('nome de lista vira um que o motor aceita', () {
     expect(nomeDeLista(' Itens da Mochila '), 'itens_da_mochila');
     expect(nomeDeLista('Poções'), 'pocoes');

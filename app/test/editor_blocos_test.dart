@@ -7,6 +7,7 @@ import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/codigo.dart';
 import 'package:motor_editor_app/editor_blocos.dart';
 import 'package:motor_editor_app/tema.dart';
+import 'package:motor_editor_app/tema_blocos.dart';
 
 void main() {
   late ScriptAberto script;
@@ -195,6 +196,79 @@ void main() {
     expect(corpo().first['n'], 'minha_mochila');
     expect(criadas, ['lista minha_mochila']);
     expect(lua(), contains('e:dados_empurrar("minha_mochila", "chave")'));
+  });
+
+  testWidgets('pílula: arrastar encaixa, recusa o que não serve e sair do bloco tira', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('esperar'), novoBloco('se')]},
+    ]);
+    await arrastar(t, 'pilula-sorteio', k('b0.corpo.0.s'));
+    expect(lua(), contains('esperar(math.random(1, 10))'));
+    // dentro da outra pílula
+    await arrastar(t, 'pilula-contar', k('b0.corpo.0.s.b'));
+    expect(lua(), contains('esperar(math.random(1, e:contar("")))'));
+    // sim ou não não vira segundos
+    await tocar(t, 'tipo-logico');
+    await arrastar(t, 'pilula-verdadeiro', k('b0.corpo.0.s.a'));
+    expect(lua(), contains('esperar(math.random(1, e:contar("")))'));
+    // de um encaixe para o outro
+    await arrastar(t, 'b0.corpo.0.s.b', k('b0.corpo.1.c.b'));
+    expect(lua(), contains('esperar(math.random(1, 0))'));
+    expect(lua(), contains('> e:contar("") then'));
+    // solta fora: volta ao vazio
+    await arrastar(t, 'b0.corpo.0.s', k('blocos-menu'));
+    expect(lua(), contains('esperar(0)'));
+    await tocar(t, 'blocos-desfazer');
+    expect(lua(), contains('esperar(math.random(1, 0))'));
+  });
+
+  testWidgets('pílula com um toque: escolher e tocar no encaixe', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('destruir')]},
+    ]);
+    await tocar(t, 'tipo-objeto');
+    await tocar(t, 'pilula-perto');
+    await tocar(t, 'b0.corpo.0.o');
+    expect(lua(), contains('e:perto("")'));
+    await tocar(t, 'b0.corpo.0.o.d');
+    expect(lua(), contains('e:perto("", 200)'));
+    await tocar(t, 'b0.corpo.0.o.f');
+    await tocar(t, 'item-quem-obj-moeda');
+    expect(lua(), contains('e:perto("moeda", 200)'));
+  });
+
+  testWidgets('o "+" põe e tira parâmetros', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('particulas')]},
+    ]);
+    await tocar(t, 'b0.corpo.0.mais');
+    await tocar(t, 'item-mais-q');
+    expect(lua(), contains('{quantidade = 30}'));
+    await tocar(t, 'b0.corpo.0.tirar-q');
+    expect(lua(), isNot(contains('quantidade')));
+  });
+
+  testWidgets('script pronto entra inteiro e cores próprias valem e voltam', (t) async {
+    addTearDown(() => temaBlocos.value = const TemaBlocos());
+    await abrir(t, []);
+    await tocar(t, 'cat-prontos');
+    await tocar(t, 'pronto-moeda');
+    expect(lua(), contains('jogo.moedas = jogo.moedas + 1'));
+    for (final e in EstiloBlocos.values) {
+      trocarTemaBlocos(TemaBlocos(estilo: e, categoria: const {'quando': 0xFF000000}, pilula: const {'numero': 0xFF102030}));
+      await t.pumpAndSettle();
+      expect(t.takeException(), isNull, reason: e.name);
+    }
+    final volta = TemaBlocos.doJson(temaBlocos.value.json);
+    expect((volta.estilo, volta.categoria['quando'], volta.pilula['numero']), (EstiloBlocos.claro, 0xFF000000, 0xFF102030));
+    expect(TemaBlocos.doJson('estragado').estilo, EstiloBlocos.discreto);
+    await tocar(t, 'blocos-menu');
+    await t.tap(find.text('Aparência dos blocos…'));
+    await t.pumpAndSettle();
+    await tocar(t, 'estilo-colorido');
+    expect(temaBlocos.value.estilo, EstiloBlocos.colorido);
+    await tocar(t, 'blocos-padrao');
+    expect(temaBlocos.value.categoria, isEmpty);
   });
 
   testWidgets('todas as categorias cabem numa janela pequena', (t) async {

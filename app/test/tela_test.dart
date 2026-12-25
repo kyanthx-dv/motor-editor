@@ -581,7 +581,11 @@ void main() {
     await t.enterText(find.byType(TextField).last, 'porta');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('cat-tempo')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('cat-tempo')));
+    await t.pump();
+    await t.ensureVisible(find.byKey(const ValueKey('paleta-esperar')));
     await t.pump();
     await t.tap(find.byKey(const ValueKey('paleta-esperar')));
     await t.pump();

@@ -28,11 +28,20 @@ enum Tipo {
 
   /// Caixa de marcar.
   marca,
+
+  /// Variável que guarda um objeto.
+  guarda,
 }
 
+/// O que cabe num encaixe de valor. Cada pílula tem um destes tipos (menos `tudo`).
+enum Cabe { numero, texto, logico, objeto, lista, variavel, tudo }
+
 class Campo {
-  const Campo(this.tipo, {this.padrao, this.opcoes = const {}, this.fonte = '', this.rotulo = ''});
+  const Campo(this.tipo, {this.padrao, this.opcoes = const {}, this.fonte = '', this.rotulo = '', this.cabe});
   final Tipo tipo;
+
+  /// Só para `valor`; sem isto, vale o tipo do padrão.
+  final Cabe? cabe;
   final Object? padrao;
 
   /// Valor guardado → como aparece.
@@ -45,13 +54,18 @@ class Campo {
 }
 
 class Definicao {
-  const Definicao(this.categoria, this.frase, this.campos, {this.corpo = false, this.senao = false, this.evento = false});
+  const Definicao(this.categoria, this.frase, this.campos, {this.corpo = false, this.senao = false, this.evento = false, this.extras = const {}});
   final String categoria;
 
   /// `{campo}` marca onde cada campo entra.
   final String frase;
   final Map<String, Campo> campos;
   final bool corpo, senao, evento;
+
+  /// Parâmetros que só entram pelo "+": campo → (como aparece, com `{}` no lugar do campo, o campo).
+  final Map<String, (String, Campo)> extras;
+
+  Campo? campo(String k) => campos[k] ?? extras[k]?.$2;
 }
 
 const categorias = <String, (String, int)>{
@@ -73,8 +87,8 @@ const categorias = <String, (String, int)>{
 const atributos = <String, (String, String, bool)>{
   'x': ('posição x', 'Transform.x', true),
   'y': ('posição y', 'Transform.y', true),
-  'vx': ('velocidade x', '', true),
-  'vy': ('velocidade y', '', true),
+  'vx': ('velocidade x', 'Velocity.vx', true),
+  'vy': ('velocidade y', 'Velocity.vy', true),
   'vida': ('vida', 'vida.atual', true),
   'tamanho': ('tamanho', 'Sprite.escala', false),
   'opacidade': ('opacidade', 'Sprite.alfa', false),
@@ -84,7 +98,9 @@ Map<String, String> _nomes(bool Function(String k) serve) =>
     {for (final e in atributos.entries) if (serve(e.key)) e.key: e.value.$1};
 final _atrMudar = _nomes((_) => true);
 final _atrLer = _nomes((k) => atributos[k]!.$3);
-final _atrAos = _nomes((k) => atributos[k]!.$2.isNotEmpty);
+final _atrAos = _nomes((_) => true);
+const _quem = Campo(Tipo.nome, fonte: 'quem', padrao: '', rotulo: 'nome ou etiqueta');
+const _guarda = Campo(Tipo.guarda, padrao: {'onde': 'local', 'n': 'alvo'});
 
 const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
 const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno'};
@@ -94,6 +110,14 @@ const _particulas = Campo(Tipo.nome, fonte: 'particulas', padrao: 'faisca', rotu
 
 /// Partículas que já vêm no motor.
 const particulasProntas = ['faisca', 'explosao', 'fumaca', 'poeira', 'brilho', 'folhas', 'confete'];
+const _maisParticulas = {
+  'q': ('quantidade {}', Campo(Tipo.valor, padrao: 30)),
+  'c': ('cor {}', Campo(Tipo.cor, padrao: '#FFD640')),
+  'tam': ('tamanho {}', Campo(Tipo.valor, padrao: 8)),
+};
+const _volume = {'v': ('com volume {}%', Campo(Tipo.valor, padrao: 50))};
+/// Como o editor mostra os nomes que o motor escreve sem acento.
+const nomesBonitos = {'faisca': 'faísca', 'explosao': 'explosão', 'fumaca': 'fumaça', 'espaco': 'espaço'};
 const _trocas = {'fade': 'escurecendo', 'circulo': 'círculo', 'cortina_esq': 'cortina ←', 'cortina_dir': 'cortina →', 'seco': 'sem efeito'};
 const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
 Bloco _var(String onde, String nome) => {'v': 'var', 'onde': onde, 'n': nome};
@@ -114,6 +138,9 @@ final Map<String, Definicao> definicoes = {
   'tecla': const Definicao('quando', 'Quando a tecla {k} for {como}', {
     'k': Campo(Tipo.nome, fonte: 'tecla', padrao: 'espaco', rotulo: 'tecla'),
     'como': Campo(Tipo.opcao, padrao: 'apertou', opcoes: _apertou),
+  }, evento: true),
+  'tela': const Definicao('quando', 'Quando a tela for {como}', {
+    'como': Campo(Tipo.opcao, padrao: 'apertou', opcoes: {'apertou': 'tocada', 'soltou': 'solta'}),
   }, evento: true),
   'aviso': const Definicao('quando', 'Quando receber o aviso {n}', {
     'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso'),
@@ -137,6 +164,9 @@ final Map<String, Definicao> definicoes = {
     's': const Campo(Tipo.valor, padrao: 0.4),
     'c': const Campo(Tipo.opcao, padrao: 'suave', opcoes: curvas),
     'e': const Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
+  }, extras: const {
+    'r': ('repetindo {} vezes', Campo(Tipo.valor, padrao: 3)),
+    'vv': ('{}', Campo(Tipo.marca, padrao: true, rotulo: 'ir e voltar')),
   }),
   'cor': const Definicao('objeto', 'pintar {o} de {c} em {s} s', {
     'o': _eu,
@@ -147,14 +177,26 @@ final Map<String, Definicao> definicoes = {
     'n': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'objeto'),
     'x': Campo(Tipo.valor, padrao: 100),
     'y': Campo(Tipo.valor, padrao: 100),
+  }, extras: {
+    'vx': ('com velocidade x {}', Campo(Tipo.valor, padrao: 100)),
+    'vy': ('com velocidade y {}', Campo(Tipo.valor, padrao: 0)),
+    'g': ('e guardar em {}', _guarda),
   }),
   'destruir': const Definicao('objeto', 'destruir {o}', {'o': _eu}),
-  'ligar': const Definicao('objeto', '{l} {p} deste objeto', {
+  'piscar': const Definicao('objeto', 'fazer {o} piscar por {s} s', {'o': _eu, 's': Campo(Tipo.valor, padrao: 0.5)}),
+  'guardar': const Definicao('objeto', 'guardar {o} em {g}', {
+    'o': Campo(Tipo.objeto, padrao: {'o': 'perto', 'f': '', 'd': null}),
+    'g': _guarda,
+  }),
+  'para_objeto': const Definicao('objeto', 'para cada objeto {f}', {'f': _quem}, corpo: true),
+  'ligar': const Definicao('objeto', '{l} {p} de {o}', {
     'l': Campo(Tipo.opcao, padrao: 'desligar', opcoes: {'ligar': 'ligar', 'desligar': 'desligar'}),
     'p': Campo(Tipo.opcao, padrao: 'contorno', opcoes: _partes),
+    'o': _eu,
   }),
-  'animar': const Definicao('objeto', 'tocar a animação {n}', {
+  'animar': const Definicao('objeto', 'tocar a animação {n} em {o}', {
     'n': Campo(Tipo.nome, fonte: 'animacao', padrao: '', rotulo: 'animação'),
+    'o': _eu,
   }),
   // --- Mover
   'ir': const Definicao('mover', 'levar {o} até x {x} y {y} em {s} s {e}', {
@@ -167,6 +209,8 @@ final Map<String, Definicao> definicoes = {
   'seguir': const Definicao('mover', 'andar na direção de {o} a {v} de velocidade', {
     'o': Campo(Tipo.objeto, padrao: {'o': 'nome', 'n': ''}),
     'v': Campo(Tipo.valor, padrao: 80),
+  }, extras: {
+    'd': ('parando a {} de distância', Campo(Tipo.valor, padrao: 40)),
   }),
   'angulo': const Definicao('mover', 'andar no ângulo {g}° a {v} de velocidade', {
     'g': Campo(Tipo.valor, padrao: 0),
@@ -192,19 +236,19 @@ final Map<String, Definicao> definicoes = {
   // --- Variáveis
   'var_mudar': Definicao('variaveis', 'mudar {n} para {v}', {
     'n': Campo(Tipo.variavel, padrao: _var('jogo', '')),
-    'v': const Campo(Tipo.valor, padrao: 0),
+    'v': const Campo(Tipo.valor, padrao: 0, cabe: Cabe.tudo),
   }),
   'var_somar': Definicao('variaveis', 'somar {v} em {n}', {
     'v': const Campo(Tipo.valor, padrao: 1),
     'n': Campo(Tipo.variavel, padrao: _var('jogo', '')),
   }),
   // --- Listas
-  'lista_por': const Definicao('listas', 'pôr {v} na lista {n}', {'v': Campo(Tipo.valor, padrao: 'chave'), 'n': _lista}),
+  'lista_por': const Definicao('listas', 'pôr {v} na lista {n}', {'v': Campo(Tipo.valor, padrao: 'chave', cabe: Cabe.tudo), 'n': _lista}),
   'lista_tirar': const Definicao('listas', 'tirar o item {i} da lista {n}', {'i': Campo(Tipo.valor, padrao: 1), 'n': _lista}),
   'lista_mudar': const Definicao('listas', 'mudar o item {i} da lista {n} para {v}', {
     'i': Campo(Tipo.valor, padrao: 1),
     'n': _lista,
-    'v': Campo(Tipo.valor, padrao: 0),
+    'v': Campo(Tipo.valor, padrao: 0, cabe: Cabe.tudo),
   }),
   'lista_limpar': const Definicao('listas', 'esvaziar a lista {n}', {'n': _lista}),
   'para_cada': const Definicao('listas', 'para cada item da lista {n}', {'n': _lista}, corpo: true),
@@ -215,7 +259,11 @@ final Map<String, Definicao> definicoes = {
     'v': Campo(Tipo.valor, padrao: 'Vamos?'),
     'a': Campo(Tipo.valor, padrao: 'Sim'),
     'b': Campo(Tipo.valor, padrao: 'Não'),
-  }, corpo: true, senao: true),
+  }, corpo: true, senao: true, extras: {
+    'c': ('3ª resposta {}', Campo(Tipo.valor, padrao: 'Talvez')),
+    'd': ('4ª resposta {}', Campo(Tipo.valor, padrao: 'Depois')),
+    'r': ('guardar o número da resposta em {}', Campo(Tipo.variavel, padrao: {'v': 'var', 'onde': 'local', 'n': 'resposta'})),
+  }),
   'dialogo': const Definicao('conversa', 'abrir o diálogo pronto {n}', {'n': Campo(Tipo.nome, fonte: 'dialogo', padrao: '', rotulo: 'diálogo')}),
   // --- Câmera e efeitos
   'cam_seguir': const Definicao('camera', 'a câmera segue {o}', {'o': _eu}),
@@ -233,16 +281,18 @@ final Map<String, Definicao> definicoes = {
     'c': Campo(Tipo.cor, padrao: '#FFFFFF'),
     's': Campo(Tipo.valor, padrao: 0.25),
   }),
-  'particulas': const Definicao('camera', 'soltar {n} em {o}', {'n': _particulas, 'o': _eu}),
+  'particulas': const Definicao('camera', 'soltar {n} em {o}', {'n': _particulas, 'o': _eu}, extras: _maisParticulas),
   'particulas_em': const Definicao('camera', 'soltar {n} em x {x} y {y}', {
     'n': _particulas,
     'x': Campo(Tipo.valor, padrao: 100),
     'y': Campo(Tipo.valor, padrao: 100),
-  }),
+  }, extras: _maisParticulas),
   // --- Jogo
   'cena': const Definicao('jogo', 'ir para a cena {n}, {f}', {
     'n': Campo(Tipo.nome, fonte: 'cena', padrao: '', rotulo: 'cena'),
     'f': Campo(Tipo.opcao, padrao: 'fade', opcoes: _trocas),
+  }, extras: {
+    's': ('em {} s', Campo(Tipo.valor, padrao: 0.5)),
   }),
   'recomecar': const Definicao('jogo', 'recomeçar esta cena', {}),
   'pausar': const Definicao('jogo', 'abrir o menu de pausa', {}),
@@ -250,22 +300,60 @@ final Map<String, Definicao> definicoes = {
     'f': Campo(Tipo.opcao, padrao: 'abrir', opcoes: {'abrir': 'abrir', 'fechar': 'fechar', 'trocar': 'trocar para'}),
     'n': Campo(Tipo.nome, fonte: 'interface', padrao: '', rotulo: 'interface'),
   }),
+  'musica': const Definicao('jogo', 'tocar a música {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}, extras: _volume),
+  'sem_musica': const Definicao('jogo', 'parar a música', {}),
   'texto_ui': const Definicao('jogo', 'mudar o texto de {id} para {v}', {
     'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento'),
     'v': Campo(Tipo.valor, padrao: 'Olá!'),
   }),
-  'som': const Definicao('jogo', 'tocar o som {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}),
+  'som': const Definicao('jogo', 'tocar o som {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}, extras: _volume),
   'avisar': const Definicao('jogo', 'enviar o aviso {n}', {'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso')}),
   'fim': const Definicao('jogo', 'terminar a partida', {}),
   // --- Meus blocos
   'definir': const Definicao('meus', 'Meu bloco: {n}', {'n': Campo(Tipo.nome, fonte: 'bloco', padrao: 'meu bloco', rotulo: 'nome')}, evento: true),
   'usar': const Definicao('meus', 'fazer {n} com {v}', {
     'n': Campo(Tipo.nome, fonte: 'bloco', padrao: 'meu bloco', rotulo: 'bloco'),
-    'v': Campo(Tipo.valor, padrao: 0),
+    'v': Campo(Tipo.valor, padrao: 0, cabe: Cabe.tudo),
   }),
   // --- Ajuda
   'nota': const Definicao('ajuda', 'nota: {texto}', {'texto': Campo(Tipo.texto, padrao: 'escreva aqui')}),
 };
+
+/// Tipo do que está num encaixe (ou da pílula que se arrasta).
+Cabe tipoDe(Object? v) {
+  if (v is num) return Cabe.numero;
+  if (v is bool) return Cabe.logico;
+  if (v is! Map) return Cabe.texto;
+  if (v.containsKey('o') && v['v'] == null) return Cabe.objeto;
+  return switch (v['v']) {
+    'lista' => Cabe.lista,
+    'juntar' => Cabe.texto,
+    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' => Cabe.logico,
+    'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
+    'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
+    _ => Cabe.numero,
+  };
+}
+
+/// O que um campo do bloco aceita; `null` = não recebe pílula.
+Cabe? cabeEm(Campo c) => switch (c.tipo) {
+      Tipo.valor => c.cabe ?? tipoDe(c.padrao),
+      Tipo.cond => Cabe.logico,
+      Tipo.objeto => Cabe.objeto,
+      Tipo.nome when c.fonte == 'lista' => Cabe.lista,
+      _ => null,
+    };
+
+/// Uma variável pode ter qualquer valor, e o jogo transforma número em texto sozinho.
+bool encaixa(Cabe pilula, Cabe encaixe) {
+  if (pilula == encaixe) return true;
+  if (pilula == Cabe.objeto || pilula == Cabe.lista || encaixe == Cabe.objeto || encaixe == Cabe.lista) return false;
+  return encaixe == Cabe.tudo || pilula == Cabe.variavel || encaixe == Cabe.texto && pilula == Cabe.numero;
+}
+
+/// O valor `fora` é ou contém `dentro` (o mesmo objeto, não um igual)?
+bool contemValor(Object? fora, Object? dentro) =>
+    identical(fora, dentro) || fora is Map && fora.values.any((x) => x is Map && contemValor(x, dentro));
 
 dynamic copiarJson(Object? v) => jsonDecode(jsonEncode(v));
 
@@ -295,11 +383,23 @@ List<Bloco>? lerBlocos(String texto) {
     final j = jsonDecode(texto.substring(i + _abre.length, f));
     if (j is! Map || j['versao'] != 1 || j['blocos'] is! List) return null;
     final l = [for (final b in j['blocos'] as List) b as Bloco];
+    l.forEach(_completar);
     return l.every((b) => _valido(b, true)) ? l : null;
   } on FormatException {
     return null;
   } on TypeError {
     return null;
+  }
+}
+
+/// Blocos ganham campos novos com o tempo: os scripts antigos recebem o valor padrão.
+void _completar(Object? b) {
+  if (b is! Map) return;
+  for (final c in (definicoes[b['t']]?.campos ?? const <String, Campo>{}).entries) {
+    if (!b.containsKey(c.key)) b[c.key] = copiarJson(c.value.padrao);
+  }
+  for (final k in const ['corpo', 'senao']) {
+    if (b[k] is List) (b[k] as List).forEach(_completar);
   }
 }
 
@@ -336,7 +436,7 @@ const _reservadas = {
   'repeat', 'return', 'then', 'true', 'until', 'while', 'continue',
   // nomes que o Lua gerado usa
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
-  'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate',
+  'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'cada',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
@@ -384,7 +484,7 @@ class _Gerador {
 
   /// O evento atual: tem `outro`? pode esperar? é um "meu bloco" (tem `valor`)?
   bool temOutro = false, podeEsperar = true, temValor = false;
-  int lacos = 0, listas = 0;
+  int lacos = 0, listas = 0, objetos = 0;
   Bloco atual = const {};
 
   void p(int r, String s) => linhas.add('${'    ' * r}$s');
@@ -404,9 +504,43 @@ class _Gerador {
       case 'nome':
         if (n.isEmpty) problema('escolha o objeto');
         return 'e:objeto(${textoLua(n)})';
+      case 'var':
+        if (n.isEmpty) problema('escolha a variável do objeto');
+        return guardado(m);
+      case 'perto':
+        final d = m['d'];
+        return 'e:perto(${textoLua('${m['f'] ?? ''}')}${d == null ? '' : ', ${valor(d)}'})';
+      case 'sorteado':
+        return 'e:sorteado(${textoLua('${m['f'] ?? ''}')})';
+      case 'cada':
+        if (objetos == 0) problema('"objeto da vez" só existe dentro de "para cada objeto"');
+        return objetos == 0 ? 'e:objeto("")' : 'e:objeto(cada.id)';
       default:
         return null;
     }
+  }
+
+  /// Onde fica a variável de objeto: o número dele (local e do objeto) ou a gaveta do jogo.
+  String _gaveta(Map<dynamic, dynamic> m) {
+    final n = 'obj_${localLua('${m['n']}')}';
+    if (m['onde'] == 'objeto') return 'e.vars.$n';
+    locais.add(n);
+    return n;
+  }
+
+  String guardado(Map<dynamic, dynamic> m) =>
+      m['onde'] == 'jogo' ? 'e:guardado(${textoLua('${m['n']}')})' : 'e:objeto(${_gaveta(m)})';
+
+  /// Guarda o objeto da expressão `x` na variável `g`.
+  void guardar(int r, Object? g, String x) {
+    final m = g is Map ? g : const {};
+    if ('${m['n'] ?? ''}'.trim().isEmpty) return problema('escolha a variável do objeto');
+    if (m['onde'] == 'jogo') return p(r, 'e:guardar(${textoLua('${m['n']}')}, $x)');
+    final onde = _gaveta(m);
+    p(r, 'do');
+    p(r + 1, 'local alvo = $x');
+    p(r + 1, '$onde = alvo and alvo.id');
+    p(r, 'end');
   }
 
   String variavel(Object? v, {bool ler = false}) {
@@ -442,7 +576,7 @@ class _Gerador {
         final a = '${v['a']}';
         final o = objeto(v['o']);
         if (o == null) return a == 'vida' ? '(e:atributo("vida", "atual") or 0)' : 'e.$a';
-        if (a == 'vx' || a == 'vy') problema('a velocidade só dá para ler deste objeto');
+        if (a == 'vx' || a == 'vy') return 'ler_vel($o, "$a")';
         return 'ler_${a == 'vida' ? 'vida' : (a == 'y' ? 'y' : 'x')}($o)';
       case 'param':
         if (!temValor) problema('"valor recebido" só existe dentro de "Meu bloco"');
@@ -467,6 +601,17 @@ class _Gerador {
       case 'item':
         if (listas == 0) problema('"item atual" só existe dentro de "para cada item"');
         return listas == 0 ? '0' : 'item';
+      case 'tecla':
+        return 'e:tecla(${nome(v.cast(), 'k', 'a tecla')})';
+      case 'tela':
+        return 'e:tela_apertada()';
+      case 'toque':
+        return v['q'] == 'y' ? 'e.toque_y' : 'e.toque_x';
+      case 'existe':
+        final o = objeto(v['o']);
+        return o == null ? 'true' : par('$o ~= nil');
+      case 'contar':
+        return 'e:contar(${textoLua('${v['f'] ?? ''}')})';
       case 'lista_item':
         return '(lista(${nome(v.cast(), 'n', 'a lista')})[${valor(v['i'])}] or 0)';
       case 'lista_tam':
@@ -521,6 +666,16 @@ class _Gerador {
     return '{${h >> 16 & 255}, ${h >> 8 & 255}, ${h & 255}}';
   }
 
+  /// As mudanças do "+" das partículas.
+  String ajuste(Bloco b) {
+    final l = [
+      if (b.containsKey('q')) 'quantidade = ${valor(b['q'])}',
+      if (b.containsKey('c')) 'cor = ${corLua(b['c'])}',
+      if (b.containsKey('tam')) 'tamanho = ${valor(b['tam'])}',
+    ];
+    return l.isEmpty ? '' : ', {${l.join(', ')}}';
+  }
+
   bool fala() {
     if (!podeEsperar) problema('"O tempo todo" não pode parar para conversar; use outro evento');
     return podeEsperar;
@@ -552,26 +707,48 @@ class _Gerador {
             p(r, 'e.$a ${soma ? '+=' : '='} ${v('v')}');
             return;
           }
-        } else if (a == 'vx' || a == 'vy') {
-          return problema('a velocidade só dá para mudar deste objeto');
         }
         final prop = textoLua(atributos[a]!.$2);
         comObjeto(r, b['o'], (r, o) {
-          final antes = a == 'vida' ? '($o:atributo("vida", "atual") or 0)' : '$o.$a';
+          final antes = switch (a) {
+            'vida' => '($o:atributo("vida", "atual") or 0)',
+            'vx' || 'vy' => 'ler_vel($o, "$a")',
+            _ => '$o.$a',
+          };
           p(r, '$o:interpolar($prop, ${soma ? '$antes + ${valor(b['v'], dentro: true)}' : destino(b)}, 0)');
         });
       case 'aos_poucos':
-        final c = b['c'] == 'suave' ? '' : ', {curva = ${textoLua('${b['c']}')}}';
+        final op = [
+          if (b['c'] != 'suave') 'curva = ${textoLua('${b['c']}')}',
+          if (b.containsKey('r')) 'repetir = ${v('r')}',
+          if (b['vv'] == true) 'vai_e_volta = true',
+        ];
+        final c = op.isEmpty ? '' : ', {${op.join(', ')}}';
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar(${textoLua(atributos[b['a']]!.$2)}, ${destino(b)}, ${v('s')}$c)'));
-        if (b['e'] == true) espera(r, v('s'));
+        if (b['e'] == true) espera(r, b.containsKey('r') ? '${valor(b['s'], dentro: true)} * ${valor(b['r'], dentro: true)}${b['vv'] == true ? ' * 2' : ''}' : (b['vv'] == true ? '${valor(b['s'], dentro: true)} * 2' : v('s')));
       case 'cor':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", ${corLua(b['c'])}, ${v('s')})'));
       case 'copia':
-        p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')})');
+        final vel = b.containsKey('vx') || b.containsKey('vy') ? ', ${valor(b['vx'] ?? 0)}, ${valor(b['vy'] ?? 0)}' : '';
+        p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')}$vel)');
+        if (b.containsKey('g')) {
+          quadro(r);
+          guardar(r, b['g'], 'e:ultima_copia()');
+        }
+      case 'piscar':
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:piscar(${v('s')})'));
+      case 'guardar':
+        guardar(r, b['g'], objeto(b['o']) ?? 'e');
+      case 'para_objeto':
+        p(r, 'for _, cada in e:todos(${textoLua('${b['f']}')}) do');
+        objetos++;
+        repetido(b, r + 1);
+        objetos--;
+        p(r, 'end');
       case 'destruir':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:destruir()'));
       case 'ligar':
-        p(r, 'e:${b['l'] == 'ligar' ? 'ligar' : 'desligar'}(${textoLua('${b['p']}')})');
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:${b['l'] == 'ligar' ? 'ligar' : 'desligar'}(${textoLua('${b['p']}')})'));
       case 'ir':
         comObjeto(r, b['o'], (r, o) {
           p(r, '$o:interpolar("Transform.x", ${v('x')}, ${v('s')})');
@@ -581,7 +758,7 @@ class _Gerador {
       case 'seguir':
         final o = objeto(b['o']);
         if (o == null) return problema('escolha outro objeto');
-        p(r, 'andar_ate(e, $o, ${v('v')})');
+        p(r, 'andar_ate(e, $o, ${v('v')}, ${b.containsKey('d') ? v('d') : '2'})');
       case 'angulo':
         p(r, 'e.vx = math.cos(math.rad(${v('g')})) * ${valor(b['v'], dentro: true)}');
         p(r, 'e.vy = math.sin(math.rad(${v('g')})) * ${valor(b['v'], dentro: true)}');
@@ -630,7 +807,8 @@ class _Gerador {
       case 'var_somar':
         p(r, '${variavel(b['n'])} = ${variavel(b['n'], ler: true)} + ${valor(b['v'], dentro: true)}');
       case 'animar':
-        p(r, 'e:animar(${nome(b, 'n', 'a animação')})');
+        final n = nome(b, 'n', 'a animação');
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:animar($n)'));
       case 'lista_por':
         p(r, 'e:dados_empurrar(${nome(b, 'n', 'a lista')}, ${v('v')})');
       case 'lista_tirar':
@@ -649,7 +827,14 @@ class _Gerador {
         if (fala()) p(r, 'falar(${texto(b['q'])}, ${texto(b['v'])})');
       case 'perguntar':
         final pode = fala();
-        p(r, 'if ${pode ? 'perguntar(${texto(b['q'])}, ${texto(b['v'])}, ${texto(b['a'])}, ${texto(b['b'])}) == 1' : 'false'} then');
+        final resp = [for (final k in const ['a', 'b', 'c', 'd']) if (b.containsKey(k)) texto(b[k])].join(', ');
+        var qual = 'perguntar(${texto(b['q'])}, ${texto(b['v'])}, $resp)';
+        if (pode && b.containsKey('r')) {
+          final onde = variavel(b['r']);
+          p(r, '$onde = $qual');
+          qual = variavel(b['r'], ler: true);
+        }
+        p(r, 'if ${pode ? '$qual == 1' : 'false'} then');
         corpo(b['corpo'], r + 1);
         if (b['senao'] is List) {
           p(r, 'else');
@@ -671,15 +856,15 @@ class _Gerador {
         p(r, 'e:efeito("flash", {cor = ${corLua(b['c'])}, duracao = ${v('s')}})');
       case 'particulas':
         final n = nome(b, 'n', 'as partículas');
-        comObjeto(r, b['o'], (r, o) => p(r, 'e:particulas($n, $o.x, $o.y)'));
+        comObjeto(r, b['o'], (r, o) => p(r, 'e:particulas($n, $o.x, $o.y${ajuste(b)})'));
       case 'particulas_em':
-        p(r, 'e:particulas(${nome(b, 'n', 'as partículas')}, ${v('x')}, ${v('y')})');
+        p(r, 'e:particulas(${nome(b, 'n', 'as partículas')}, ${v('x')}, ${v('y')}${ajuste(b)})');
       case 'cena':
         final n = nome(b, 'n', 'a cena');
         if (!RegExp(r'^"[a-z0-9_-]{1,40}"$').hasMatch(n)) {
           return problema('para ir a esta cena, o nome dela só pode ter letras minúsculas, números, _ e -');
         }
-        p(r, 'e:ir_para($n, "${b['f']}")');
+        p(r, 'e:ir_para($n, "${b['f']}"${b.containsKey('s') ? ', ${v('s')}' : ''})');
       case 'recomecar':
         p(r, 'e:reiniciar_cena()');
       case 'pausar':
@@ -689,7 +874,12 @@ class _Gerador {
       case 'texto_ui':
         p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", tostring(${v('v')}))');
       case 'som':
-        p(r, 'e:emitir(${nome(b, 'n', 'o som')})');
+        final n = nome(b, 'n', 'o som');
+        p(r, b.containsKey('v') ? 'e:tocar($n, ${valor(b['v'], dentro: true)} / 100)' : 'e:emitir($n)');
+      case 'musica':
+        p(r, 'e:musica(${nome(b, 'n', 'a música')}${b.containsKey('v') ? ', ${valor(b['v'], dentro: true)} / 100' : ''})');
+      case 'sem_musica':
+        p(r, 'e:parar_musica()');
       case 'avisar':
         p(r, 'e:avisar(${nome(b, 'n', 'o aviso')})');
       case 'fim':
@@ -708,7 +898,7 @@ class _Gerador {
   void evento(Bloco b) {
     atual = b;
     locais.clear();
-    lacos = listas = 0;
+    lacos = listas = objetos = 0;
     temOutro = b['t'] == 'tocar';
     temValor = b['t'] == 'definir';
     podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
@@ -733,6 +923,8 @@ class _Gerador {
         abre = 'a_cada(${numeroLua(s)}, function(e)';
       case 'tecla':
         abre = q('"tecla", ${nome(b, 'k', 'a tecla')}, "${b['como']}"');
+      case 'tela':
+        abre = q('"tela", "${b['como']}"');
       case 'aviso':
         abre = q('"aviso", ${nome(b, 'n', 'o aviso')}');
       default:
@@ -774,10 +966,11 @@ class _Gerador {
         '    return false\n'
         'end',
     'distancia(e': 'local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end',
-    'andar_ate(e': 'local function andar_ate(e, o, v)\n'
+    'ler_vel(': 'local function ler_vel(o, k) return o and o:atributo("Velocity", k) or 0 end',
+    'andar_ate(e': 'local function andar_ate(e, o, v, perto)\n'
         '    local d = o and math.dist(e.x, e.y, o.x, o.y) or 0\n'
-        '    e.vx = d > 2 and (o.x - e.x) / d * v or 0\n'
-        '    e.vy = d > 2 and (o.y - e.y) / d * v or 0\n'
+        '    e.vx = d > perto and (o.x - e.x) / d * v or 0\n'
+        '    e.vy = d > perto and (o.y - e.y) / d * v or 0\n'
         'end',
   };
 
@@ -850,6 +1043,8 @@ Set<String> usados(List<Bloco> blocos, String tipo) {
       if (tipo == 'bloco' && x['t'] == 'definir') r.add('${x['n']}');
       if (tipo == 'lista' && ('${x['t']}'.startsWith('lista_') || x['t'] == 'para_cada' || '${x['v']}'.startsWith('lista_'))) r.add('${x['n']}');
       if (x['v'] == 'var' && x['onde'] == tipo) r.add('${x['n']}');
+      // variáveis de objeto: "guarda:jogo", "guarda:local"…
+      if (tipo == 'guarda:${x['onde']}' && x['v'] == null) r.add('${x['n']}');
       x.values.forEach(ver);
     }
   }
@@ -857,3 +1052,60 @@ Set<String> usados(List<Bloco> blocos, String tipo) {
   ver(blocos);
   return r..remove('');
 }
+
+// ---------- scripts prontos ----------
+
+Bloco _b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, List<Bloco>? senao]) =>
+    {...novoBloco(t), ...campos, if (corpo != null) 'corpo': <dynamic>[...corpo], if (senao != null) 'senao': <dynamic>[...senao]};
+
+/// Comportamentos prontos: entram no script como blocos comuns, para mexer à vontade.
+final Map<String, (String, List<Bloco> Function())> prontos = {
+  'andar': ('Andar com o controle', () => [
+        _b('quadro', {}, [_b('controle', {'v': 140})]),
+      ]),
+  'seguir': ('Inimigo que persegue de perto', () => [
+        _b('quadro', {}, [
+          _b('guardar', {'o': {'o': 'perto', 'f': 'jogador', 'd': 180}, 'g': {'onde': 'local', 'n': 'alvo'}}),
+          _b('se', {'c': {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}}},
+              [_b('seguir', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}, 'v': 70, 'd': 14})], [_b('parado')]),
+        ]),
+      ]),
+  'moeda': ('Moeda que se pega', () => [
+        _b('tocar', {'quem': 'jogador'}, [
+          _b('var_somar', {'v': 1, 'n': _var('jogo', 'moedas')}),
+          _b('particulas', {'n': 'brilho', 'q': 14}),
+          _b('destruir'),
+        ]),
+      ]),
+  'flutuar': ('Flutuar para cima e para baixo', () => [
+        _b('comecar', {}, [
+          _b('sempre', {}, [
+            _b('aos_poucos', {'a': 'y', 'v': {'v': 'conta', 'op': '-', 'a': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}, 'b': 6}, 's': 0.7}),
+            _b('aos_poucos', {'a': 'y', 'v': {'v': 'conta', 'op': '+', 'a': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}, 'b': 6}, 's': 0.7}),
+          ]),
+        ]),
+      ]),
+  'conversa': ('Personagem que conversa', () => [
+        _b('tocar', {'quem': 'jogador'}, [
+          _b('falar', {'q': 'Ana', 'v': 'Oi! Que bom te ver.'}),
+          _b('perguntar', {'q': 'Ana', 'v': 'Quer uma moeda?', 'a': 'Quero', 'b': 'Não, obrigado'}, [
+            _b('var_somar', {'v': 1, 'n': _var('jogo', 'moedas')}),
+            _b('particulas', {'n': 'confete'}),
+          ], [_b('falar', {'q': 'Ana', 'v': 'Tudo bem!'})]),
+        ]),
+      ]),
+  'ir_ao_toque': ('Andar até onde tocar', () => [
+        _b('tela', {}, [
+          _b('particulas_em', {'n': 'brilho', 'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'toque', 'q': 'y'}, 'q': 6}),
+          _b('ir', {'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'toque', 'q': 'y'}, 's': 0.5}),
+        ]),
+      ]),
+  'gerador': ('Criar cópias de tempos em tempos', () => [
+        _b('cada', {'s': 3}, [
+          _b('se', {'c': {'v': 'cmp', 'op': '<', 'a': {'v': 'contar', 'f': 'inimigo'}, 'b': 5}}, [
+            _b('copia', {'n': '', 'x': {'v': 'sorteio', 'a': 100, 'b': 700}, 'y': {'v': 'sorteio', 'a': 60, 'b': 380}, 'g': {'onde': 'local', 'n': 'novo'}}),
+            _b('particulas', {'n': 'fumaca', 'o': {'o': 'var', 'onde': 'local', 'n': 'novo'}}),
+          ]),
+        ]),
+      ]),
+};

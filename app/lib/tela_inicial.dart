@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
+import 'exemplo.dart';
 import 'ffi.dart';
 import 'tema.dart';
 
@@ -56,17 +58,20 @@ class _TelaInicialState extends State<TelaInicial> {
     if (pasta != null) _abrirPasta(pasta);
   }
 
-  Future<void> _criar() async {
+  Future<void> _criar({bool exemplo = false}) async {
     final ok = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (_) => _DialogoCriar(
-        criar: (pai, nome) {
+        exemplo: exemplo,
+        criar: (pai, nome) async {
           try {
-            widget.editor.projetoCriar(pai, nome);
+            exemplo ? await criarExemplo(widget.editor, pai, nome) : widget.editor.projetoCriar(pai, nome);
             return null;
           } on ErroEditor catch (e) {
             return e.mensagem;
+          } on FileSystemException catch (e) {
+            return 'Não foi possível gravar: ${e.message}';
           }
         },
       ),
@@ -136,6 +141,8 @@ class _TelaInicialState extends State<TelaInicial> {
             const SizedBox(width: 20),
             Botao('+ Novo projeto', onPressed: _criar),
             const SizedBox(width: 6),
+            Botao('Jogo de exemplo', key: const ValueKey('criar-exemplo'), onPressed: () => _criar(exemplo: true)),
+            const SizedBox(width: 6),
             Botao('Abrir pasta…', onPressed: _abrir),
             const Spacer(),
             SizedBox(
@@ -186,16 +193,37 @@ class _TelaInicialState extends State<TelaInicial> {
   }
 }
 
+/// Cria o projeto e põe nele o jogo de exemplo (imagens e sons vêm de dentro do editor).
+Future<void> criarExemplo(EditorNativo ed, String pai, String nome) async {
+  final dados = {for (final a in arquivosDoExemplo.keys) a: await rootBundle.load('exemplo/$a')};
+  ed.projetoCriar(pai, nome);
+  final raiz = ed.projetoTexto(1);
+  ed.projetoFechar();
+  for (final t in textosDoExemplo().entries) {
+    File('$raiz/${t.key}')
+      ..parent.createSync(recursive: true)
+      ..writeAsStringSync(t.value);
+  }
+  for (final a in arquivosDoExemplo.entries) {
+    final d = dados[a.key]!;
+    File('$raiz/assets/${a.value}/${a.key}')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(d.buffer.asUint8List(d.offsetInBytes, d.lengthInBytes));
+  }
+  ed.projetoAbrir(raiz);
+}
+
 /// Pede nome e pasta; `criar` devolve a mensagem de erro (o diálogo continua aberto) ou `null` (fecha com sucesso).
 class _DialogoCriar extends StatefulWidget {
-  const _DialogoCriar({required this.criar});
-  final String? Function(String pai, String nome) criar;
+  const _DialogoCriar({required this.criar, this.exemplo = false});
+  final Future<String?> Function(String pai, String nome) criar;
+  final bool exemplo;
   @override
   State<_DialogoCriar> createState() => _DialogoCriarState();
 }
 
 class _DialogoCriarState extends State<_DialogoCriar> {
-  final nome = TextEditingController();
+  late final nome = TextEditingController(text: widget.exemplo ? nomeDoExemplo : '');
   String? pai;
   String? erro;
 
@@ -210,8 +238,9 @@ class _DialogoCriarState extends State<_DialogoCriar> {
     if (p != null) setState(() => pai = p);
   }
 
-  void _confirmar() {
-    final e = widget.criar(pai!, nome.text);
+  Future<void> _confirmar() async {
+    final e = await widget.criar(pai!, nome.text);
+    if (!mounted) return;
     if (e == null) {
       Navigator.of(context).pop(true);
     } else {
@@ -230,8 +259,13 @@ class _DialogoCriarState extends State<_DialogoCriar> {
         width: 460,
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('CRIAR PROJETO', style: rotulo(Cores.acento)),
+          Text(widget.exemplo ? 'JOGO DE EXEMPLO' : 'CRIAR PROJETO', style: rotulo(Cores.acento)),
           const SizedBox(height: 12),
+          if (widget.exemplo)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 12),
+              child: Text('Um jogo completo feito só com blocos: moedas, lobos, conversa e uma caverna. É seu, mude o que quiser.', style: TextStyle(fontSize: 12.5)),
+            ),
           Text('Nome', style: mono(11, Cores.fraco)),
           const SizedBox(height: 4),
           TextField(
