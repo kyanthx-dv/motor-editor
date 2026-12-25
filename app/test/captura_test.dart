@@ -392,7 +392,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('nivel')));
     await t.pumpAndSettle();
     await foto('31-simples');
-    await t.tapAt(t.getCenter(find.text('Inspetor')) - const Offset(400, -300));
+    await t.tapAt(const Offset(500, 740));
     await t.pumpAndSettle();
     await foto('30-noite');
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
