@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 
+import 'aparencia.dart';
 import 'avancado.dart';
 import 'campos.dart';
 import 'codigo.dart';
@@ -25,6 +26,7 @@ import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
+import 'ui_modelo.dart' show Json, imagemPronta;
 import 'vista.dart';
 import 'viewport.dart';
 
@@ -154,6 +156,7 @@ const _prontos = <String, ({String nome, int w, int h, List<int> cor, Map<String
       'Etiquetas': '["jogador"]',
     }
   ),
+  'circulo': (nome: 'circulo', w: 40, h: 40, cor: [255, 255, 255], comps: {'Aparencia': '{"imagem": "motor/circulo.png"}'}),
   'chao': (nome: 'chao', w: 400, h: 32, cor: [169, 129, 90], comps: {'Body': '{"w": 400, "h": 32, "massa": 0}'}),
   'inimigo': (
     nome: 'inimigo',
@@ -423,6 +426,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Map<int, InfoSprite> sprites = {};
   final Map<int, MapaTiles> mapas = {};
   final Map<int, InfoSprite> decor = {};
+  final Map<int, Json> aparencias = {};
   bool porY = false, verDecoracao = false;
 
   /// Pintura do mapa: id do mapa, `Tiles` em edição, item da paleta (0 = borracha), balde e a última célula do traço.
@@ -441,6 +445,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// pelo mesmo `editor-core`, agrupadas numa única entrada de histórico.
   final Set<int> extras = {};
   bool _marquee = false;
+
+  /// Objetos com cadeado: o clique no mapa passa por eles e pelos filhos (fica em `estado.editor`, que o player ignora).
+  final Set<int> travados = {};
   Offset _caixaIni = Offset.zero;
   Rect? caixaSel;
   Offset _ancora = Offset.zero;
@@ -705,10 +712,48 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }, nomesTambem: nomesTambem);
   }
 
+  bool _trancado(int id) {
+    if (travados.isEmpty) return false;
+    for (var x = id; x != 0; x = ed.pai(x)) {
+      if (travados.contains(x)) return true;
+    }
+    return false;
+  }
+
+  /// O objeto do mapa sob o ponto, sem os que têm cadeado.
+  int? _escolher(Offset p) {
+    final id = ed.escolher(p.dx, p.dy);
+    final q = quadro;
+    if (id == null || !_trancado(id) || q == null) return id;
+    for (var i = q.n - 1; i >= 0; i--) {
+      if (Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(q.id(i))) return q.id(i);
+    }
+    return null;
+  }
+
+  void _lerCadeados() {
+    travados.clear();
+    if (previa) return;
+    final e = _objetoJson(ed.estadoJson())['editor'];
+    final l = e is Map ? e['travados'] : null;
+    if (l is List) travados.addAll(l.whereType<int>());
+  }
+
+  void _alternarCadeado(int id) {
+    final vivos = {for (var i = 0; i < (quadro?.n ?? 0); i++) quadro!.id(i)};
+    final novos = {...travados}..retainAll(vivos);
+    if (!novos.remove(id)) novos.add(id);
+    final e = _objetoJson(ed.estadoJson())['editor'];
+    final m = e is Map ? Json.from(e) : <String, dynamic>{};
+    novos.isEmpty ? m.remove('travados') : m['travados'] = novos.toList();
+    _tentar(() => ed.definirEstado('editor', m.isEmpty ? '' : jsonEncode(m)), nomesTambem: true);
+  }
+
   void _selecionarTudo() {
     final q = quadro;
     if (previa || q == null || q.n == 0) return;
-    final ids = [for (var i = 0; i < q.n; i++) q.id(i)];
+    final ids = [for (var i = 0; i < q.n; i++) if (!_trancado(q.id(i))) q.id(i)];
+    if (ids.isEmpty) return;
     sel = ids.last;
     extras
       ..clear()
@@ -719,9 +764,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _lerSprites() {
     // Arrastando, só as posições mudam: não vale reler o desenho de centenas de objetos a cada movimento.
     if (_arrastando) return;
+    _lerCadeados();
     sprites.clear();
     mapas.clear();
     decor.clear();
+    aparencias.clear();
     porY = false;
     final q = quadro;
     if (q == null || previa || !ed.projetoAtivo) return;
@@ -764,6 +811,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       mapas[id] = mapa;
       if (mapa.arquivo != null) _carregarImagem(raiz, mapa.arquivo!);
     }
+    final ap = comps['Aparencia'];
+    if (ap is Json) {
+      aparencias[id] = ap;
+      if (ap['imagem'] is String) _carregarImagem(raiz, ap['imagem'] as String);
+    }
     final p = comps['Prop'];
     if (!temSprite && p is Map && p['arquivo'] is String) {
       final q = p['quadro'];
@@ -786,7 +838,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Future<void> _carregarImagem(String raiz, String rel) async {
     if (imagens.containsKey(rel) || !_lendo.add(rel)) return;
     try {
-      final bytes = await File('$raiz/assets/$rel').readAsBytes();
+      final arq = File('$raiz/assets/$rel');
+      // As imagens do motor (`motor/...`) vêm dentro do editor, como no player; um arquivo do jogo com esse nome vence.
+      final bytes = imagemPronta(rel) && !arq.existsSync() ? Uint8List.sublistView(await rootBundle.load(rel)) : await arq.readAsBytes();
       final codec = await ui.instantiateImageCodec(bytes);
       final quadroImg = await codec.getNextFrame();
       if (!mounted || raiz != _raizImagens) {
@@ -1091,6 +1145,37 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Seção "Recursos" do inspetor: corpo físico, IA, script e outros componentes do objeto.
+  List<Widget> _blocoAparencia(int s, Propriedades p, bool habil) {
+    if (mapas.containsKey(s)) return const [];
+    final Object? atual;
+    try {
+      atual = _objetoJson(ed.componentesJson(s))['Aparencia'];
+    } on ErroEditor {
+      return const [];
+    }
+    return [
+      _secao('Aparência'),
+      FormAparencia(
+        key: ValueKey('aparencia-$s'),
+        valor: atual is Json ? atual : const {},
+        chave: '$s',
+        temSprite: ed.projetoAtivo && sprites.containsKey(s),
+        corDoObjeto: [p.r, p.g, p.b],
+        habilitado: habil,
+        onMudar: (a) => _tentar(() {
+          if (a.isNotEmpty) {
+            ed.definirComponente(s, 'Aparencia', jsonEncode(a));
+          } else if (atual != null) {
+            ed.removerComponente(s, 'Aparencia');
+          }
+        }, nomesTambem: true),
+        onCor: (c) => _tentar(() => ed.cor(s, c[0], c[1], c[2]), nomesTambem: true),
+        pedirImagem: ed.projetoAtivo ? _pedirAsset : null,
+        verCodigo: () => _editarComponente(s, 'Aparencia', atual ?? const <String, dynamic>{}),
+      ),
+    ];
+  }
+
   List<Widget> _blocoComponentes(int s, bool habil) {
     Map<String, dynamic> comps;
     try {
@@ -1100,7 +1185,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     return [
       _secao('Componentes'),
-      for (final e in comps.entries)
+      // `Aparencia` tem a própria seção, mais acima.
+      for (final e in comps.entries.where((e) => e.key != 'Aparencia'))
         Container(
           margin: const EdgeInsets.only(bottom: 4),
           padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
@@ -1160,7 +1246,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             ),
           ]),
         ),
-      if (comps.isEmpty) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+      if (comps.keys.every((k) => k == 'Aparencia')) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       const SizedBox(height: 4),
       BotaoIcone(Icons.add,
           key: const ValueKey('adicionar-recurso'),
@@ -1340,12 +1426,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       }),
       avisar: (t, {bool erro = false}) => _msg(t, erro: erro),
       carregarImagem: (rel) {
-        if (raiz != null) _carregarImagem(raiz, rel);
+        _carregarImagem(raiz ?? _raizImagens, rel);
       },
       pedirImagem: _pedirAsset,
       desfazer: ed.podeDesfazer ? _desfazer : null,
       refazer: ed.podeRefazer ? _refazer : null,
       salvar: _salvar,
+      aoMudarVista: () {
+        if (mounted) setState(() {});
+      },
       larguraEsquerda: arr.esquerda,
       larguraDireita: arr.direita,
     );
@@ -2109,7 +2198,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final mundo = _mundo(local);
     int? id;
     try {
-      id = ed.escolher(mundo.dx, mundo.dy);
+      id = _escolher(mundo);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
@@ -2148,6 +2237,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         titulo: pai == null ? 'Criar objeto' : 'Criar filho de ${_nomeDe(pai)}',
         opcoes: [
           const Opcao('retangulo', 'Retângulo', 'Só a forma e a cor', 'Básico', Icons.crop_square),
+          const Opcao('circulo', 'Círculo', 'Bola de qualquer cor e tamanho', 'Básico', Icons.circle_outlined),
           Opcao('sprite', 'Sprite', 'Imagem PNG do projeto', 'Básico', Icons.image_outlined, motivo: semProjeto),
           const Opcao('jogador', 'Jogador', 'Anda pelas setas, WASD ou toque', 'Personagens', Icons.person,
               cor: Color(0xFF57B3F5)),
@@ -2314,7 +2404,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if ((e.buttons & kPrimaryButton) != 0 && !previa) {
       final p = _mundo(e.localPosition);
       try {
-        final id = ed.escolher(p.dx, p.dy);
+        final id = _escolher(p);
         if (_mod) {
           // Ctrl/Shift+clique alterna a seleção; no vazio, não perde a seleção atual
           if (id != null) {
@@ -2390,7 +2480,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (c != null && q != null && (c.width > 2 || c.height > 2)) {
         final ids = <int>[
           for (var i = 0; i < q.n; i++)
-            if (c.overlaps(Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)))) q.id(i)
+            if (c.overlaps(Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i))) && !_trancado(q.id(i))) q.id(i)
         ];
         extras.clear();
         sel = ids.isEmpty ? null : ids.last;
@@ -2426,7 +2516,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
-  void _zoomBotao(double fator) => _zoomSuave(Offset(_caixa.width / 2, _caixa.height / 2), fator);
+  /// Os botões + e − mexem na tela que está aberta: o mapa ou o modo UI.
+  void _zoomBotao(double fator) {
+    if (_naUi) {
+      setState(() => vpUi.zoomEm(vpUi.caixa.center(Offset.zero), fator));
+    } else {
+      _zoomSuave(Offset(_caixa.width / 2, _caixa.height / 2), fator);
+    }
+  }
+
+  bool get _naUi => modoUI && !previa;
 
   // ---------- interface ----------
 
@@ -2843,6 +2942,25 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ),
         if (filhosDiretos > 0 && recolhidos.contains(id))
           Text('+$filhosDiretos', style: mono(10, Cores.fraco)),
+        if (!previa && (filhosDiretos > 0 || travados.contains(id)))
+          Tooltip(
+            message: travados.contains(id)
+                ? 'Trancado: só se escolhe por esta lista'
+                : 'Trancar: o clique no mapa passa por ele e pelos filhos',
+            // já no toque: a linha espera pelo duplo clique e um toque normal chegaria atrasado
+            child: Listener(
+              key: ValueKey('cadeado-$id'),
+              behavior: HitTestBehavior.opaque,
+              onPointerDown: (e) {
+                if (e.buttons & kPrimaryButton != 0) _alternarCadeado(id);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Icon(travados.contains(id) ? Icons.lock : Icons.lock_open,
+                    size: 14, color: travados.contains(id) ? Cores.acento : Cores.fraco),
+              ),
+            ),
+          ),
       ]),
     );
     final alvo = DragTarget<int>(
@@ -3004,6 +3122,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         imagens: imagens,
         mapas: mapas,
         decor: decor,
+        aparencias: aparencias,
         porY: porY,
         guia: _pintura && !soMapa ? _guiaPintura() : null,
       );
@@ -3075,7 +3194,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   static const _nomesDasSecoes = {
     'Transform': ('Posição', Icons.control_camera),
     'Sprite': ('Imagem', Icons.image_outlined),
-    'Retângulo': ('Tamanho e cor', Icons.palette_outlined),
+    'Retângulo': ('Tamanho', Icons.aspect_ratio),
+    'Aparência': ('Aparência', Icons.palette_outlined),
     'Velocidade': ('Velocidade', Icons.speed),
     'Componentes': ('Recursos', Icons.extension_outlined),
   };
@@ -3142,36 +3262,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
           CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
         ),
-        Row(children: [
-          Expanded(child: CampoNum(key: ValueKey('r$s'), rotulo: 'r', valor: p.r.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, v.round(), p.g, p.b)))),
-          const SizedBox(width: 6),
-          Expanded(child: CampoNum(key: ValueKey('g$s'), rotulo: 'g', valor: p.g.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, v.round(), p.b)))),
-          const SizedBox(width: 6),
-          Expanded(child: CampoNum(key: ValueKey('b$s'), rotulo: 'b', valor: p.b.toDouble(), inteiro: true, min: 0, max: 255, habilitado: habil, onValor: (v) => _tentar(() => ed.cor(s, p.r, p.g, v.round())))),
-        ]),
-        const SizedBox(height: 4),
-        Wrap(spacing: 6, runSpacing: 6, children: [
-          Container(
-            width: 44,
-            height: 22,
-            decoration: BoxDecoration(
-                color: Color.fromARGB(255, p.r, p.g, p.b),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: Cores.texto)),
-          ),
-          for (final c in const [0xFF57B3F5, 0xFF6FBF73, 0xFFE05C50, 0xFFFFD640, 0xFFA9815A, 0xFF9678DC, 0xFFFFFFFF, 0xFF30343E])
-            GestureDetector(
-              key: ValueKey('cor-$c'),
-              onTap: habil ? () => _tentar(() => ed.cor(s, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF), nomesTambem: true) : null,
-              child: Container(
-                width: 22,
-                height: 22,
-                decoration: BoxDecoration(color: Color(c), borderRadius: BorderRadius.circular(6)),
-              ),
-            ),
-        ]),
         ]),
         ..._dobravel('Sprite', _blocoSprite(s, habil)),
+        ..._dobravel('Aparência', _blocoAparencia(s, p, habil)),
         ..._dobravel('Velocidade', [
         _secao('Velocidade'),
         _par(
@@ -3362,10 +3455,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           GestureDetector(
             key: const ValueKey('enquadrar'),
             behavior: HitTestBehavior.opaque,
-            onTap: _enquadrar,
+            onTap: () => _naUi ? vpUi.aoEnquadrar?.call() : _enquadrar(),
             child: SizedBox(
               width: 46,
-              child: Text('${(vp.zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
+              child: Text('${((_naUi ? vpUi : vp).zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
             ),
           ),
           Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),

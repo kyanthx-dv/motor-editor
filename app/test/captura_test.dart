@@ -33,6 +33,7 @@ void main() {
       ]);
       await _fonte('MaterialIcons', ['$raiz/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
       await _fonte('VeyraTexto', ['fonts/LiberationSans-Bold.ttf']);
+      await _fonte('VeyraTextoNormal', ['fonts/LiberationSans-Regular.ttf']);
       await _fonte('Consolas', ['$sistema/dejavu/DejaVuSansMono.ttf', '$sistema/dejavu/DejaVuSansMono-Bold.ttf']);
     });
 
@@ -71,7 +72,13 @@ void main() {
       await t.pumpAndSettle();
     }
     await foto('4-objeto-selecionado');
-    await t.tap(find.byKey(const ValueKey('adicionar-recurso')));
+    final inspetor = find.ancestor(of: find.text('POSIÇÃO'), matching: find.byType(Scrollable)).first;
+    final recurso = find.byKey(const ValueKey('adicionar-recurso'));
+    for (var i = 0; i < 6 && recurso.hitTestable().evaluate().isEmpty; i++) {
+      await t.dragFrom(t.getCenter(inspetor), const Offset(0, -150));
+      await t.pumpAndSettle();
+    }
+    await t.tap(recurso);
     await t.pumpAndSettle();
     await foto('4b-adicionar-recurso');
     await t.tapAt(const Offset(10, 700));

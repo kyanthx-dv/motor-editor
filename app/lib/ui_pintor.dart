@@ -13,7 +13,13 @@ import 'vista.dart';
 const familiaPadrao = 'VeyraTexto';
 
 /// Família com que uma fonte do projeto é registrada no editor.
-String familiaDe(String arquivo) => arquivo == fontePadrao ? familiaPadrao : 'ui:$arquivo';
+String familiaDe(String arquivo) => switch (estiloDaLetra(arquivo)) {
+      (true, false) => familiaPadrao,
+      (false, false) => '${familiaPadrao}Normal',
+      (false, true) => '${familiaPadrao}Italico',
+      (true, true) => '${familiaPadrao}NegritoItalico',
+      null => 'ui:$arquivo',
+    };
 
 Color corDe(Object? c, [Color padrao = Colors.white]) => c is List && c.length == 3 && c.every((v) => v is num)
     ? Color.fromARGB(255, (c[0] as num).round().clamp(0, 255), (c[1] as num).round().clamp(0, 255), (c[2] as num).round().clamp(0, 255))
@@ -58,13 +64,24 @@ class DesenhoUi {
     if (r.width <= 0 || r.height <= 0) return;
     final raio = numero(est['raio']);
     final s = est['sombra'];
-    if (s is Json) {
-      canvas.drawRRect(
-        _forma(r.shift(Offset(numero(s['x']), numero(s['y'], 4))), raio),
-        Paint()..color = corDe(s['cor'], Colors.black).withValues(alpha: opac * numero(s['alfa'], 0.5)),
-      );
-    }
     final im = est['imagem'];
+    if (s is Json) {
+      final onde = r.shift(Offset(numero(s['x']), numero(s['y'], 4)));
+      final cor = corDe(s['cor'], Colors.black);
+      for (final (d, alfa) in camadasDaSombra(numero(s['suave']), opac * numero(s['alfa'], 0.5))) {
+        final q = onde.inflate(d);
+        if (q.width < 1 || q.height < 1) continue;
+        if (im is Json) {
+          // a sombra de uma imagem é a silhueta dela
+          if (imagens[im['arquivo']] == null) continue;
+          final f = im['fatias'];
+          final maior = f is num ? f.toDouble() : (f is List ? f.fold<double>(0, (m, v) => math.max(m, numero(v))) : 0.0);
+          _imagem({...im, 'alfa': 1, if (maior > 0) 'canto': math.max(1, numero(im['canto'], maior) + d).round()}, q, alfa, silhueta: cor);
+        } else {
+          canvas.drawRRect(_forma(q, math.max(0, raio + d)), Paint()..color = cor.withValues(alpha: alfa));
+        }
+      }
+    }
     if (im is Json) {
       _imagem(im, r, opac);
       return;
@@ -101,7 +118,7 @@ class DesenhoUi {
     }
   }
 
-  void _imagem(Json im, Rect r, double opac) {
+  void _imagem(Json im, Rect r, double opac, {Color? silhueta}) {
     final img = imagens[im['arquivo']];
     if (img == null) {
       // ainda lendo ou não existe: um X no lugar
@@ -116,8 +133,14 @@ class DesenhoUi {
       return;
     }
     final p = Paint()
-      ..filterQuality = FilterQuality.none
-      ..color = Colors.white.withValues(alpha: opac);
+      ..filterQuality = imagemPronta(im['arquivo']) ? FilterQuality.medium : FilterQuality.none
+      ..isAntiAlias = false
+      ..color = Colors.white.withValues(alpha: (opac * numero(im['alfa'], 1)).clamp(0, 1).toDouble());
+    if (silhueta != null) {
+      p.colorFilter = ColorFilter.mode(silhueta, BlendMode.srcIn);
+    } else if (im['cor'] != null) {
+      p.colorFilter = ColorFilter.mode(corDe(im['cor']), BlendMode.modulate);
+    }
     final iw = img.width.toDouble(), ih = img.height.toDouble();
     final f = im['fatias'];
     final l = f is num ? [f, f, f, f] : (f is List && f.length == 4 ? f : null);
@@ -128,7 +151,9 @@ class DesenhoUi {
     // 9-slice: cantos inteiros, o resto estica.
     final e = numero(l[0]), t = numero(l[1]), d = numero(l[2]), b = numero(l[3]);
     final sx = [0.0, e, math.max(e, iw - d), iw], sy = [0.0, t, math.max(t, ih - b), ih];
-    final k = math.min(1.0, math.min(r.width / math.max(1, e + d), r.height / math.max(1, t + b)));
+    final maior = [e, t, d, b].reduce(math.max);
+    final canto = im['canto'] is num && maior > 0 ? numero(im['canto']) / maior : 1.0;
+    final k = math.min(canto, math.min(r.width / math.max(1, e + d), r.height / math.max(1, t + b)));
     final dx = [r.left, r.left + e * k, r.right - d * k, r.right], dy = [r.top, r.top + t * k, r.bottom - b * k, r.bottom];
     for (var i = 0; i < 3; i++) {
       for (var j = 0; j < 3; j++) {
@@ -174,7 +199,11 @@ class DesenhoUi {
       case 'imagem':
         forma({
           ...est,
-          'imagem': {'arquivo': e['arquivo'], if (e['fatias'] != null) 'fatias': e['fatias']}
+          'imagem': {
+            'arquivo': e['arquivo'],
+            for (final k in const ['fatias', 'canto', 'cor'])
+              if (e[k] != null) k: e[k]
+          }
         }, caixa, opac);
       case 'barra':
         forma(est, caixa, opac);
@@ -257,7 +286,7 @@ class DesenhoUi {
   void _joystick(Json e, Json est, Rect c, double opac) {
     forma(est, c, opac);
     final d = math.min(c.width, c.height);
-    if (est['cor'] == null && est['borda'] == null) {
+    if (est['cor'] == null && est['borda'] == null && est['imagem'] == null) {
       forma({
         'cor': [150, 150, 160],
         'raio': d / 2,
@@ -268,6 +297,7 @@ class DesenhoUi {
       }, Rect.fromCenter(center: c.center, width: d, height: d), opac * 0.4);
     }
     final k = d * 0.45;
+    if (e['bola'] is Json) return _imagem(e['bola'] as Json, Rect.fromCenter(center: c.center, width: k, height: k), opac);
     forma({'cor': e['cor_botao'] ?? const [255, 255, 255], 'raio': k / 2}, Rect.fromCenter(center: c.center, width: k, height: k), opac * 0.85);
   }
 

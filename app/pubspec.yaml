@@ -18,8 +18,20 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # As mesmas imagens brancas do player (motor/*.png): o CI confere que são iguais.
+    - motor/
   fonts:
     # A mesma fonte padrão do player (motor/padrao.ttf): o modo UI mostra o texto como no jogo.
     - family: VeyraTexto
       fonts:
         - asset: fonts/LiberationSans-Bold.ttf
+    - family: VeyraTextoNormal
+      fonts:
+        - asset: fonts/LiberationSans-Regular.ttf
+    - family: VeyraTextoItalico
+      fonts:
+        - asset: fonts/LiberationSans-Italic.ttf
+    - family: VeyraTextoNegritoItalico
+      fonts:
+        - asset: fonts/LiberationSans-BoldItalic.ttf

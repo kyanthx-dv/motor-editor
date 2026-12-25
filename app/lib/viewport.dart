@@ -4,9 +4,11 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'aparencia.dart';
 import 'ffi.dart';
 import 'mapa.dart';
 import 'tema.dart';
+import 'ui_modelo.dart';
 import 'vista.dart';
 
 class PintorViewport extends CustomPainter {
@@ -23,6 +25,7 @@ class PintorViewport extends CustomPainter {
     this.imagens = const {},
     this.mapas = const {},
     this.decor = const {},
+    this.aparencias = const {},
     this.porY = false,
     this.guia,
   });
@@ -41,6 +44,9 @@ class PintorViewport extends CustomPainter {
   final Map<int, MapaTiles> mapas;
   final Map<int, InfoSprite> decor;
   final bool porY;
+
+  /// Componente `Aparencia` por id de entidade: imagem, cor, giro e opacidade.
+  final Map<int, Json> aparencias;
 
   /// Pintura do mapa: área do mapa e célula sob o mouse.
   final (Rect, Rect?)? guia;
@@ -114,6 +120,19 @@ class PintorViewport extends CustomPainter {
         final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
         final sp = sprites[id] ?? decor[id];
         final img = sp == null ? null : imagens[sp.arquivo];
+        final ap = aparencias[id];
+        if (ap != null) {
+          final arquivo = sp?.arquivo ?? (ap['imagem'] as String?);
+          final fonte = arquivo == null ? null : imagens[arquivo];
+          desenharAparencia(canvas, r, ap,
+              img: fonte,
+              recorte: sp == null || fonte == null ? null : _quadroDe(fonte, sp),
+              base: sp != null && fonte != null ? null : [q.r(i), q.g(i), q.b(i)],
+              flipX: sp?.flipX ?? false,
+              flipY: sp?.flipY ?? false,
+              suave: imagemPronta(arquivo));
+          continue;
+        }
         if (sp != null && img != null) {
           _imagem(canvas, img, r, sp);
           continue;
@@ -218,6 +237,14 @@ class PintorViewport extends CustomPainter {
     }
   }
 
+  /// Folha de sprites: mostra o primeiro quadro (o player anima pelos componentes Animacao).
+  static Rect _quadroDe(ui.Image img, InfoSprite sp) => Rect.fromLTWH(
+        0,
+        0,
+        sp.quadro == null ? img.width.toDouble() : sp.quadro!.$1.clamp(1, img.width).toDouble(),
+        sp.quadro == null ? img.height.toDouble() : sp.quadro!.$2.clamp(1, img.height).toDouble(),
+      );
+
   /// Imagem esticada na caixa (já com tamanho x escala), com os espelhamentos do `Sprite`. Sem suavização: pixel art.
   void _imagem(Canvas canvas, ui.Image img, Rect r, InfoSprite sp) {
     canvas.save();
@@ -225,13 +252,7 @@ class PintorViewport extends CustomPainter {
     canvas.scale(sp.flipX ? -1 : 1, sp.flipY ? -1 : 1);
     canvas.drawImageRect(
       img,
-      // Folha de sprites: mostra o primeiro quadro (o player anima pelos componentes Animacao).
-      Rect.fromLTWH(
-        0,
-        0,
-        sp.quadro == null ? img.width.toDouble() : sp.quadro!.$1.clamp(1, img.width).toDouble(),
-        sp.quadro == null ? img.height.toDouble() : sp.quadro!.$2.clamp(1, img.height).toDouble(),
-      ),
+      _quadroDe(img, sp),
       Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height),
       Paint()
         ..filterQuality = FilterQuality.none

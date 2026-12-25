@@ -74,7 +74,7 @@ void main() {
     }
     final ids = m.ids;
     expect(ids, containsAll(['botao', 'botao_2', 'analogico_2']));
-    expect(ids.length, tiposUi.length * 2);
+    expect(ids.length, tiposUi.length * 2 + 2); // cada botão traz o texto como filho
     expect(m.vars.keys, containsAll(['pontos', 'analogico_forca', 'joystick_angulo', 'barra_valor', 'barra_2_valor']));
     expect(el(m, 'joystick')['mover'], isTrue);
     expect(el(m, 'analogico')['mover'], isFalse);
@@ -172,5 +172,83 @@ void main() {
     expect(m.em([0])!['ancora'], 'base_esq');
     expect(m.acaoDe(m.em([1])!), const AcaoToque('entrada', 'acao'));
     expect(ModeloUi({}).joystickAutomatico, isTrue);
+  });
+
+  test('trocar a imagem do fundo guarda a cor e os cantos', () {
+    final m = ModeloUi({'controles': []});
+    final b = m.novo('botao');
+    expect(ModeloUi.imagemDe(b), 'motor/arredondado.png');
+    ModeloUi.porImagem(b, null);
+    expect(b['estilo'], {'cor': [58, 96, 190], 'raio': 12});
+    expect(b['hover'], {'cor': [76, 116, 214]});
+    ModeloUi.porImagem(b, 'motor/arredondado.png');
+    expect(b, {...m.novo('botao'), 'id': b['id']});
+    // Um PNG colorido não fica pintado com a cor de antes, nem no hover.
+    ModeloUi.porImagem(b, 'ui/botao.png');
+    expect(b['estilo']['imagem'], {'arquivo': 'ui/botao.png'});
+    expect(b.containsKey('hover'), false);
+    ModeloUi.porImagem(b, 'motor/circulo.png');
+    expect(b['estilo']['imagem'], {'arquivo': 'motor/circulo.png'});
+  });
+
+  test('o texto do botão é um filho; o antigo pode ser separado', () {
+    final m = ModeloUi({'controles': []});
+    final b = m.novo('botao');
+    expect(ModeloUi.textoDe(b)!['texto'], 'Botão');
+    final velho = <String, dynamic>{'id': 'ok', 'tipo': 'botao', 'texto': 'OK', 'cor_texto': [1, 2, 3], 'tamanho': 18, 'fonte': fontePadrao};
+    m.inserir(velho, const []);
+    expect(identical(ModeloUi.textoDe(velho), velho), true);
+    m.separarTexto(velho);
+    expect(velho, {
+      'id': 'ok',
+      'tipo': 'botao',
+      'filhos': [
+        {'id': 'ok_texto', 'tipo': 'texto', 'texto': 'OK', 'ancora': 'centro', 'fonte': fontePadrao, 'tamanho': 18, 'cor': [1, 2, 3]}
+      ]
+    });
+  });
+
+  test('cadeado vale para os filhos, acompanha o nome e some da cena vazio', () {
+    final original = <String, dynamic>{
+      'controles': [],
+      'interface': [
+        {'id': 'p', 'tipo': 'painel', 'w': 50, 'h': 50, 'filhos': [
+          {'id': 't', 'tipo': 'texto', 'texto': 'a'}
+        ]}
+      ]
+    };
+    final m = ModeloUi(original);
+    m.alternarCadeado(el(m, 'p'));
+    expect((m.trancado([0]), m.trancado([0, 0])), (true, true));
+    m.renomear(el(m, 'p'), 'caixa');
+    expect(m.travado(el(m, 'caixa')), true);
+    m.alternarCadeado(el(m, 'caixa'));
+    expect(m.estado.containsKey('editor'), false);
+  });
+
+  test('agrupar não tira o elemento do lugar', () {
+    final m = ModeloUi({'controles': [], 'interface': [{'id': 'x', 'tipo': 'painel', 'ancora': 'centro', 'x': 30, 'w': 100, 'h': 40}]});
+    final antes = dispor(m.raiz, 800, 450, medir).single;
+    m.agrupar([0], antes.caixa, antes.pai);
+    final d = dispor(m.raiz, 800, 450, medir);
+    expect(d.length, 2);
+    expect((d[1].caixa.x, d[1].caixa.y, d[1].caixa.w), (antes.caixa.x, antes.caixa.y, 100));
+    expect(d[0].caixa.x, antes.caixa.x - 12);
+  });
+
+  test('só no PC ou só no celular', () {
+    final l = [
+      {'tipo': 'painel', 'w': 5, 'h': 5, 'so_em': 'celular'},
+      {'tipo': 'painel', 'w': 5, 'h': 5, 'so_em': 'pc'},
+    ];
+    expect(dispor(l, 800, 450, medir).length, 2);
+    expect(dispor(l, 800, 450, medir, celular: true).single.el['so_em'], 'celular');
+    expect(dispor(l, 800, 450, medir, celular: false).single.el['so_em'], 'pc');
+  });
+
+  test('sombra suave soma a força pedida', () {
+    expect(camadasDaSombra(0, 0.4), [(0, 0.4)]);
+    final soma = 1 - camadasDaSombra(8, 0.5).fold<double>(1, (f, c) => f * (1 - c.$2));
+    expect((soma - 0.5).abs() < 0.01, true);
   });
 }

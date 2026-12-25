@@ -34,11 +34,36 @@ const _iconesUi = <String, IconData>{
 };
 
 /// Aparelhos para conferir a interface: rótulo e proporção deitada (`null` = a tela base do jogo).
-const _aparelhos = <(String, double?)>[
-  ('Tela base', null),
-  ('Celular 20:9', 20 / 9),
-  ('Celular 16:9', 16 / 9),
-  ('Tablet 4:3', 4 / 3),
+/// O último diz se é celular: some o que é só do outro aparelho.
+const _aparelhos = <(String, double?, bool?)>[
+  ('Tela base', null, null),
+  ('PC 16:9', 16 / 9, false),
+  ('Celular 20:9', 20 / 9, true),
+  ('Celular 16:9', 16 / 9, true),
+  ('Tablet 4:3', 4 / 3, true),
+];
+
+/// Atalhos do modo UI, como aparecem na ajuda.
+const atalhosUi = <(String, String)>[
+  ('Arrastar', 'Move; os cantos mudam o tamanho (Alt solta do encaixe, Shift mantém a proporção)'),
+  ('Clique duplo', 'Escolhe o filho'),
+  ('Setas', 'Move 1 pixel (Shift: 10)'),
+  ('Tab', 'Próximo elemento (Shift: anterior)'),
+  ('Enter', 'Entra no primeiro filho'),
+  ('Esc', 'Volta para o pai; de novo, solta a seleção'),
+  ('F2', 'Muda o nome'),
+  ('Ctrl+D', 'Duplica'),
+  ('Ctrl+C / X / V', 'Copia, recorta e cola'),
+  ('Ctrl+G', 'Põe dentro de um painel novo'),
+  ('Ctrl+B / Ctrl+I', 'Negrito e itálico'),
+  ('[ e ]', 'Leva para trás e traz para a frente'),
+  ('H', 'Esconde ou mostra'),
+  ('L', 'Tranca ou destranca'),
+  ('Delete', 'Apaga'),
+  ('Ctrl+Z / Ctrl+Y', 'Desfaz e refaz'),
+  ('Ctrl+S', 'Salva'),
+  ('Home', 'Mostra a tela toda'),
+  ('F5', 'Joga'),
 ];
 
 /// A tela do jogo no aparelho: a base cresce no lado que sobrar (como o player faz no celular).
@@ -79,6 +104,7 @@ class EditorUi extends StatefulWidget {
     this.desfazer,
     this.refazer,
     this.salvar,
+    this.aoMudarVista,
     this.larguraEsquerda = 230,
     this.larguraDireita = 280,
   });
@@ -104,6 +130,9 @@ class EditorUi extends StatefulWidget {
   /// Escolhe (ou importa) um PNG do projeto; devolve o caminho em `assets/`.
   final Future<String?> Function() pedirImagem;
   final VoidCallback? desfazer, refazer, salvar;
+
+  /// O zoom ou a posição mudou (a barra de baixo mostra o zoom).
+  final VoidCallback? aoMudarVista;
   final double larguraEsquerda, larguraDireita;
 
   @override
@@ -113,7 +142,9 @@ class EditorUi extends StatefulWidget {
 class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin {
   late ModeloUi _m = ModeloUi(widget.estado);
   List<int>? _sel, _sobre;
-  double? _aspecto;
+  int _aparelho = 0;
+  double? get _aspecto => _aparelhos[_aparelho].$2;
+  bool? get _celular => _aparelhos[_aparelho].$3;
   bool _verBase = true, _encaixe = true, _ancoraAuto = true;
   List<Disposto> _itens = const [];
   List<(bool, double)> _linhas = const [];
@@ -130,7 +161,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   Offset _ondeTocou = Offset.zero;
 
   final FocusNode _foco = FocusNode();
-  final Set<String> _fontesLidas = {fontePadrao};
+  final Set<String> _fontesLidas = {...letrasPadrao.values};
   static Json? _copiado;
 
   late final AnimationController _anima = AnimationController(vsync: this)
@@ -185,7 +216,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       });
 
   List<Disposto> _dispor(List<Object?> raiz, {bool ocultos = false}) =>
-      dispor(raiz, _tela.width, _tela.height, (e) => medirTexto(e, _m.vars), comOcultos: ocultos);
+      dispor(raiz, _tela.width, _tela.height, (e) => medirTexto(e, _m.vars), comOcultos: ocultos, celular: _celular);
 
   /// Pede ao editor as imagens e registra as fontes que a interface usa.
   void _carregarUsados(List<Object?> l) {
@@ -197,6 +228,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       if (e is! Json) continue;
       imagem(e['icone']);
       if (e['tipo'] == 'imagem') imagem(e['arquivo']);
+      if (e['bola'] is Json) imagem((e['bola'] as Json)['arquivo']);
       for (final k in ['estilo', 'hover', 'pressionado']) {
         final s = e[k];
         if (s is Json && s['imagem'] is Json) imagem((s['imagem'] as Json)['arquivo']);
@@ -294,6 +326,97 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     widget.avisar('Copiado: ${_rotuloDe(e)}. Ctrl+V cola em qualquer interface.');
   }
 
+  void _recortar() {
+    if (_el == null) return;
+    _copiar();
+    _apagar();
+  }
+
+  void _agrupar() {
+    final d = _disposto(_sel);
+    if (d == null) return;
+    if (d.fila != null) return widget.avisar('O painel arruma os filhos em ${d.fila}: tire-o de lá antes de agrupar.', erro: true);
+    _mudar(() {
+      final c = _m.agrupar(d.caminho, d.caixa, d.pai);
+      c == null ? widget.avisar('Não cabe: no máximo $maxNiveis níveis.', erro: true) : _sel = c;
+    });
+  }
+
+  void _cadeado(List<int> c) {
+    final e = _m.em(c);
+    if (e != null) _mudar(() => _m.alternarCadeado(e));
+  }
+
+  void _esconder() {
+    final e = _el;
+    if (e != null) _mudar(() => aparece(e) ? e['visivel'] = false : e.remove('visivel'));
+  }
+
+  /// Anda entre os irmãos, na ordem da lista à esquerda.
+  void _vizinho(int d) {
+    final s = _sel;
+    final n = s == null || s.length == 1 ? _m.raiz.length : ((_m.em(s.sublist(0, s.length - 1))?['filhos'] as List?)?.length ?? 0);
+    if (n == 0) return;
+    if (s == null) return _escolher([n - 1]);
+    _escolher([...s.sublist(0, s.length - 1), (s.last - d) % n]);
+  }
+
+  void _entrar() {
+    final f = _el?['filhos'];
+    if (f is List && f.isNotEmpty && _el!['tipo'] != 'lista') _escolher([..._sel!, f.length - 1]);
+  }
+
+  Future<void> _renomearSel() async {
+    final e = _el;
+    if (e == null) return;
+    final n = await _pedirNome('Nome do elemento', '', '${e['id'] ?? ''}');
+    if (n == null || !mounted) return;
+    _mudar(() {
+      if (!_m.renomear(e, n)) widget.avisar('Já existe um elemento "${n.trim()}".', erro: true);
+    });
+  }
+
+  /// Negrito ou itálico nas letras do elemento (ou do texto dentro dele).
+  void _letra({bool negrito = false, bool italico = false}) {
+    final e = _el;
+    final t = e == null ? null : ModeloUi.textoDe(e);
+    if (t == null) return;
+    final agora = estiloDaLetra(t['fonte']);
+    if (agora == null) {
+      widget.avisar('Negrito e itálico valem na letra Padrão. Noutra fonte, importe o arquivo dela em negrito.');
+      return;
+    }
+    _mudar(() => t['fonte'] = letrasPadrao[(agora.$1 != negrito, agora.$2 != italico)]!);
+  }
+
+  void _verAtalhos() => showDialog<void>(
+        context: context,
+        builder: (c) => Dialog(
+          backgroundColor: Cores.painel,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Cores.linha)),
+          child: Container(
+            width: 460,
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('Atalhos do modo UI', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 10),
+                for (final a in atalhosUi)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 3),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 124, child: Text(a.$1, style: mono(11.5, Cores.acento))),
+                      Expanded(child: Text(a.$2, style: const TextStyle(fontSize: 12))),
+                    ]),
+                  ),
+                const SizedBox(height: 12),
+                Align(alignment: Alignment.centerRight, child: Botao('Fechar', onPressed: () => Navigator.of(c).pop())),
+              ]),
+            ),
+          ),
+        ),
+      );
+
   void _colar() {
     final c = _copiado;
     if (c == null) return;
@@ -338,7 +461,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   Offset _naInterface(Offset local) => widget.vp.mundo(local) - _origem;
 
   Disposto? _sob(Offset p) => _itens.reversed
-      .where((i) => i.caixa.contem(p.dx, p.dy) && (i.recorte?.contem(p.dx, p.dy) ?? true))
+      .where((i) => i.caixa.contem(p.dx, p.dy) && (i.recorte?.contem(p.dx, p.dy) ?? true) && !_m.trancado(i.caminho))
       .firstOrNull;
 
   /// O que um clique escolhe: o elemento de fora; com clique duplo, um nível mais para dentro.
@@ -367,7 +490,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final p = _naInterface(e.localPosition);
     _ini = p;
     final atual = _disposto(_sel);
-    if (atual != null) {
+    if (atual != null && !_m.trancado(atual.caminho)) {
       final r = widget.vp.tela(_origem + Offset(atual.caixa.x, atual.caixa.y)) & Size(atual.caixa.w, atual.caixa.h) * widget.vp.zoom;
       for (final a in alcas) {
         if ((e.localPosition - Offset(r.left + a.$1 * r.width, r.top + a.$2 * r.height)).distance <= 9) {
@@ -485,6 +608,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   void _roda(PointerSignalEvent e) {
     if (e is! PointerScrollEvent) return;
     setState(() => widget.vp.zoomEm(e.localPosition, VistaViewport.fatorDaRoda(e.scrollDelta.dy)));
+    widget.aoMudarVista?.call();
   }
 
   void _enquadrar() {
@@ -494,6 +618,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       widget.vp.enquadrar(_caixa, z.width, z.height, margem: 36);
       widget.vp.deslocar(-_origem * widget.vp.zoom);
     });
+    widget.aoMudarVista?.call();
   }
 
   Future<void> _menuDoElemento(Offset local, Offset global) async {
@@ -526,16 +651,19 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       position: RelativeRect.fromLTRB(p.dx, p.dy, base.size.width - p.dx, base.size.height - p.dy),
       items: [
         item('criar', 'Criar elemento aqui…', Icons.add),
-        if (painel) item('dentro', 'Criar dentro deste painel…', Icons.add_box_outlined),
+        if (painel) item('dentro', 'Criar filho…', Icons.add_box_outlined),
         if (e != null) ...[
           item('duplicar', 'Duplicar', Icons.copy_all_outlined, atalho: 'Ctrl+D'),
           item('copiar', 'Copiar', Icons.copy, atalho: 'Ctrl+C'),
+          item('recortar', 'Recortar', Icons.content_cut, atalho: 'Ctrl+X'),
         ],
         item('colar', 'Colar', Icons.paste, ativo: _copiado != null, atalho: 'Ctrl+V'),
         if (e != null) ...[
-          item('frente', 'Trazer para a frente', Icons.flip_to_front),
-          item('tras', 'Levar para trás', Icons.flip_to_back),
-          if (_sel!.length > 1) item('soltar', 'Tirar do painel', Icons.logout),
+          item('frente', 'Trazer para a frente', Icons.flip_to_front, atalho: ']'),
+          item('tras', 'Levar para trás', Icons.flip_to_back, atalho: '['),
+          item('agrupar', 'Pôr num painel novo', Icons.select_all, atalho: 'Ctrl+G'),
+          item('cadeado', _m.travado(e) ? 'Destrancar' : 'Trancar', _m.travado(e) ? Icons.lock_open : Icons.lock_outline, atalho: 'L'),
+          if (_sel!.length > 1) item('soltar', 'Tirar do pai', Icons.logout),
           item('codigo', 'Ver código (JSON)…', Icons.data_object),
           item('apagar', 'Apagar', Icons.delete_outline, atalho: 'Delete'),
         ],
@@ -552,6 +680,12 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         _duplicar();
       case 'copiar':
         _copiar();
+      case 'recortar':
+        _recortar();
+      case 'agrupar':
+        _agrupar();
+      case 'cadeado':
+        _cadeado(s!);
       case 'colar':
         _colar();
       case 'frente':
@@ -630,12 +764,13 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
               () => setState(() => _ancoraAuto = !_ancoraAuto), 'ui-ancora'),
           if (_m.atual != null)
             chave(Icons.layers_outlined, 'Mostrar atrás a interface que fica sempre na tela', _verBase, () => setState(() => _verBase = !_verBase), 'ui-base'),
+          BotaoIcone(Icons.keyboard_outlined, key: const ValueKey('ui-atalhos'), dica: 'Atalhos do teclado', onPressed: _verAtalhos),
           const SizedBox(width: 12),
-          for (final a in _aparelhos)
+          for (final (n, a) in _aparelhos.indexed)
             Padding(
               padding: const EdgeInsets.only(right: 4),
-              child: Botao(a.$1, ativo: _aspecto == a.$2, onPressed: () {
-                setState(() => _aspecto = a.$2);
+              child: Botao(a.$1, ativo: _aparelho == n, onPressed: () {
+                setState(() => _aparelho = n);
                 _enquadrar();
               }),
             ),
@@ -653,11 +788,15 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   Widget _quadro() => LayoutBuilder(builder: (context, c) {
         _caixa = Size(c.maxWidth, c.maxHeight);
+        widget.vp
+          ..caixa = _caixa
+          ..aoEnquadrar = _enquadrar;
         if (!_enquadrado && !_caixa.isEmpty) {
           _enquadrado = true;
           widget.vp
             ..enquadrar(_caixa, _tela.width, _tela.height, margem: 36)
             ..deslocar(-_origem * widget.vp.zoom);
+          WidgetsBinding.instance.addPostFrameCallback((_) => widget.aoMudarVista?.call());
         }
         _itens = _dispor(_m.raiz, ocultos: true);
         return Listener(
@@ -745,6 +884,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     );
   }
 
+  Widget _botaozinho(String k, IconData i, String dica, Color cor, VoidCallback f) => Tooltip(
+        message: dica,
+        child: GestureDetector(
+          key: ValueKey(k),
+          behavior: HitTestBehavior.opaque,
+          onTap: f,
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5), child: Icon(i, size: 14, color: cor)),
+        ),
+      );
+
   Widget _linhaElemento(List<int> c, Json e) {
     final s = PintorUi.mesmo(_sel, c);
     final linha = Container(
@@ -759,7 +908,17 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
               overflow: TextOverflow.ellipsis,
               style: TextStyle(fontSize: 12.5, color: s ? Cores.acento : (aparece(e) ? Cores.texto : Cores.fraco))),
         ),
+        if (e['so_em'] is String)
+          Tooltip(
+              message: e['so_em'] == 'pc' ? 'Só no PC' : 'Só no celular',
+              child: Icon(e['so_em'] == 'pc' ? Icons.desktop_windows_outlined : Icons.phone_android, size: 13, color: Cores.fraco)),
         if (!aparece(e)) Icon(Icons.visibility_off_outlined, size: 13, color: Cores.fraco),
+        if (s && ModeloUi.aceitaFilhos(e))
+          _botaozinho('ui-filho-${e['id']}', Icons.add, 'Criar filho', Cores.acento, () => _criar(dentro: c)),
+        if ((e['filhos'] is List && (e['filhos'] as List).isNotEmpty) || _m.travado(e))
+          _botaozinho('ui-cadeado-${e['id']}', _m.travado(e) ? Icons.lock : Icons.lock_open,
+              _m.travado(e) ? 'Trancado: só se escolhe por esta lista' : 'Trancar: o clique na tela passa por ele e pelos filhos',
+              _m.travado(e) ? Cores.acento : Cores.fraco, () => _cadeado(c)),
       ]),
     );
     return DragTarget<List<int>>(
@@ -1004,9 +1163,101 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         ]),
       );
 
+  /// Imagem do motor (branca, pintada com qualquer cor), PNG do projeto ou, se [nenhuma], só cor.
+  Widget _figura(String rotulo, String? atual, void Function(String?) f, {String? nenhuma, required String k}) => _escolha(rotulo, atual ?? '', [
+        if (nenhuma != null) ('', nenhuma),
+        ...imagensProntas,
+        if (atual != null && !imagemPronta(atual)) (atual, atual.split('/').last),
+        if (widget.raiz != null) ('+', 'PNG do projeto…'),
+      ], (v) async {
+        var a = v;
+        if (v == '+') {
+          final r = await widget.pedirImagem();
+          if (r == null || !mounted) return;
+          a = r;
+        }
+        if (a != (atual ?? '')) _mudar(() => f(a.isEmpty ? null : a));
+      }, k: k);
+
+  /// Cor, cantos e opacidade de uma imagem (`im` é o mapa que tem `arquivo`).
+  List<Widget> _daImagem(Json im, String k, {bool alfa = true}) {
+    final f = im['fatias'];
+    final pronta = imagemPronta(im['arquivo']);
+    return [
+      CampoCor(
+        key: _k('${k}cor'),
+        rotulo: 'Cor',
+        valor: _corEm(im),
+        vazio: pronta ? 'branco' : 'a do desenho',
+        onValor: (c) => _mudar(() => im['cor'] = c),
+        aoTirar: () => _mudar(() => im.remove('cor')),
+      ),
+      if (!pronta && f is! List)
+        CampoNum(
+            key: _k('${k}fatias'),
+            rotulo: 'Borda fixa',
+            largura: 88,
+            valor: numero(f),
+            inteiro: true,
+            min: 0,
+            max: 512,
+            onValor: (v) => _mudar(() {
+                  if (v < 1) {
+                    im
+                      ..remove('fatias')
+                      ..remove('canto');
+                  } else {
+                    im['fatias'] = redondo(v);
+                  }
+                })),
+      if (f != null)
+        CampoNum(
+            key: _k('${k}canto'),
+            rotulo: 'Cantos',
+            largura: 88,
+            valor: numero(im['canto'], f is num ? f.toDouble() : [for (final x in f as List) numero(x)].fold(0, math.max)),
+            inteiro: true,
+            min: 1,
+            max: 256,
+            onValor: (v) => _mudar(() => im['canto'] = redondo(v))),
+      if (alfa)
+        CampoNum(
+            key: _k('${k}alfa'),
+            rotulo: 'Fundo %',
+            largura: 88,
+            valor: numero(im['alfa'], 1) * 100,
+            inteiro: true,
+            min: 0,
+            max: 100,
+            onValor: (v) => _mudar(() => im['alfa'] = redondo(v / 100))),
+    ];
+  }
+
+  /// Cor do botão com o mouse em cima ou apertado: da imagem, se ele tem uma, ou do fundo.
+  Widget _corDoEstado(String rotulo, Json e, String estado) {
+    if (ModeloUi.imagemDe(e) != null) {
+      final v = e[estado];
+      final im = v is Json ? v['imagem'] : null;
+      return CampoCor(
+        key: _k('$estado-im'),
+        rotulo: rotulo,
+        valor: _corEm(im),
+        vazio: 'igual',
+        onValor: (c) => _mudar(() => _sub(_sub(e, estado), 'imagem')['cor'] = c),
+        aoTirar: () => _mudar(() {
+          (im as Json).remove('cor');
+          if (im.isEmpty) (v as Json).remove('imagem');
+          if ((v as Json).isEmpty) e.remove(estado);
+        }),
+      );
+    }
+    return _corDo(rotulo, e, estado, tirar: true, vazio: 'igual');
+  }
+
   List<Widget> _blocoTexto(Json e, {String chaveCor = 'cor'}) {
     final fontes = _fontes();
-    final f = e['fonte'];
+    final f = estiloDaLetra(e['fonte']) == null ? e['fonte'] : fontePadrao;
+    final est = estiloDaLetra(e['fonte']);
     return [
       _escolha('Letra', f is String ? f : '', [
         (fontePadrao, 'Padrão (lisa)'),
@@ -1014,6 +1265,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         for (final x in fontes) (x, x.split('/').last),
         if (f is String && f != fontePadrao && !fontes.contains(f)) (f, f),
       ], (v) => _mudar(() => v.isEmpty ? e.remove('fonte') : e['fonte'] = v)),
+      if (est != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(children: [
+            SizedBox(width: 88, child: Text('Estilo', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+            BotaoIcone(Icons.format_bold, key: const ValueKey('ui-negrito'), dica: 'Negrito (Ctrl+B)', ativo: est.$1, onPressed: () => _letra(negrito: true)),
+            const SizedBox(width: 6),
+            BotaoIcone(Icons.format_italic, key: const ValueKey('ui-italico'), dica: 'Itálico (Ctrl+I)', ativo: est.$2, onPressed: () => _letra(italico: true)),
+          ]),
+        ),
       if (f is String)
         _num(e, 'tamanho', 'Tamanho', 20, min: 6, max: 200, largura: 88)
       else if (e['tipo'] == 'texto')
@@ -1095,21 +1356,30 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   List<Widget> _blocoTipo(Json e) => switch (e['tipo']) {
         'botao' => [
             _titulo('Botão', Icons.smart_button_outlined),
-            _campoTexto(e),
+            if (ModeloUi.textoDe(e) case final t?) _campoTexto(t),
             _escolha('Forma', e['forma'] == 'circulo' ? 'circulo' : 'retangulo', const [('retangulo', 'Retângulo'), ('circulo', 'Círculo')], (v) {
               _mudar(() {
                 if (v == 'circulo') {
                   e['forma'] = v;
                   if (e['estilo'] is Json) (e['estilo'] as Json).remove('raio');
+                  if (const ['motor/arredondado.png', 'motor/quadrado.png'].contains(ModeloUi.imagemDe(e))) ModeloUi.porImagem(e, 'motor/circulo.png');
                   final l = math.min(numero(e['w'], 60), numero(e['h'], 60));
                   e['w'] = e['h'] = redondo(math.max(l, 60));
                 } else {
                   e.remove('forma');
+                  if (ModeloUi.imagemDe(e) == 'motor/circulo.png') ModeloUi.porImagem(e, 'motor/arredondado.png');
                 }
               });
             }),
             _imagemDe('Ícone', e['icone'] as String?, (a) => a == null ? e.remove('icone') : e['icone'] = a),
-            ..._blocoTexto(e, chaveCor: 'cor_texto'),
+            if (e['texto'] is String) ...[
+              ..._blocoTexto(e, chaveCor: 'cor_texto'),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Botao('Separar o texto num filho', key: const ValueKey('ui-separar'), onPressed: () => _mudar(() => _m.separarTexto(e))),
+              ),
+            ] else if (ModeloUi.textoDe(e) case final t?)
+              ..._blocoTexto(t),
           ],
         'texto' => [
             _titulo('Texto', Icons.title),
@@ -1121,13 +1391,35 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           ],
         'imagem' => [
             _titulo('Imagem', Icons.image_outlined),
-            _imagemDe('Arquivo', e['arquivo'] as String?, (a) => e['arquivo'] = a, tirar: false),
+            _figura('Desenho', e['arquivo'] as String?, (a) {
+              e
+                ..['arquivo'] = a
+                ..remove('fatias')
+                ..remove('canto');
+              if (a == 'motor/arredondado.png') {
+                e
+                  ..['fatias'] = 24
+                  ..['canto'] = 12;
+              }
+            }, k: 'ui-figura'),
+            ..._daImagem(e, 'img', alfa: false),
           ],
         'joystick' => [
             _titulo(_tipoDe(e) == 'joystick' ? 'Joystick' : 'Analógico', Icons.gamepad_outlined),
             _chave('Move o jogador', _tipoDe(e) == 'joystick', (v) => _mudar(() => e['mover'] = v)),
             _num(e, 'zona_morta', 'Folga %', 0.2, min: 0, max: 99, largura: 88, fator: 100),
-            CampoCor(key: _k('bola'), rotulo: 'Cor da bola', valor: _corEm(e, 'cor_botao'), onValor: (c) => _mudar(() => e['cor_botao'] = c), vazio: 'branco'),
+            _figura('Bola', e['bola'] is Json ? (e['bola'] as Json)['arquivo'] as String? : null, (a) {
+              final velha = e['bola'] is Json ? e['bola'] as Json : null;
+              if (a == null) {
+                e.remove('bola');
+              } else {
+                e['bola'] = <String, dynamic>{...?velha, 'arquivo': a};
+              }
+            }, nenhuma: 'Padrão', k: 'ui-bola'),
+            if (e['bola'] is Json)
+              CampoCor(key: _k('bolaim'), rotulo: 'Cor da bola', valor: _corEm(e['bola']), onValor: (c) => _mudar(() => (e['bola'] as Json)['cor'] = c), vazio: 'branco')
+            else
+              CampoCor(key: _k('bola'), rotulo: 'Cor da bola', valor: _corEm(e, 'cor_botao'), onValor: (c) => _mudar(() => e['cor_botao'] = c), vazio: 'branco'),
             if (e['vars'] is Json) ...[
               const SizedBox(height: 4),
               Text('Variáveis para o script', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
@@ -1154,6 +1446,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             }),
             _chave('Começa ligado', _m.vars[e['variavel']] == true, (v) => _mudar(() => _m.vars['${e['variavel']}'] = v)),
             _corDo('Cor ligado', e, 'ligado'),
+            _num(e, 'duracao', 'Desliza (s)', 0, min: 0, max: 5, inteiro: false, largura: 88),
           ],
         'slider' => [
             _titulo('Deslizante', Icons.linear_scale),
@@ -1193,7 +1486,6 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             if (e['layout'] is String)
               _par(_num(e, 'margem', 'Borda', 0, min: 0, max: 1000, largura: 42), _num(e, 'espaco', 'Espaço', 8, min: 0, max: 1000, largura: 46)),
             _chave('Cortar o que passa da caixa', e['recorta'] == true, (v) => _mudar(() => v ? e['recorta'] = true : e.remove('recorta'))),
-            Botao('+ Criar dentro', onPressed: () => _criar(dentro: _sel)),
           ],
         _ => [_dica('Este tipo ("${e['tipo']}") se edita em Ver código.')],
       };
@@ -1265,9 +1557,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final est = e['estilo'] is Json ? e['estilo'] as Json : const <String, dynamic>{};
     final borda = est['borda'];
     final circulo = e['forma'] == 'circulo';
+    final im = est['imagem'] is Json ? est['imagem'] as Json : null;
     return [
       _titulo('Aparência', Icons.palette_outlined),
-      if (e['tipo'] != 'imagem') ...[
+      if (e['tipo'] != 'imagem')
+        _figura('Desenho', im?['arquivo'] as String?, (a) {
+          _estilo(e);
+          ModeloUi.porImagem(e, a);
+        }, nenhuma: 'Só cor', k: 'ui-desenho'),
+      if (im != null) ..._daImagem(im, 'est'),
+      if (e['tipo'] != 'imagem' && im == null) ...[
         _corDo('Cor', e, 'estilo', tirar: e['tipo'] != 'botao' && est['cor2'] == null, vazio: e['tipo'] == 'botao' ? 'padrão' : 'nenhuma'),
         if (est['cor'] != null) _corDo('2ª cor', e, 'estilo', chave: 'cor2', tirar: true, vazio: 'nenhuma'),
         if (est['cor2'] != null)
@@ -1310,23 +1609,26 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                 })),
         if (borda is Json)
           CampoCor(key: _k('corborda'), rotulo: 'Cor da borda', valor: _corEm(borda), onValor: (c) => _mudar(() => _sub(_estilo(e), 'borda')['cor'] = c), vazio: 'branco'),
+      ],
+      if (e['tipo'] != 'imagem')
         _chave('Sombra', est['sombra'] is Json, (v) => _mudar(() {
               final s = _estilo(e);
               if (v) {
-                s['sombra'] = <String, dynamic>{'x': 0, 'y': 4, 'cor': <Object?>[0, 0, 0], 'alfa': 0.4};
+                s['sombra'] = <String, dynamic>{'x': 0, 'y': 4, 'cor': <Object?>[0, 0, 0], 'alfa': 0.4, 'suave': 10};
               } else {
                 s.remove('sombra');
               }
             })),
-        _imagemDe('Imagem', est['imagem'] is Json ? (est['imagem'] as Json)['arquivo'] as String? : null, (a) {
-          final s = _estilo(e);
-          a == null ? s.remove('imagem') : s['imagem'] = <String, dynamic>{'arquivo': a};
-        }),
+      if (est['sombra'] case final Map<String, dynamic> sb when e['tipo'] != 'imagem') ...[
+        _num(sb, 'suave', 'Suave', 0, min: 0, max: 64, largura: 88),
+        _num(sb, 'alfa', 'Força %', 0.5, min: 0, max: 100, largura: 88, fator: 100),
+        _par(_num(sb, 'x', 'Lado', 0, min: -200, max: 200, largura: 40), _num(sb, 'y', 'Baixo', 4, min: -200, max: 200, largura: 40)),
+        CampoCor(key: _k('corsombra'), rotulo: 'Cor', valor: _corEm(sb), onValor: (c) => _mudar(() => sb['cor'] = c), vazio: 'preto'),
       ],
       _num(e, 'opacidade', 'Tudo %', e['tipo'] == 'botao' && e['estilo'] == null ? 0.45 : 1, min: 0, max: 100, largura: 88, fator: 100),
       if (e['tipo'] == 'botao') ...[
-        _corDo('Mouse em cima', e, 'hover', tirar: true, vazio: 'igual'),
-        _corDo('Apertado', e, 'pressionado', tirar: true, vazio: 'igual'),
+        _corDoEstado('Mouse em cima', e, 'hover'),
+        _corDoEstado('Apertado', e, 'pressionado'),
       ],
     ];
   }
@@ -1339,6 +1641,9 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     return [
       _titulo('Mostrar', Icons.visibility_outlined),
       _chave('Visível', aparece(e), (x) => _mudar(() => x ? e.remove('visivel') : e['visivel'] = false)),
+      _escolha('Aparece em', '${e['so_em'] ?? ''}', const [('', 'PC e celular'), ('celular', 'Só no celular'), ('pc', 'Só no PC')],
+          (v) => _mudar(() => v.isEmpty ? e.remove('so_em') : e['so_em'] = v), k: 'ui-so-em'),
+      if (e['so_em'] == 'celular') _dica('Para o ver a jogar no PC, use o botão do celular ao lado de Jogar.'),
       if (complexo)
         _dica('Tem várias condições: edite em Ver código.')
       else ...[
@@ -1456,6 +1761,11 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           }),
         ),
         ..._blocoTipo(e),
+        if (ModeloUi.aceitaFilhos(e))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Botao('+ Criar filho', key: const ValueKey('ui-criar-filho'), onPressed: () => _criar(dentro: _sel)),
+          ),
         if (toca) ..._blocoToque(e),
         ..._blocoPosicao(e, d),
         ..._blocoAparencia(e),
@@ -1486,7 +1796,27 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       const SingleActivator(LogicalKeyboardKey.keyZ, control: true): () => widget.desfazer?.call(),
       const SingleActivator(LogicalKeyboardKey.keyY, control: true): () => widget.refazer?.call(),
       const SingleActivator(LogicalKeyboardKey.home): _enquadrar,
-      const SingleActivator(LogicalKeyboardKey.escape): () => _escolher(null),
+      const SingleActivator(LogicalKeyboardKey.escape): () =>
+          _escolher(_sel == null || _sel!.length == 1 ? null : _sel!.sublist(0, _sel!.length - 1)),
+      const SingleActivator(LogicalKeyboardKey.keyX, control: true): _recortar,
+      const SingleActivator(LogicalKeyboardKey.keyG, control: true): _agrupar,
+      const SingleActivator(LogicalKeyboardKey.keyB, control: true): () => _letra(negrito: true),
+      const SingleActivator(LogicalKeyboardKey.keyI, control: true): () => _letra(italico: true),
+      const SingleActivator(LogicalKeyboardKey.tab): () => _vizinho(1),
+      const SingleActivator(LogicalKeyboardKey.tab, shift: true): () => _vizinho(-1),
+      const SingleActivator(LogicalKeyboardKey.enter): _entrar,
+      const SingleActivator(LogicalKeyboardKey.f2): _renomearSel,
+      const SingleActivator(LogicalKeyboardKey.keyH): _esconder,
+      const SingleActivator(LogicalKeyboardKey.keyL): () {
+        if (_sel != null) _cadeado(_sel!);
+      },
+      // Pelo caractere: em cada teclado o [ e o ] ficam numa tecla diferente.
+      const CharacterActivator(']'): () {
+        if (_sel != null) _mudar(() => _sel = _m.reordenar(_sel!, 1));
+      },
+      const CharacterActivator('['): () {
+        if (_sel != null) _mudar(() => _sel = _m.reordenar(_sel!, -1));
+      },
       for (final (t, dx, dy) in [
         (LogicalKeyboardKey.arrowLeft, -1.0, 0.0),
         (LogicalKeyboardKey.arrowRight, 1.0, 0.0),

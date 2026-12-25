@@ -8,6 +8,31 @@ typedef Json = Map<String, dynamic>;
 /// Fonte lisa que vem dentro do player (tem acentos e não precisa estar em `assets/`).
 const fontePadrao = 'motor/padrao.ttf';
 
+/// As quatro letras lisas do player: (negrito, itálico) -> arquivo.
+const letrasPadrao = <(bool, bool), String>{
+  (true, false): fontePadrao,
+  (false, false): 'motor/padrao-normal.ttf',
+  (false, true): 'motor/padrao-italico.ttf',
+  (true, true): 'motor/padrao-negrito-italico.ttf',
+};
+
+/// (negrito, itálico) de uma letra lisa do player; `null` se é outra fonte.
+(bool, bool)? estiloDaLetra(Object? fonte) => letrasPadrao.entries.where((l) => l.value == fonte).firstOrNull?.key;
+
+/// Imagens brancas que vêm dentro do player (não precisam estar em `assets/`): tomam a cor que o dev escolher.
+const imagensProntas = <(String, String)>[
+  ('motor/quadrado.png', 'Quadrado'),
+  ('motor/arredondado.png', 'Cantos redondos'),
+  ('motor/circulo.png', 'Círculo'),
+  ('motor/bola.png', 'Bola'),
+  ('motor/aro.png', 'Aro'),
+];
+bool imagemPronta(Object? arquivo) => imagensProntas.any((i) => i.$1 == arquivo);
+const _arredondado = 'motor/arredondado.png';
+
+/// Pedaço (em pixels da imagem) que não estica nos cantos de `motor/arredondado.png`.
+const _fatiasDoArredondado = 24;
+
 /// Níveis de filhos que o player aceita.
 const maxNiveis = 6;
 
@@ -83,6 +108,9 @@ List<Object?> _lista(Object? v) => v is List ? v : const [];
 
 bool aparece(Json el) => el['visivel'] != false;
 
+/// Aparece neste aparelho? ([celular] `null` = sem aparelho escolhido, mostra tudo.)
+bool noAparelho(Json el, bool? celular) => celular == null || el['so_em'] == null || el['so_em'] == (celular ? 'celular' : 'pc');
+
 (double, double) _tamanho(Json e, Caixa pai, Medir medir) {
   if (e['tipo'] == 'texto') {
     final m = medir(e);
@@ -92,7 +120,7 @@ bool aparece(Json el) => el['visivel'] != false;
 }
 
 /// Mesma conta de `ui::percorrer` do player. Elementos com `visivel: false` só entram se [comOcultos].
-List<Disposto> dispor(List<Object?> raiz, double largura, double altura, Medir medir, {bool comOcultos = false}) {
+List<Disposto> dispor(List<Object?> raiz, double largura, double altura, Medir medir, {bool comOcultos = false, bool? celular}) {
   final saida = <Disposto>[];
   void percorrer(List<Object?> els, Caixa pai, double opac, Caixa? recorte, Json? layout, List<int> base) {
     final fila = layout?['layout'] as String?;
@@ -100,7 +128,9 @@ List<Disposto> dispor(List<Object?> raiz, double largura, double altura, Medir m
     final espaco = fila == null ? 0.0 : numero(layout!['espaco'], 8);
     for (var i = 0; i < els.length; i++) {
       final e = els[i];
-      if (e is! Json || !(aparece(e) || comOcultos)) continue;
+      if (e is! Json) continue;
+      final some = !aparece(e) || !noAparelho(e, celular);
+      if (some && !comOcultos) continue;
       final (w, h) = _tamanho(e, pai, medir);
       final (ax, ay) = ancoras[e['ancora']] ?? (0.0, 0.0);
       var x = pai.x + ax * (pai.w - w) + numero(e['x']);
@@ -114,7 +144,7 @@ List<Disposto> dispor(List<Object?> raiz, double largura, double altura, Medir m
       }
       final caixa = Caixa(x, y, w, h);
       final caminho = [...base, i];
-      final o = opac * numero(e['opacidade'], 1) * (aparece(e) ? 1 : 0.35);
+      final o = opac * numero(e['opacidade'], 1) * (some ? 0.35 : 1);
       saida.add(Disposto(caminho, e, caixa, pai, o, recorte, fila));
       final filhos = _lista(e['filhos']);
       if (filhos.isEmpty) continue;
@@ -219,6 +249,24 @@ String expandirTexto(String t, Map<String, dynamic> vars) => t.replaceAllMapped(
       return v is double && v == v.roundToDouble() ? '${v.toInt()}' : '$v';
     });
 
+/// Camadas da sombra, como `ui::camadas_da_sombra` do player: quanto cada uma cresce e a opacidade dela.
+List<(double, double)> camadasDaSombra(double suave, double alfa) {
+  final s = suave.round();
+  if (s < 1) return [(0, alfa)];
+  final n = (2 * s).clamp(2, 20);
+  var feito = 0.0;
+  final r = <(double, double)>[];
+  for (var i = 0; i <= n; i++) {
+    final u = (i + 1) / (n + 1);
+    final alvo = alfa.clamp(0.0, 0.995) * u * u * (3 - 2 * u);
+    final a = ((1 - (1 - alvo) / (1 - feito)).clamp(0.0, 1.0) * 255).round() / 255;
+    if (a <= 0) continue;
+    feito = 1 - (1 - feito) * (1 - a);
+    r.add(((s * (1 - 2 * i / n)).roundToDouble(), a));
+  }
+  return r;
+}
+
 /// O que um elemento faz ao ser tocado.
 class AcaoToque {
   const AcaoToque(this.tipo, [this.valor = '']);
@@ -258,7 +306,7 @@ class ModeloUi {
     if (atual != null && !interfaces.containsKey(atual)) atual = null;
   }
 
-  static const _chaves = ['interface', 'interfaces', 'vars', 'regras', 'controles'];
+  static const _chaves = ['interface', 'interfaces', 'vars', 'regras', 'controles', 'editor'];
 
   final Json estado;
 
@@ -351,12 +399,72 @@ class ModeloUi {
     final velho = el['id'];
     if (n == velho) return true;
     if (n.isEmpty || ids.contains(n)) return false;
+    if (travado(el)) {
+      _travados().remove(velho);
+      _travados().add(n);
+    }
     el['id'] = n;
     for (final r in regras) {
       final q = r is Json ? r['quando'] : null;
       if (q is Json && q['evento'] == 'ui' && q['nome'] == velho) q['nome'] = n;
     }
     return true;
+  }
+
+  // ---------- cadeado ----------
+
+  /// Ids trancados: o clique na tela passa por eles e pelos filhos. Fica em `estado.editor`, que o player ignora.
+  List<Object?> _travados() {
+    final e = (estado['editor'] is Json ? estado['editor'] : estado['editor'] = <String, dynamic>{}) as Json;
+    return (e['travados_ui'] is List ? e['travados_ui'] : e['travados_ui'] = <Object?>[]) as List<Object?>;
+  }
+
+  bool travado(Json el) {
+    final e = estado['editor'];
+    final l = e is Json ? e['travados_ui'] : null;
+    return el['id'] != null && l is List && l.contains(el['id']);
+  }
+
+  void alternarCadeado(Json el) {
+    if (el['id'] is! String) el['id'] = idLivre('${el['tipo']}');
+    final l = _travados();
+    if (!l.remove(el['id'])) l.add(el['id']);
+    // Ids que já não existem saem; vazio, a chave some da cena.
+    final vivos = ids;
+    l.removeWhere((x) => !vivos.contains(x));
+    if (l.isEmpty) (estado['editor'] as Json).remove('travados_ui');
+    if ((estado['editor'] as Json).isEmpty) estado.remove('editor');
+  }
+
+  /// O elemento de [caminho] ou algum pai dele está trancado?
+  bool trancado(List<int> caminho) {
+    for (var n = 1; n <= caminho.length; n++) {
+      final e = em(caminho.sublist(0, n));
+      if (e != null && travado(e)) return true;
+    }
+    return false;
+  }
+
+  // ---------- texto de um botão ----------
+
+  /// Onde estão as letras de um elemento: ele mesmo (texto, ou botão do jeito antigo) ou o primeiro filho de texto.
+  static Json? textoDe(Json e) {
+    if (e['tipo'] == 'texto' || (e['tipo'] == 'botao' && e['texto'] is String)) return e;
+    for (final f in _lista(e['filhos'])) {
+      if (f is Json && f['tipo'] == 'texto') return f;
+    }
+    return null;
+  }
+
+  /// Botão do jeito antigo: o texto (e as letras dele) vira um filho, no mesmo lugar.
+  void separarTexto(Json e) {
+    if (e['tipo'] != 'botao' || e['texto'] is! String) return;
+    final t = <String, dynamic>{'id': idLivre('${e['id'] ?? 'botao'}_texto'), 'tipo': 'texto', 'texto': e.remove('texto'), 'ancora': 'centro'};
+    for (final (de, para) in const [('fonte', 'fonte'), ('tamanho', 'tamanho'), ('cor_texto', 'cor')]) {
+      final v = e.remove(de);
+      if (v != null) t[para] = v;
+    }
+    ((e['filhos'] is List ? e['filhos'] : e['filhos'] = <Object?>[]) as List<Object?>).insert(0, t);
   }
 
   // ---------- variáveis ----------
@@ -392,15 +500,23 @@ class ModeloUi {
 
   Json _novo(String tipo, String? arquivo, (int, int)? tamanho) {
     final id = idLivre(tipo);
-    Map<String, dynamic> vidro(int raio) => {
-          'cor': [24, 28, 40],
-          'alfa': 0.75,
-          'raio': raio,
-          'borda': {
-            'largura': 1,
-            'cor': [120, 130, 160]
-          },
+    Map<String, dynamic> fundo(List<int> cor, int canto, [double? alfa]) => {
+          'imagem': {'arquivo': _arredondado, 'fatias': _fatiasDoArredondado, 'canto': canto, 'cor': cor, if (alfa != null) 'alfa': alfa},
         };
+    Map<String, dynamic> vidro() => fundo([40, 46, 66], 14, 0.8);
+    Map<String, dynamic> so(List<int> cor) => {
+          'imagem': {'cor': cor}
+        };
+    final alavanca = {
+      'estilo': {
+        'imagem': {
+          'arquivo': 'motor/circulo.png',
+          'cor': [150, 150, 160],
+          'alfa': 0.35
+        }
+      },
+      'bola': {'arquivo': 'motor/bola.png', 'alfa': 0.85},
+    };
     switch (tipo) {
       case 'botao':
         return {
@@ -408,19 +524,12 @@ class ModeloUi {
           'tipo': 'botao',
           'w': 150,
           'h': 50,
-          'texto': 'Botão',
-          'fonte': fontePadrao,
-          'tamanho': 20,
-          'estilo': {
-            'cor': [58, 96, 190],
-            'raio': 12
-          },
-          'hover': {
-            'cor': [76, 116, 214]
-          },
-          'pressionado': {
-            'cor': [40, 70, 146]
-          },
+          'filhos': [
+            {'id': idLivre('${id}_texto'), 'tipo': 'texto', 'texto': 'Botão', 'ancora': 'centro', 'fonte': fontePadrao, 'tamanho': 20}
+          ],
+          'estilo': fundo([58, 96, 190], 12),
+          'hover': so([76, 116, 214]),
+          'pressionado': so([40, 70, 146]),
         };
       case 'joystick':
         garantirVars({'${id}_angulo': 0, '${id}_ativo': false});
@@ -429,7 +538,9 @@ class ModeloUi {
           'tipo': 'joystick',
           'w': 150,
           'h': 150,
+          'so_em': 'celular',
           'mover': true,
+          ...alavanca,
           'vars': {'angulo': '${id}_angulo', 'ativo': '${id}_ativo'},
         };
       case 'analogico':
@@ -439,7 +550,9 @@ class ModeloUi {
           'tipo': 'joystick',
           'w': 150,
           'h': 150,
+          'so_em': 'celular',
           'mover': false,
+          ...alavanca,
           'vars': {
             for (final k in ['x', 'y', 'angulo', 'forca', 'ativo']) k: '${id}_$k'
           },
@@ -453,6 +566,7 @@ class ModeloUi {
           'variavel': v,
           'w': 64,
           'h': 32,
+          'duracao': 0.15,
           'estilo': {
             'cor': [70, 74, 92],
             'raio': 16
@@ -515,15 +629,81 @@ class ModeloUi {
           'h': math.max(1, (ih * k).round()),
         };
       case 'coluna':
-        return {'id': id, 'tipo': 'painel', 'w': 200, 'h': 220, 'layout': 'coluna', 'margem': 10, 'espaco': 8, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 200, 'h': 220, 'layout': 'coluna', 'margem': 10, 'espaco': 8, 'estilo': vidro(), 'filhos': <Object?>[]};
       case 'linha':
-        return {'id': id, 'tipo': 'painel', 'w': 320, 'h': 70, 'layout': 'linha', 'margem': 10, 'espaco': 8, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 320, 'h': 70, 'layout': 'linha', 'margem': 10, 'espaco': 8, 'estilo': vidro(), 'filhos': <Object?>[]};
       default:
-        return {'id': id, 'tipo': 'painel', 'w': 240, 'h': 160, 'estilo': vidro(14), 'filhos': <Object?>[]};
+        return {'id': id, 'tipo': 'painel', 'w': 240, 'h': 160, 'estilo': vidro(), 'filhos': <Object?>[]};
     }
   }
 
-  static bool aceitaFilhos(Json? e) => e != null && e['tipo'] == 'painel';
+  /// Arquivo da imagem do fundo do elemento, se ele tem uma.
+  static String? imagemDe(Json e) {
+    final est = e['estilo'];
+    final im = est is Json ? est['imagem'] : null;
+    return im is Json ? im['arquivo'] as String? : null;
+  }
+
+  /// Troca a imagem do fundo do elemento sem perder a cor nem os cantos. `null` = só cor, sem imagem.
+  static void porImagem(Json e, String? arquivo) {
+    final est = (e['estilo'] is Json ? e['estilo'] : e['estilo'] = <String, dynamic>{}) as Json;
+    final velha = est['imagem'] is Json ? est['imagem'] as Json : null;
+    if (arquivo == null) {
+      if (velha == null) return;
+      est.remove('imagem');
+      final eraPronta = imagemPronta(velha['arquivo']);
+      if (eraPronta) {
+        est['cor'] = velha['cor'] ?? [255, 255, 255];
+        velha['alfa'] == null ? est.remove('alfa') : est['alfa'] = velha['alfa'];
+        if (e['forma'] != 'circulo') velha['canto'] == null ? est.remove('raio') : est['raio'] = velha['canto'];
+      }
+      for (final k in const ['hover', 'pressionado']) {
+        final v = e[k];
+        if (v is! Json || v['imagem'] is! Json) continue;
+        final cor = (v.remove('imagem') as Json)['cor'];
+        if (cor != null && eraPronta) v['cor'] = cor;
+        if (v.isEmpty) e.remove(k);
+      }
+      return;
+    }
+    final pronta = imagemPronta(arquivo);
+    final nova = <String, dynamic>{'arquivo': arquivo};
+    if (arquivo == _arredondado) {
+      nova['fatias'] = _fatiasDoArredondado;
+      nova['canto'] = velha?['canto'] ?? math.min(256, math.max(1, numero(est['raio'], 12))).round();
+    }
+    if (velha != null) {
+      // Uma cor posta numa imagem do motor não serve para um PNG colorido, e o contrário também não.
+      if (pronta == imagemPronta(velha['arquivo'])) {
+        if (velha['cor'] != null) nova['cor'] = velha['cor'];
+      }
+      if (velha['alfa'] != null) nova['alfa'] = velha['alfa'];
+    } else {
+      if (pronta && est['cor'] != null) nova['cor'] = est['cor'];
+      if (est['alfa'] != null) nova['alfa'] = est['alfa'];
+      // O que passou para a imagem sai do fundo (num PNG do projeto fica guardado para quando ele sair).
+      if (pronta) {
+        est
+          ..remove('cor')
+          ..remove('alfa')
+          ..remove('raio');
+      }
+    }
+    est['imagem'] = nova;
+    for (final k in const ['hover', 'pressionado']) {
+      final v = e[k];
+      if (v is! Json) continue;
+      if (v['imagem'] is Json) {
+        // A cor de cada estado era da imagem antiga.
+        if (!nova.containsKey('cor') && !(v['imagem'] as Json).containsKey('arquivo')) v.remove('imagem');
+      } else if (pronta && v['cor'] != null) {
+        v['imagem'] = <String, dynamic>{'cor': v.remove('cor')};
+      }
+      if (v.isEmpty) e.remove(k);
+    }
+  }
+
+  static bool aceitaFilhos(Json? e) => e != null && e['tipo'] != 'lista';
 
   int _fundura(Json e) {
     var m = 0;
@@ -609,6 +789,20 @@ class ModeloUi {
     c['y'] = redondo(numero(c['y']) + 16);
     l.insert(caminho.last + 1, c);
     return [...caminho.sublist(0, caminho.length - 1), caminho.last + 1];
+  }
+
+  /// Põe o elemento dentro de um painel novo, no lugar dele. [caixa] e [pai] são as posições de agora na tela.
+  List<int>? agrupar(List<int> caminho, Caixa caixa, Caixa pai, {double folga = 12}) {
+    final e = em(caminho);
+    final l = _irmaos(caminho);
+    if (e == null || l == null || caminho.length + 1 + _fundura(e) > maxNiveis) return null;
+    final p = novo('painel');
+    final fora = Caixa(caixa.x - folga, caixa.y - folga, caixa.w + 2 * folga, caixa.h + 2 * folga);
+    posicionar(p, fora, pai, ancora: e['ancora'] as String?, tamanho: true);
+    l[caminho.last] = p;
+    posicionar(e, caixa, fora, ancora: 'topo_esq');
+    (p['filhos'] as List).add(e);
+    return caminho;
   }
 
   /// Muda a ordem entre irmãos (+1 = para a frente). Devolve o caminho novo.
@@ -800,10 +994,10 @@ class ModeloUi {
         final nome = c['nome'] is String ? c['nome'] as String : 'acao';
         e
           ..['forma'] = 'circulo'
-          ..['texto'] = nome == 'acao' ? 'A' : nome;
-        (e['estilo'] as Json)
-          ..remove('raio')
-          ..['alfa'] = 0.7;
+          ..['so_em'] = 'celular';
+        textoDe(e)!['texto'] = nome == 'acao' ? 'A' : nome;
+        porImagem(e, 'motor/circulo.png');
+        ((e['estilo'] as Json)['imagem'] as Json)['alfa'] = 0.7;
         definirAcao(e, AcaoToque('entrada', arrumarNome(nome)));
       }
       posicionar(e, caixa, tela, ancora: ancoraPerto(caixa, tela), tamanho: true);
