@@ -195,6 +195,22 @@ void main() {
       ]),
       b('definir', {'n': 'dar dano'}, [b('cor'), b('esperar', {'s': 0.2}), b('sair')]),
     ]));
+    comBlocos.definirEstado('dados', '{"mochila": []}');
+    comBlocos.criarScript('ana.luau', gravarBlocos([
+      b('tocar', {'quem': 'jogador'}, [
+        b('falar', {'v': 'Que bom que você veio!'}),
+        b('perguntar', {'v': 'Quer entrar na caverna?', 'a': 'Quero!', 'b': 'Agora não'}, [
+          b('lista_por', {'v': 'lanterna', 'n': 'mochila'}),
+          b('particulas', {'n': 'confete'}),
+          b('tremer'),
+          b('cena', {'n': 'caverna', 'f': 'circulo'}),
+        ], [
+          b('se', {'c': {'v': 'lista_tem', 'n': 'mochila', 'a': 'chave'}}, [
+            b('falar', {'v': {'v': 'juntar', 'a': 'Itens na mochila: ', 'b': {'v': 'lista_tam', 'n': 'mochila'}}}),
+          ]),
+        ]),
+      ]),
+    ]));
     await t.pumpWidget(ValueListenableBuilder<Paleta>(
       valueListenable: temaAtual,
       builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('com-blocos'), editor: comBlocos)),
@@ -213,5 +229,10 @@ void main() {
     trocarTema(paletas[2]);
     await foto('8c-blocos-claro');
     trocarTema(paletas.first);
+    await t.tap(find.byKey(const ValueKey('script-ana.luau')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cat-camera')));
+    await t.pumpAndSettle();
+    await foto('8d-blocos-conversa');
   }, skip: !ligado);
 }

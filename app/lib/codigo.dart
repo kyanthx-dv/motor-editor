@@ -136,7 +136,9 @@ const _metodos = [
 ];
 /// Só em Luau.
 const _camposLua = [..._campos, 'vars'];
-const _metodosLua = [..._metodos, 'avisar'];
+const _metodosLua = [
+  ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar',
+];
 const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'acao', 'aviso', 'evento'];
 const _tiposDeBotao = ['tocado', 'segurou', 'apertou', 'soltou', 'entrou', 'saiu'];
 const _math = [
@@ -145,7 +147,7 @@ const _math = [
 ];
 const _palavrasLua = [
   'function', 'end', 'local', 'if', 'then', 'else', 'elseif', 'for', 'while', 'return', 'true', 'false', 'nil', 'and', 'not',
-  'math', 'dados', 'jogo', 'quando', 'a_cada', 'esperar', 'esperar_quadro', 'esperar_ate', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
+  'math', 'dados', 'jogo', 'quando', 'a_cada', 'esperar', 'esperar_quadro', 'esperar_ate', 'falar', 'perguntar', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
 ];
 const _palavrasRhai = [
   'fn', 'let', 'if', 'else', 'for', 'while', 'return', 'true', 'false', 'math', 'dados', 'a_cada_passo', 'ao_iniciar',
@@ -159,6 +161,19 @@ const ajudas = <String, (String, String)>{
   'esperar': ('esperar(segundos)', 'para aqui e continua depois; o jogo não para'),
   'esperar_quadro': ('esperar_quadro()', 'até o próximo passo do jogo'),
   'esperar_ate': ('esperar_ate(function() return ... end)', 'até a resposta ser verdadeira'),
+  'falar': ('falar("Ana", "Olá!")', 'abre a caixa de fala e espera fechar'),
+  'perguntar': ('perguntar("Ana", "Vamos?", "Sim", "Não")', 'devolve o número da resposta escolhida'),
+  'ir_para': ('ir_para("cena", "circulo", segundos)', 'troca de cena'),
+  'reiniciar_cena': ('reiniciar_cena()', 'recomeça a cena'),
+  'pausar': ('pausar()', 'abre o menu de pausa'),
+  'salvar_jogo': ('salvar_jogo()', 'grava o progresso'),
+  'dialogo': ('dialogo("nome")', 'abre um diálogo pronto'),
+  'tremer': ('tremer(força, segundos)', 'treme a câmera'),
+  'efeito': ('efeito("flash", {cor = {255, 0, 0}, duracao = 0.2})', 'efeito na tela'),
+  'particulas': ('particulas("faisca", x, y)', 'faisca, explosao, fumaca, poeira, brilho, folhas, confete'),
+  'camera_seguir': ('camera_seguir("objeto")', 'a câmera segue o objeto; sem nome, para'),
+  'camera_zoom': ('camera_zoom(vezes, segundos)', 'aproxima ou afasta'),
+  'animar': ('animar("animação")', 'toca uma animação do objeto'),
   'jogo': ('jogo.variavel', 'variável do jogo: ler e mudar'),
   'vars': ('vars.nome', 'variável só deste objeto'),
   'avisar': ('avisar("nome", valor)', 'chega a quando("aviso", "nome", ...)'),

@@ -270,3 +270,68 @@ fn nomes_de_cena_precisam_ser_exatos_inclusive_maiusculas() {
     .unwrap();
     assert!(Projeto::abrir(p.raiz()).is_err());
 }
+
+fn gravar(p: &Projeto, cena: &str, v: Value) {
+    fs::write(p.caminho_cena(cena), v.to_string()).unwrap();
+}
+
+#[test]
+fn o_jogo_exportado_leva_so_as_cenas_usadas_e_junta_as_variaveis() {
+    let (t, p) = projeto();
+    for n in ["menu", "fase2", "fase3", "rascunho", "Com Espaço"] {
+        p.criar_cena(n).unwrap();
+    }
+    fs::create_dir_all(p.raiz().join("assets/scripts")).unwrap();
+    fs::write(
+        p.raiz().join("assets/scripts/porta.luau"),
+        "quando(\"tocar\", function(e) e:ir_para(\"fase2\", \"circulo\") end)",
+    )
+    .unwrap();
+    gravar(
+        &p,
+        "fase2",
+        json!({"formato": 1, "entidades": [], "estado": {
+            "vars": {"moedas": 5, "vidas": 3, "nome": 1}, "dados": {"mochila": []},
+            "sons": {"porta": "sons/porta.wav"}, "tela": {"modo": "ajustar"},
+            "regras": [{"fazer": [{"ir_para": {"cena": "fase3"}}]}]}}),
+    );
+    let pacote = t.path().join("pacote");
+    fs::create_dir_all(&pacote).unwrap();
+    fs::write(
+        pacote.join("cena.json"),
+        json!({"formato": 1, "entidades": [], "estado": {"vars": {"moedas": 0, "nome": "Ana"}}})
+            .to_string(),
+    )
+    .unwrap();
+    p.exportar_outras_cenas(&pacote, "menu").unwrap();
+    let e = &lido(&pacote.join("cena.json"))["estado"];
+    assert_eq!(e["cenas"], json!(["fase2", "fase3"]));
+    assert_eq!(e["nome_da_cena"], "menu");
+    assert_eq!(e["vars"], json!({"moedas": 0, "nome": "Ana", "vidas": 3}));
+    let mut l: Vec<_> = e["persistir"].as_array().unwrap().iter().collect();
+    l.sort_by_key(|v| v.to_string());
+    assert_eq!(l, ["moedas", "vidas"], "`nome` tem tipos diferentes");
+    assert_eq!(e["persistir_dados"], json!(["mochila"]));
+    assert_eq!(e["sons"]["porta"], "sons/porta.wav");
+    let f = &lido(&pacote.join("cenas/fase2.json"))["estado"];
+    assert!(f.get("sons").is_none() && f.get("tela").is_none());
+    assert_eq!(
+        lido(&pacote.join("cenas/fase3.json"))["estado"]["vars"]["vidas"],
+        3
+    );
+    assert!(!pacote.join("cenas/rascunho.json").exists());
+}
+
+#[test]
+fn jogo_de_uma_cena_nao_muda_na_exportacao() {
+    let (t, p) = projeto();
+    p.criar_cena("rascunho").unwrap();
+    let texto = r#"{"formato":1,"estado":{},"entidades":[]}"#;
+    fs::write(t.path().join("cena.json"), texto).unwrap();
+    p.exportar_outras_cenas(t.path(), "principal").unwrap();
+    assert_eq!(
+        fs::read_to_string(t.path().join("cena.json")).unwrap(),
+        texto
+    );
+    assert!(!t.path().join("cenas").exists());
+}

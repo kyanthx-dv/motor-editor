@@ -30,6 +30,7 @@ void main() {
           aoVirarLua: () => virouLua = true,
           nomes: (f) => const {'variavel': ['pontos'], 'objeto': ['moeda'], 'botao': ['atacar']}[f] ?? const [],
           aoCriarVariavel: criadas.add,
+          aoCriarLista: (n) => criadas.add('lista $n'),
         ),
       ),
     ));
@@ -181,6 +182,19 @@ void main() {
     expect(virouLua, isTrue);
     expect(script.blocos, isNull);
     expect(ehDeBlocos(lua()), isFalse);
+  });
+
+  testWidgets('escrever uma lista nova cria a lista no jogo', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('lista_por')]}
+    ]);
+    await tocar(t, 'b0.corpo.0.n');
+    await t.enterText(find.byType(EditableText).last, 'Minha Mochila');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(corpo().first['n'], 'minha_mochila');
+    expect(criadas, ['lista minha_mochila']);
+    expect(lua(), contains('e:dados_empurrar("minha_mochila", "chave")'));
   });
 
   testWidgets('todas as categorias cabem numa janela pequena', (t) async {

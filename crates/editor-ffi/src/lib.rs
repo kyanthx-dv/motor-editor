@@ -837,6 +837,9 @@ pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> 
             }
             // Sons, fontes e scripts (o que não é PNG) vão inteiros para o pacote.
             recusa(proj.exportar_tudo(&pasta))?;
+            if let Some(cena) = ed.cena.as_deref() {
+                recusa(proj.exportar_outras_cenas(&pasta, cena))?;
+            }
         }
         Ok(())
     })

@@ -38,6 +38,7 @@ class EditorBlocos extends StatefulWidget {
     required this.aoVirarLua,
     required this.nomes,
     required this.aoCriarVariavel,
+    this.aoCriarLista,
   });
   final ScriptAberto script;
   final VoidCallback aoMudar, aoSalvar;
@@ -45,9 +46,10 @@ class EditorBlocos extends StatefulWidget {
   /// O dono troca este editor pelo de código.
   final VoidCallback aoVirarLua;
 
-  /// Nomes do jogo por fonte: `variavel`, `objeto`, `botao`, `interface`, `som`.
+  /// Nomes do jogo por fonte: `variavel`, `objeto`, `botao`, `interface`, `som`, `cena`, `lista`, `particulas`…
   final List<String> Function(String fonte) nomes;
   final void Function(String nome) aoCriarVariavel;
+  final void Function(String nome)? aoCriarLista;
   @override
   State<EditorBlocos> createState() => _EditorBlocosState();
 }
@@ -267,6 +269,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       no('nao', 'não …', Icons.block, () => {'v': 'nao', 'a': cond ? guardado : true}),
       no('verdadeiro', 'verdadeiro', Icons.check, () => true),
       no('falso', 'falso', Icons.close, () => false),
+      no('lista-tem', 'a lista tem …', Icons.checklist, () => {'v': 'lista_tem', 'n': '', 'a': cond ? 'chave' : guardado}),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
     ];
     _escolher(
@@ -292,6 +295,11 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
+          ]),
+          ('Listas', [
+            no('lista-item', 'item … da lista', Icons.format_list_numbered, () => {'v': 'lista_item', 'n': '', 'i': 1}),
+            no('lista-tam', 'quantos itens tem a lista', Icons.tag, () => {'v': 'lista_tam', 'n': ''}),
+            no('item', 'item atual (em "para cada item")', Icons.loop, () => {'v': 'item'}),
           ]),
           ('Texto e controle', [
             no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
@@ -325,7 +333,25 @@ class _EditorBlocosState extends State<EditorBlocos> {
         aoEscrever: (t) => por({'o': 'nome', 'n': t}),
       );
 
+  /// Escolher uma lista; um nome que ainda não existe cria a lista no jogo.
+  void _editarLista(BuildContext c, Object? agora, void Function(Object?) por) => _escolher(
+        c,
+        [
+          ('', [for (final n in {...widget.nomes('lista'), ...usados(_blocos, 'lista')}) _Item('nome-$n', n, Icons.format_list_bulleted, () => por(n))]),
+        ],
+        dica: 'Escolha ou escreva uma nova',
+        inicial: '${agora ?? ''}',
+        aoEscrever: (t) {
+          if (t.trim().isEmpty) return;
+          final n = nomeDeLista(t);
+          if (!widget.nomes('lista').contains(n)) widget.aoCriarLista?.call(n);
+          por(n);
+        },
+        filtra: false,
+      );
+
   void _editarNome(BuildContext c, Bloco b, String k, Campo campo, void Function(Object?) por) {
+    if (campo.fonte == 'lista') return _editarLista(c, b[k], por);
     final definindo = b['t'] == 'definir';
     final l = switch (campo.fonte) {
       'tecla' => _teclas,
@@ -426,6 +452,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
     Widget dentro(String k, {bool cond = false}) => _valor('$chave.$k', v[k], cor, nivel + 1, cond, (x) => parte(k, x));
     Widget op(String k, Map<String, String> l) => _opcoes('$chave.$k', v[k], l, tomDoNivel(cor, nivel + 1), (x) => parte(k, x));
     Widget t(String s) => Text(s);
+    Widget lista() => _ficha('$chave.n', _escolha('${v['n']}'.isEmpty ? 'lista?' : '${v['n']}', icone: Icons.format_list_bulleted),
+        tomDoNivel(cor, nivel + 1), (c) => _editarLista(c, v['n'], (x) => parte('n', x)));
     final partes = switch (v['v']) {
       'var' => [Icon(_iconeVar(v['onde']), size: 13, color: _escuro), t('${v['n']}'.isEmpty ? 'variável?' : '${v['n']}')],
       'attr' => [op('a', {for (final a in atributos.entries) if (a.value.$3) a.key: a.value.$1}), t('de'), _objeto('$chave.o', v['o'], tomDoNivel(cor, nivel + 1), (x) => parte('o', x))],
@@ -438,6 +466,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'sorteio' => [t('sorteio de'), dentro('a'), t('a'), dentro('b')],
       'juntar' => [t('juntar'), dentro('a'), t('e'), dentro('b')],
       'distancia' => [t('distância até'), _objeto('$chave.o', v['o'], tomDoNivel(cor, nivel + 1), (x) => parte('o', x))],
+      'item' => [const Icon(Icons.loop, size: 13, color: _escuro), t('item atual')],
+      'lista_item' => [t('item'), dentro('i'), t('de'), lista()],
+      'lista_tam' => [t('quantos itens em'), lista()],
+      'lista_tem' => [lista(), t('tem'), dentro('a')],
       'controle' => [t(const {'x': 'controle ↔', 'y': 'controle ↕', 'acao': 'botão de ação'}['${v['q']}'] ?? '')],
       _ => [t('?')],
     };

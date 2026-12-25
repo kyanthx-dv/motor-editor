@@ -38,7 +38,8 @@ class Campo {
   /// Valor guardado → como aparece.
   final Map<String, String> opcoes;
 
-  /// De onde vêm os nomes: `botao`, `objeto`, `interface`, `som`, `aviso`, `bloco`.
+  /// De onde vêm os nomes: `botao`, `objeto`, `interface`, `som`, `aviso`, `bloco`, `cena`, `dialogo`, `lista`,
+  /// `particulas`, `animacao`.
   final String fonte;
   final String rotulo;
 }
@@ -60,6 +61,9 @@ const categorias = <String, (String, int)>{
   'controle': ('Controle', 0xFFA85A1C),
   'tempo': ('Tempo', 0xFF846510),
   'variaveis': ('Variáveis', 0xFFB04343),
+  'listas': ('Listas', 0xFF8C4A2F),
+  'conversa': ('Conversa', 0xFF3E7D5E),
+  'camera': ('Câmera e efeitos', 0xFF4B57B8),
   'jogo': ('Jogo', 0xFFA8447A),
   'meus': ('Meus blocos', 0xFF237A7A),
   'ajuda': ('Ajuda', 0xFF59606E),
@@ -85,6 +89,12 @@ final _atrAos = _nomes((k) => atributos[k]!.$2.isNotEmpty);
 const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
 const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno'};
 const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
+const _lista = Campo(Tipo.nome, fonte: 'lista', padrao: '', rotulo: 'lista');
+const _particulas = Campo(Tipo.nome, fonte: 'particulas', padrao: 'faisca', rotulo: 'partículas');
+
+/// Partículas que já vêm no motor.
+const particulasProntas = ['faisca', 'explosao', 'fumaca', 'poeira', 'brilho', 'folhas', 'confete'];
+const _trocas = {'fade': 'escurecendo', 'circulo': 'círculo', 'cortina_esq': 'cortina ←', 'cortina_dir': 'cortina →', 'seco': 'sem efeito'};
 const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
 Bloco _var(String onde, String nome) => {'v': 'var', 'onde': onde, 'n': nome};
 Bloco _comparar(Object a, String op, Object b) => {'v': 'cmp', 'op': op, 'a': a, 'b': b};
@@ -143,6 +153,9 @@ final Map<String, Definicao> definicoes = {
     'l': Campo(Tipo.opcao, padrao: 'desligar', opcoes: {'ligar': 'ligar', 'desligar': 'desligar'}),
     'p': Campo(Tipo.opcao, padrao: 'contorno', opcoes: _partes),
   }),
+  'animar': const Definicao('objeto', 'tocar a animação {n}', {
+    'n': Campo(Tipo.nome, fonte: 'animacao', padrao: '', rotulo: 'animação'),
+  }),
   // --- Mover
   'ir': const Definicao('mover', 'levar {o} até x {x} y {y} em {s} s {e}', {
     'o': _eu,
@@ -185,7 +198,54 @@ final Map<String, Definicao> definicoes = {
     'v': const Campo(Tipo.valor, padrao: 1),
     'n': Campo(Tipo.variavel, padrao: _var('jogo', '')),
   }),
+  // --- Listas
+  'lista_por': const Definicao('listas', 'pôr {v} na lista {n}', {'v': Campo(Tipo.valor, padrao: 'chave'), 'n': _lista}),
+  'lista_tirar': const Definicao('listas', 'tirar o item {i} da lista {n}', {'i': Campo(Tipo.valor, padrao: 1), 'n': _lista}),
+  'lista_mudar': const Definicao('listas', 'mudar o item {i} da lista {n} para {v}', {
+    'i': Campo(Tipo.valor, padrao: 1),
+    'n': _lista,
+    'v': Campo(Tipo.valor, padrao: 0),
+  }),
+  'lista_limpar': const Definicao('listas', 'esvaziar a lista {n}', {'n': _lista}),
+  'para_cada': const Definicao('listas', 'para cada item da lista {n}', {'n': _lista}, corpo: true),
+  // --- Conversa
+  'falar': const Definicao('conversa', '{q} diz {v}', {'q': Campo(Tipo.valor, padrao: 'Ana'), 'v': Campo(Tipo.valor, padrao: 'Olá!')}),
+  'perguntar': const Definicao('conversa', '{q} pergunta {v}, respostas {a} ou {b}; se for a primeira', {
+    'q': Campo(Tipo.valor, padrao: 'Ana'),
+    'v': Campo(Tipo.valor, padrao: 'Vamos?'),
+    'a': Campo(Tipo.valor, padrao: 'Sim'),
+    'b': Campo(Tipo.valor, padrao: 'Não'),
+  }, corpo: true, senao: true),
+  'dialogo': const Definicao('conversa', 'abrir o diálogo pronto {n}', {'n': Campo(Tipo.nome, fonte: 'dialogo', padrao: '', rotulo: 'diálogo')}),
+  // --- Câmera e efeitos
+  'cam_seguir': const Definicao('camera', 'a câmera segue {o}', {'o': _eu}),
+  'cam_parar': const Definicao('camera', 'parar a câmera onde está', {}),
+  'cam_zoom': const Definicao('camera', 'zoom da câmera em {z}% em {s} s {e}', {
+    'z': Campo(Tipo.valor, padrao: 150),
+    's': Campo(Tipo.valor, padrao: 0.5),
+    'e': Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
+  }),
+  'tremer': const Definicao('camera', 'tremer a câmera com força {f} por {s} s', {
+    'f': Campo(Tipo.valor, padrao: 8),
+    's': Campo(Tipo.valor, padrao: 0.4),
+  }),
+  'clarao': const Definicao('camera', 'piscar a tela de {c} por {s} s', {
+    'c': Campo(Tipo.cor, padrao: '#FFFFFF'),
+    's': Campo(Tipo.valor, padrao: 0.25),
+  }),
+  'particulas': const Definicao('camera', 'soltar {n} em {o}', {'n': _particulas, 'o': _eu}),
+  'particulas_em': const Definicao('camera', 'soltar {n} em x {x} y {y}', {
+    'n': _particulas,
+    'x': Campo(Tipo.valor, padrao: 100),
+    'y': Campo(Tipo.valor, padrao: 100),
+  }),
   // --- Jogo
+  'cena': const Definicao('jogo', 'ir para a cena {n}, {f}', {
+    'n': Campo(Tipo.nome, fonte: 'cena', padrao: '', rotulo: 'cena'),
+    'f': Campo(Tipo.opcao, padrao: 'fade', opcoes: _trocas),
+  }),
+  'recomecar': const Definicao('jogo', 'recomeçar esta cena', {}),
+  'pausar': const Definicao('jogo', 'abrir o menu de pausa', {}),
   'interface': const Definicao('jogo', '{f} a interface {n}', {
     'f': Campo(Tipo.opcao, padrao: 'abrir', opcoes: {'abrir': 'abrir', 'fechar': 'fechar', 'trocar': 'trocar para'}),
     'n': Campo(Tipo.nome, fonte: 'interface', padrao: '', rotulo: 'interface'),
@@ -276,6 +336,7 @@ const _reservadas = {
   'repeat', 'return', 'then', 'true', 'until', 'while', 'continue',
   // nomes que o Lua gerado usa
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
+  'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
@@ -323,7 +384,7 @@ class _Gerador {
 
   /// O evento atual: tem `outro`? pode esperar? é um "meu bloco" (tem `valor`)?
   bool temOutro = false, podeEsperar = true, temValor = false;
-  int lacos = 0;
+  int lacos = 0, listas = 0;
   Bloco atual = const {};
 
   void p(int r, String s) => linhas.add('${'    ' * r}$s');
@@ -403,6 +464,15 @@ class _Gerador {
       case 'distancia':
         final o = objeto(v['o']);
         return o == null ? '0' : 'distancia(e, $o)';
+      case 'item':
+        if (listas == 0) problema('"item atual" só existe dentro de "para cada item"');
+        return listas == 0 ? '0' : 'item';
+      case 'lista_item':
+        return '(lista(${nome(v.cast(), 'n', 'a lista')})[${valor(v['i'])}] or 0)';
+      case 'lista_tam':
+        return '#lista(${nome(v.cast(), 'n', 'a lista')})';
+      case 'lista_tem':
+        return 'tem_na_lista(${nome(v.cast(), 'n', 'a lista')}, ${valor(v['a'])})';
       case 'controle':
         return const {'x': 'e.entrada_x', 'y': 'e.entrada_y', 'acao': 'e.acao'}[v['q']] ?? '0';
     }
@@ -441,6 +511,19 @@ class _Gerador {
     final n = '${b[campo] ?? ''}'.trim();
     if (n.isEmpty) problema('escolha $falta');
     return textoLua(n);
+  }
+
+  /// Valor que o jogo mostra como texto.
+  String texto(Object? v) => v is String ? textoLua(v) : 'tostring(${valor(v)})';
+
+  String corLua(Object? c) {
+    final h = int.tryParse('$c'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
+    return '{${h >> 16 & 255}, ${h >> 8 & 255}, ${h & 255}}';
+  }
+
+  bool fala() {
+    if (!podeEsperar) problema('"O tempo todo" não pode parar para conversar; use outro evento');
+    return podeEsperar;
   }
 
   void corpo(Object? l, int r) {
@@ -482,8 +565,7 @@ class _Gerador {
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar(${textoLua(atributos[b['a']]!.$2)}, ${destino(b)}, ${v('s')}$c)'));
         if (b['e'] == true) espera(r, v('s'));
       case 'cor':
-        final h = int.tryParse('${b['c']}'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
-        comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", {${h >> 16 & 255}, ${h >> 8 & 255}, ${h & 255}}, ${v('s')})'));
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", ${corLua(b['c'])}, ${v('s')})'));
       case 'copia':
         p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')})');
       case 'destruir':
@@ -547,6 +629,61 @@ class _Gerador {
         p(r, '${variavel(b['n'])} = ${v('v')}');
       case 'var_somar':
         p(r, '${variavel(b['n'])} = ${variavel(b['n'], ler: true)} + ${valor(b['v'], dentro: true)}');
+      case 'animar':
+        p(r, 'e:animar(${nome(b, 'n', 'a animação')})');
+      case 'lista_por':
+        p(r, 'e:dados_empurrar(${nome(b, 'n', 'a lista')}, ${v('v')})');
+      case 'lista_tirar':
+        p(r, 'e:dados_remover(${nome(b, 'n', 'a lista')}, ${v('i')})');
+      case 'lista_mudar':
+        p(r, 'e:dados_definir(${nome(b, 'n', 'a lista')}, ${v('i')}, ${v('v')})');
+      case 'lista_limpar':
+        p(r, 'e:dados_limpar(${nome(b, 'n', 'a lista')})');
+      case 'para_cada':
+        p(r, 'for _, item in lista(${nome(b, 'n', 'a lista')}) do');
+        listas++;
+        repetido(b, r + 1);
+        listas--;
+        p(r, 'end');
+      case 'falar':
+        if (fala()) p(r, 'falar(${texto(b['q'])}, ${texto(b['v'])})');
+      case 'perguntar':
+        final pode = fala();
+        p(r, 'if ${pode ? 'perguntar(${texto(b['q'])}, ${texto(b['v'])}, ${texto(b['a'])}, ${texto(b['b'])}) == 1' : 'false'} then');
+        corpo(b['corpo'], r + 1);
+        if (b['senao'] is List) {
+          p(r, 'else');
+          corpo(b['senao'], r + 1);
+        }
+        p(r, 'end');
+      case 'dialogo':
+        p(r, 'e:dialogo(${nome(b, 'n', 'o diálogo')})');
+      case 'cam_seguir':
+        comObjeto(r, b['o'], (r, o) => p(r, 'e:camera_seguir($o.nome)'));
+      case 'cam_parar':
+        p(r, 'e:camera_seguir()');
+      case 'cam_zoom':
+        p(r, 'e:camera_zoom(${valor(b['z'], dentro: true)} / 100, ${v('s')})');
+        if (b['e'] == true) espera(r, v('s'));
+      case 'tremer':
+        p(r, 'e:tremer(${v('f')}, ${v('s')})');
+      case 'clarao':
+        p(r, 'e:efeito("flash", {cor = ${corLua(b['c'])}, duracao = ${v('s')}})');
+      case 'particulas':
+        final n = nome(b, 'n', 'as partículas');
+        comObjeto(r, b['o'], (r, o) => p(r, 'e:particulas($n, $o.x, $o.y)'));
+      case 'particulas_em':
+        p(r, 'e:particulas(${nome(b, 'n', 'as partículas')}, ${v('x')}, ${v('y')})');
+      case 'cena':
+        final n = nome(b, 'n', 'a cena');
+        if (!RegExp(r'^"[a-z0-9_-]{1,40}"$').hasMatch(n)) {
+          return problema('para ir a esta cena, o nome dela só pode ter letras minúsculas, números, _ e -');
+        }
+        p(r, 'e:ir_para($n, "${b['f']}")');
+      case 'recomecar':
+        p(r, 'e:reiniciar_cena()');
+      case 'pausar':
+        p(r, 'e:pausar()');
       case 'interface':
         p(r, 'e:${b['f']}_interface(${nome(b, 'n', 'a interface')})');
       case 'texto_ui':
@@ -571,7 +708,7 @@ class _Gerador {
   void evento(Bloco b) {
     atual = b;
     locais.clear();
-    lacos = 0;
+    lacos = listas = 0;
     temOutro = b['t'] == 'tocar';
     temValor = b['t'] == 'definir';
     podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
@@ -629,6 +766,13 @@ class _Gerador {
     'ler_x(': 'local function ler_x(o) return o and o.x or 0 end',
     'ler_y(': 'local function ler_y(o) return o and o.y or 0 end',
     'ler_vida(': 'local function ler_vida(o) return o and o:atributo("vida", "atual") or 0 end',
+    'lista(': 'local function lista(n) return dados[n] or {} end',
+    'tem_na_lista(': 'local function tem_na_lista(n, v)\n'
+        '    for _, x in dados[n] or {} do\n'
+        '        if x == v then return true end\n'
+        '    end\n'
+        '    return false\n'
+        'end',
     'distancia(e': 'local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end',
     'andar_ate(e': 'local function andar_ate(e, o, v)\n'
         '    local d = o and math.dist(e.x, e.y, o.x, o.y) or 0\n'
@@ -689,6 +833,12 @@ bool mover(List<dynamic> raiz, Bloco b, List<dynamic> destino, int pos) {
   return true;
 }
 
+/// Nome de lista que o motor aceita: letras minúsculas sem acento, números e _.
+String nomeDeLista(String s) {
+  final l = localLua(s.trim().toLowerCase()).toLowerCase();
+  return l.length > 30 ? l.substring(0, 30) : l;
+}
+
 /// Todos os nomes de um tipo já usados nos blocos (avisos, variáveis locais e do objeto).
 Set<String> usados(List<Bloco> blocos, String tipo) {
   final r = <String>{};
@@ -698,6 +848,7 @@ Set<String> usados(List<Bloco> blocos, String tipo) {
     } else if (x is Map) {
       if (tipo == 'aviso' && (x['t'] == 'aviso' || x['t'] == 'avisar')) r.add('${x['n']}');
       if (tipo == 'bloco' && x['t'] == 'definir') r.add('${x['n']}');
+      if (tipo == 'lista' && ('${x['t']}'.startsWith('lista_') || x['t'] == 'para_cada' || '${x['v']}'.startsWith('lista_'))) r.add('${x['n']}');
       if (x['v'] == 'var' && x['onde'] == tipo) r.add('${x['n']}');
       x.values.forEach(ver);
     }
