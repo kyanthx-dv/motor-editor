@@ -11,6 +11,7 @@ mod avancado;
 mod documento;
 mod projeto;
 mod sprite;
+mod varias_cenas;
 
 pub use avancado::{MAX_ARQUIVO_BYTES, MAX_SCRIPT_BYTES};
 pub use documento::{Documento, InfoSprite, ValidadorContrato, Vista};

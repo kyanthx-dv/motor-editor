@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
-import 'blocos.dart' show ehDeBlocos, gravarBlocos, novoBloco;
+import 'blocos.dart' show particulasProntas, ehDeBlocos, gravarBlocos, novoBloco;
 import 'campos.dart';
 import 'codigo.dart';
 import 'contorno.dart';
@@ -1719,13 +1719,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Cria a variável do jogo se ela ainda não existe (senão o script dá erro a cada passo).
-  void _garantirVariavel(String nome) {
+  void _garantirVariavel(String nome) => _garantirNoEstado('vars', nome, 0);
+
+  void _garantirNoEstado(String chave, String nome, Object valor) {
     _tentar(() {
-      final vars = _objetoJson(ed.estadoJson())['vars'];
-      final mapa = vars is Map ? Map<String, dynamic>.from(vars) : <String, dynamic>{};
+      final v = _objetoJson(ed.estadoJson())[chave];
+      final mapa = v is Map ? Map<String, dynamic>.from(v) : <String, dynamic>{};
       if (mapa.containsKey(nome)) return;
-      mapa[nome] = 0;
-      ed.definirEstado('vars', jsonEncode(mapa));
+      mapa[nome] = valor;
+      ed.definirEstado(chave, jsonEncode(mapa));
     });
   }
 
@@ -1755,6 +1757,23 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     try {
       final estado = _objetoJson(ed.estadoJson());
       if (fonte == 'botao') return [...ModeloUi(estado).ids];
+      List<String> chaves(Object? m) => m is Map ? [for (final k in m.keys) '$k'] : const [];
+      switch (fonte) {
+        case 'cena':
+          return [for (final c in cenas) c.nome];
+        case 'dialogo':
+          final d = estado['dialogos'];
+          return chaves(d is Map ? d['falas'] : null);
+        case 'lista':
+          final d = estado['dados'];
+          return d is Map ? [for (final e in d.entries) if (e.value is List) '${e.key}'] : const [];
+        case 'particulas':
+          return {...particulasProntas, ...chaves(estado['particulas'])}.toList();
+        case 'animacao':
+          final s = sel;
+          final a = s == null ? null : _objetoJson(ed.componentesJson(s))['Animacao'];
+          return ['auto', ...chaves(a is Map ? a['animacoes'] : null)];
+      }
       final m = estado[const {'variavel': 'vars', 'interface': 'interfaces', 'som': 'sons'}[fonte]];
       return m is Map ? [for (final k in m.keys) '$k'] : const [];
     } on ErroEditor {
@@ -3511,6 +3530,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           aoVirarLua: () => setState(() {}),
           nomes: _nomesParaBlocos,
           aoCriarVariavel: _garantirVariavel,
+          aoCriarLista: (n) => _garantirNoEstado('dados', n, const []),
         )
       : EditorScript(
           key: ValueKey('script-aberto-${script.nome}'),

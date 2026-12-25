@@ -53,6 +53,32 @@ List<Bloco> todos() => [
         b('interface', {'f': 'fechar', 'n': 'loja'}),
         b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'fun', 'f': 'round', 'a': {'v': 'distancia', 'o': {'o': 'nome', 'n': 'alvo'}}}}),
         b('avisar', {'n': 'pronto'}),
+        b('lista_por', {'v': 'pedra', 'n': 'mochila'}),
+        b('lista_por', {'v': 'chave', 'n': 'mochila'}),
+        b('lista_por', {'v': 7, 'n': 'mochila'}),
+        b('lista_tirar', {'i': 1, 'n': 'mochila'}),
+        b('lista_mudar', {'i': 2, 'n': 'mochila', 'v': 30}),
+        b('se', {'c': {'v': 'lista_tem', 'n': 'mochila', 'a': 'chave'}}, [
+          b('var_mudar', {'n': va('jogo', 'itens'), 'v': conta({'v': 'lista_tam', 'n': 'mochila'}, '+', {'v': 'lista_item', 'n': 'mochila', 'i': 2})}),
+        ]),
+        b('para_cada', {'n': 'mochila'}, [
+          b('se', {'c': cmp({'v': 'item'}, '==', 'chave')}, [b('var_somar', {'n': va('jogo', 'itens'), 'v': 100})]),
+        ]),
+        b('lista_limpar', {'n': 'gastos'}),
+        b('falar', {'v': {'v': 'juntar', 'a': 'Itens: ', 'b': va('jogo', 'itens')}}),
+        b('perguntar', {}, [b('fim')], [b('var_somar', {'n': va('jogo', 'itens'), 'v': 1000})]),
+        b('dialogo', {'n': 'velho'}),
+        b('cam_seguir'),
+        b('cam_zoom', {'s': 0.05}),
+        b('cam_parar'),
+        b('tremer'),
+        b('clarao'),
+        b('particulas', {'o': {'o': 'nome', 'n': 'alvo'}}),
+        b('particulas_em', {'n': 'confete'}),
+        b('animar', {'n': 'auto'}),
+        b('pausar'),
+        b('cena', {'n': 'fase2', 'f': 'circulo'}),
+        b('recomecar'),
         b('esperar_ate', {'c': cmp(va('jogo', 'recebi'), '==', 1)}),
         b('destruir', {'o': {'o': 'nome', 'n': 'alvo'}}),
         b('var_mudar', {'n': va('jogo', 'fim'), 'v': 1}),
@@ -75,6 +101,12 @@ List<Bloco> todos() => [
     ];
 
 void main() {
+  test('nome de lista vira um que o motor aceita', () {
+    expect(nomeDeLista(' Itens da Mochila '), 'itens_da_mochila');
+    expect(nomeDeLista('Poções'), 'pocoes');
+    expect(nomeDeLista('2ª'), startsWith('v_2'));
+  });
+
   test('todos os blocos geram Lua sem problemas', () {
     final g = gerarLua(todos());
     expect(g.problemas.values.toList(), isEmpty);
@@ -129,6 +161,10 @@ void main() {
     expect(erro(b('comecar'), b('var_mudar')), contains('variável'));
     expect(erro(b('comecar'), b('destruir', {'o': {'o': 'outro'}})), contains('encostar'));
     expect(erro(b('comecar'), b('usar')), contains('não existe'));
+    expect(erro(b('quadro'), b('falar')), contains('conversar'));
+    expect(erro(b('comecar'), b('cena', {'n': 'Fase 2'})), contains('minúsculas'));
+    expect(erro(b('comecar'), b('lista_por')), contains('lista'));
+    expect(erro(b('comecar'), b('var_mudar', {'n': va('jogo', 'a'), 'v': {'v': 'item'}})), contains('para cada'));
     // botão sem nome: o evento fica de fora, senão o jogo nem abriria
     final g = gerarLua([b('botao', {}, [b('parado')])]);
     expect(g.texto, isNot(contains('quando')));
