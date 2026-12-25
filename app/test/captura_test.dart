@@ -119,48 +119,6 @@ void main() {
     }
     trocarTema(paletas.first);
 
-    // Blocos
-    Bloco b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, List<Bloco>? senao]) =>
-        {...novoBloco(t), ...campos, if (corpo != null) 'corpo': <dynamic>[...corpo], if (senao != null) 'senao': <dynamic>[...senao]};
-    Bloco va(String onde, String n) => {'v': 'var', 'onde': onde, 'n': n};
-    final comBlocos = EditorNativo.abrirBiblioteca(caminho: lib);
-    comBlocos.projetoCriar(tmp.path, 'Machado');
-    comBlocos.definirEstado('vars', '{"energia": 100, "madeira": 0}');
-    comBlocos.criarScript('machado.luau', gravarBlocos([
-      b('botao', {'id': 'atacar', 'como': 'segurou'}, [
-        b('se', {'c': {'v': 'cmp', 'op': '>', 'a': va('jogo', 'energia'), 'b': 10}}, [
-          b('var_somar', {'v': -10, 'n': va('jogo', 'energia')}),
-          b('aos_poucos', {'v': 1.6, 's': 0.15}),
-          b('usar', {'n': 'dar dano', 'v': {'v': 'conta', 'op': '+', 'a': 5, 'b': {'v': 'conta', 'op': '*', 'a': 2, 'b': {'v': 'conta', 'op': '-', 'a': va('jogo', 'madeira'), 'b': 1}}}}),
-          b('aos_poucos', {'v': 1, 's': 0.5, 'c': 'elastico', 'e': false}),
-        ], [b('texto_ui', {'id': 'dica', 'v': 'Sem energia!'})]),
-      ]),
-      b('definir', {'n': 'dar dano'}, [b('cor'), b('esperar', {'s': 0.2}), b('sair')]),
-    ]));
-    await t.pumpWidget(ValueListenableBuilder<Paleta>(
-      valueListenable: temaAtual,
-      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('com-blocos'), editor: comBlocos)),
-    ));
-    await t.pump();
-    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
-    await t.pump();
-    await t.tap(find.byKey(const ValueKey('script-machado.luau')));
-    await t.pumpAndSettle();
-    await foto('8-blocos');
-    await t.tap(find.byKey(const ValueKey('b0.corpo.0.corpo.2.v')));
-    await t.pumpAndSettle();
-    await foto('8b-blocos-valor');
-    await t.tapAt(const Offset(1360, 760));
-    await t.pumpAndSettle();
-    trocarTema(paletas[2]);
-    await foto('8c-blocos-claro');
-    trocarTema(paletas.first);
-    await t.pumpWidget(ValueListenableBuilder<Paleta>(
-      valueListenable: temaAtual,
-      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: tela),
-    ));
-    await t.pumpAndSettle();
-
     // Modo UI
     await t.tap(find.byKey(const ValueKey('modo-ui')));
     await t.pumpAndSettle();
@@ -202,5 +160,42 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     await foto('9b-ui-interface');
+
+    // Blocos
+    Bloco b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, List<Bloco>? senao]) =>
+        {...novoBloco(t), ...campos, if (corpo != null) 'corpo': <dynamic>[...corpo], if (senao != null) 'senao': <dynamic>[...senao]};
+    Bloco va(String onde, String n) => {'v': 'var', 'onde': onde, 'n': n};
+    final comBlocos = EditorNativo.abrirBiblioteca(caminho: lib);
+    comBlocos.projetoCriar(tmp.path, 'Machado');
+    comBlocos.definirEstado('vars', '{"energia": 100, "madeira": 0}');
+    comBlocos.criarScript('machado.luau', gravarBlocos([
+      b('botao', {'id': 'atacar', 'como': 'segurou'}, [
+        b('se', {'c': {'v': 'cmp', 'op': '>', 'a': va('jogo', 'energia'), 'b': 10}}, [
+          b('var_somar', {'v': -10, 'n': va('jogo', 'energia')}),
+          b('aos_poucos', {'v': 1.6, 's': 0.15}),
+          b('usar', {'n': 'dar dano', 'v': {'v': 'conta', 'op': '+', 'a': 5, 'b': {'v': 'conta', 'op': '*', 'a': 2, 'b': {'v': 'conta', 'op': '-', 'a': va('jogo', 'madeira'), 'b': 1}}}}),
+          b('aos_poucos', {'v': 1, 's': 0.5, 'c': 'elastico', 'e': false}),
+        ], [b('texto_ui', {'id': 'dica', 'v': 'Sem energia!'})]),
+      ]),
+      b('definir', {'n': 'dar dano'}, [b('cor'), b('esperar', {'s': 0.2}), b('sair')]),
+    ]));
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('com-blocos'), editor: comBlocos)),
+    ));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-machado.luau')));
+    await t.pumpAndSettle();
+    await foto('8-blocos');
+    await t.tap(find.byKey(const ValueKey('b0.corpo.0.corpo.2.v')));
+    await t.pumpAndSettle();
+    await foto('8b-blocos-valor');
+    await t.tapAt(const Offset(1360, 760));
+    await t.pumpAndSettle();
+    trocarTema(paletas[2]);
+    await foto('8c-blocos-claro');
+    trocarTema(paletas.first);
   }, skip: !ligado);
 }
