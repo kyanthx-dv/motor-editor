@@ -564,6 +564,39 @@ void main() {
     await t.pump(const Duration(milliseconds: 400));
   });
 
+  testWidgets('script em blocos: cria, junta, salva e volta como blocos', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('editor_blocos_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.projetoCriar(tmp.path, 'Jogo');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-novo-blocos')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'porta');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cat-tempo')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('paleta-esperar')));
+    await t.pump();
+    expect(find.text('porta.luau ●'), findsOneWidget);
+    await t.tap(find.byKey(const ValueKey('blocos-salvar')));
+    await t.pumpAndSettle();
+    expect(ed.lerScript('porta.luau'), allOf(contains('esperar(1)'), contains('VEYRA_BLOCOS')));
+    await t.tap(find.byKey(const ValueKey('fechar-aba-porta.luau')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('script-porta.luau')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('b0.corpo.0')), findsOneWidget);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('barra muda de lugar, script abre em aba e salva', (t) async {
     t.view.physicalSize = const Size(1280, 720);
     t.view.devicePixelRatio = 1;

@@ -1,0 +1,708 @@
+// Programação visual: o que cada bloco é, como vira Lua e como fica guardado no arquivo. Dart puro (sem tela).
+//
+// Um script de blocos é um `.luau` comum: o Lua gerado e, no fim, um comentário com os blocos. O player só lê o Lua; o
+// editor só lê os blocos. Tirar o comentário transforma o arquivo em Lua normal.
+import 'dart:convert';
+
+typedef Bloco = Map<String, dynamic>;
+
+/// O que cabe num campo do bloco.
+enum Tipo {
+  /// Conta, variável, número, texto ou verdadeiro/falso.
+  valor,
+
+  /// Só verdadeiro/falso.
+  cond,
+
+  /// Uma opção de uma lista fixa.
+  opcao,
+
+  /// Nome escolhido entre os que existem no jogo (ou escrito).
+  nome,
+
+  /// Objeto: este, o que encostou, um filho ou outro pelo nome.
+  objeto,
+  variavel,
+  cor,
+  texto,
+
+  /// Caixa de marcar.
+  marca,
+}
+
+class Campo {
+  const Campo(this.tipo, {this.padrao, this.opcoes = const {}, this.fonte = '', this.rotulo = ''});
+  final Tipo tipo;
+  final Object? padrao;
+
+  /// Valor guardado → como aparece.
+  final Map<String, String> opcoes;
+
+  /// De onde vêm os nomes: `botao`, `objeto`, `interface`, `som`, `aviso`, `bloco`.
+  final String fonte;
+  final String rotulo;
+}
+
+class Definicao {
+  const Definicao(this.categoria, this.frase, this.campos, {this.corpo = false, this.senao = false, this.evento = false});
+  final String categoria;
+
+  /// `{campo}` marca onde cada campo entra.
+  final String frase;
+  final Map<String, Campo> campos;
+  final bool corpo, senao, evento;
+}
+
+const categorias = <String, (String, int)>{
+  'quando': ('Quando', 0xFF2F7A4A),
+  'objeto': ('Objeto', 0xFF6E4FC0),
+  'mover': ('Mover', 0xFF2F6DB3),
+  'controle': ('Controle', 0xFFA85A1C),
+  'tempo': ('Tempo', 0xFF846510),
+  'variaveis': ('Variáveis', 0xFFB04343),
+  'jogo': ('Jogo', 0xFFA8447A),
+  'meus': ('Meus blocos', 0xFF237A7A),
+  'ajuda': ('Ajuda', 0xFF59606E),
+};
+
+/// Atributos de objeto: nome → (como aparece, propriedade do motor, dá para ler?).
+const atributos = <String, (String, String, bool)>{
+  'x': ('posição x', 'Transform.x', true),
+  'y': ('posição y', 'Transform.y', true),
+  'vx': ('velocidade x', '', true),
+  'vy': ('velocidade y', '', true),
+  'vida': ('vida', 'vida.atual', true),
+  'tamanho': ('tamanho', 'Sprite.escala', false),
+  'opacidade': ('opacidade', 'Sprite.alfa', false),
+  'angulo': ('ângulo', 'Sprite.rot', false),
+};
+Map<String, String> _nomes(bool Function(String k) serve) =>
+    {for (final e in atributos.entries) if (serve(e.key)) e.key: e.value.$1};
+final _atrMudar = _nomes((_) => true);
+final _atrLer = _nomes((k) => atributos[k]!.$3);
+final _atrAos = _nomes((k) => atributos[k]!.$2.isNotEmpty);
+
+const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
+const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno'};
+const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
+const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
+Bloco _var(String onde, String nome) => {'v': 'var', 'onde': onde, 'n': nome};
+Bloco _comparar(Object a, String op, Object b) => {'v': 'cmp', 'op': op, 'a': a, 'b': b};
+
+final Map<String, Definicao> definicoes = {
+  // --- Quando
+  'comecar': const Definicao('quando', 'Quando começar', {}, evento: true),
+  'botao': const Definicao('quando', 'Quando o botão {id} for {como}', {
+    'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'botão'),
+    'como': Campo(Tipo.opcao, padrao: 'tocado', opcoes: {'tocado': 'tocado', 'segurou': 'segurado', 'apertou': 'apertado', 'soltou': 'solto'}),
+  }, evento: true),
+  'clicado': const Definicao('quando', 'Quando clicar neste objeto', {}, evento: true),
+  'tocar': const Definicao('quando', 'Quando encostar em {quem}', {
+    'quem': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'qualquer um'),
+  }, evento: true),
+  'cada': const Definicao('quando', 'A cada {s} segundos', {'s': Campo(Tipo.valor, padrao: 1)}, evento: true),
+  'tecla': const Definicao('quando', 'Quando a tecla {k} for {como}', {
+    'k': Campo(Tipo.nome, fonte: 'tecla', padrao: 'espaco', rotulo: 'tecla'),
+    'como': Campo(Tipo.opcao, padrao: 'apertou', opcoes: _apertou),
+  }, evento: true),
+  'aviso': const Definicao('quando', 'Quando receber o aviso {n}', {
+    'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso'),
+  }, evento: true),
+  'quadro': const Definicao('quando', 'O tempo todo', {}, evento: true),
+  // --- Objeto
+  'mudar': Definicao('objeto', 'mudar {a} de {o} para {v}', {
+    'a': Campo(Tipo.opcao, padrao: 'x', opcoes: _atrMudar),
+    'o': _eu,
+    'v': const Campo(Tipo.valor, padrao: 100),
+  }),
+  'somar': Definicao('objeto', 'somar {v} em {a} de {o}', {
+    'v': const Campo(Tipo.valor, padrao: 10),
+    'a': Campo(Tipo.opcao, padrao: 'x', opcoes: _atrLer),
+    'o': _eu,
+  }),
+  'aos_poucos': Definicao('objeto', 'mudar {a} de {o} para {v} em {s} s, {c} {e}', {
+    'a': Campo(Tipo.opcao, padrao: 'tamanho', opcoes: _atrAos),
+    'o': _eu,
+    'v': const Campo(Tipo.valor, padrao: 1.5),
+    's': const Campo(Tipo.valor, padrao: 0.4),
+    'c': const Campo(Tipo.opcao, padrao: 'suave', opcoes: curvas),
+    'e': const Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
+  }),
+  'cor': const Definicao('objeto', 'pintar {o} de {c} em {s} s', {
+    'o': _eu,
+    'c': Campo(Tipo.cor, padrao: '#EB5A5A'),
+    's': Campo(Tipo.valor, padrao: 0),
+  }),
+  'copia': const Definicao('objeto', 'criar cópia de {n} em x {x} y {y}', {
+    'n': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'objeto'),
+    'x': Campo(Tipo.valor, padrao: 100),
+    'y': Campo(Tipo.valor, padrao: 100),
+  }),
+  'destruir': const Definicao('objeto', 'destruir {o}', {'o': _eu}),
+  'ligar': const Definicao('objeto', '{l} {p} deste objeto', {
+    'l': Campo(Tipo.opcao, padrao: 'desligar', opcoes: {'ligar': 'ligar', 'desligar': 'desligar'}),
+    'p': Campo(Tipo.opcao, padrao: 'contorno', opcoes: _partes),
+  }),
+  // --- Mover
+  'ir': const Definicao('mover', 'levar {o} até x {x} y {y} em {s} s {e}', {
+    'o': _eu,
+    'x': Campo(Tipo.valor, padrao: 200),
+    'y': Campo(Tipo.valor, padrao: 200),
+    's': Campo(Tipo.valor, padrao: 1),
+    'e': Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
+  }),
+  'seguir': const Definicao('mover', 'andar na direção de {o} a {v} de velocidade', {
+    'o': Campo(Tipo.objeto, padrao: {'o': 'nome', 'n': ''}),
+    'v': Campo(Tipo.valor, padrao: 80),
+  }),
+  'angulo': const Definicao('mover', 'andar no ângulo {g}° a {v} de velocidade', {
+    'g': Campo(Tipo.valor, padrao: 0),
+    'v': Campo(Tipo.valor, padrao: 100),
+  }),
+  'controle': const Definicao('mover', 'andar com o controle a {v} de velocidade', {'v': Campo(Tipo.valor, padrao: 150)}),
+  'parado': const Definicao('mover', 'parar de andar', {}),
+  // --- Controle
+  'se': Definicao('controle', 'se {c}', {'c': Campo(Tipo.cond, padrao: _comparar(_var('jogo', ''), '>', 0))}, corpo: true, senao: true),
+  'chance': const Definicao('controle', '{p}% de chance de', {'p': Campo(Tipo.valor, padrao: 50)}, corpo: true, senao: true),
+  'repetir': const Definicao('controle', 'repetir {n} vezes', {'n': Campo(Tipo.valor, padrao: 3)}, corpo: true),
+  'repetir_ate': Definicao('controle', 'repetir até {c}', {'c': Campo(Tipo.cond, padrao: _comparar(_var('jogo', ''), '>', 10))}, corpo: true),
+  'sempre': const Definicao('controle', 'repetir sempre', {}, corpo: true),
+  'sair': const Definicao('controle', 'sair da repetição', {}),
+  'parar': const Definicao('controle', 'parar por aqui', {}),
+  // --- Tempo
+  'esperar': const Definicao('tempo', 'esperar {s} segundos', {'s': Campo(Tipo.valor, padrao: 1)}),
+  'esperar_ate': Definicao('tempo', 'esperar até {c}', {'c': Campo(Tipo.cond, padrao: _comparar(_var('jogo', ''), '>', 0))}),
+  'lenta': const Definicao('tempo', 'câmera lenta a {p}% por {s} s', {
+    'p': Campo(Tipo.valor, padrao: 30),
+    's': Campo(Tipo.valor, padrao: 0.5),
+  }),
+  // --- Variáveis
+  'var_mudar': Definicao('variaveis', 'mudar {n} para {v}', {
+    'n': Campo(Tipo.variavel, padrao: _var('jogo', '')),
+    'v': const Campo(Tipo.valor, padrao: 0),
+  }),
+  'var_somar': Definicao('variaveis', 'somar {v} em {n}', {
+    'v': const Campo(Tipo.valor, padrao: 1),
+    'n': Campo(Tipo.variavel, padrao: _var('jogo', '')),
+  }),
+  // --- Jogo
+  'interface': const Definicao('jogo', '{f} a interface {n}', {
+    'f': Campo(Tipo.opcao, padrao: 'abrir', opcoes: {'abrir': 'abrir', 'fechar': 'fechar', 'trocar': 'trocar para'}),
+    'n': Campo(Tipo.nome, fonte: 'interface', padrao: '', rotulo: 'interface'),
+  }),
+  'texto_ui': const Definicao('jogo', 'mudar o texto de {id} para {v}', {
+    'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento'),
+    'v': Campo(Tipo.valor, padrao: 'Olá!'),
+  }),
+  'som': const Definicao('jogo', 'tocar o som {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}),
+  'avisar': const Definicao('jogo', 'enviar o aviso {n}', {'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso')}),
+  'fim': const Definicao('jogo', 'terminar a partida', {}),
+  // --- Meus blocos
+  'definir': const Definicao('meus', 'Meu bloco: {n}', {'n': Campo(Tipo.nome, fonte: 'bloco', padrao: 'meu bloco', rotulo: 'nome')}, evento: true),
+  'usar': const Definicao('meus', 'fazer {n} com {v}', {
+    'n': Campo(Tipo.nome, fonte: 'bloco', padrao: 'meu bloco', rotulo: 'bloco'),
+    'v': Campo(Tipo.valor, padrao: 0),
+  }),
+  // --- Ajuda
+  'nota': const Definicao('ajuda', 'nota: {texto}', {'texto': Campo(Tipo.texto, padrao: 'escreva aqui')}),
+};
+
+dynamic copiarJson(Object? v) => jsonDecode(jsonEncode(v));
+
+Bloco novoBloco(String tipo) {
+  final d = definicoes[tipo]!;
+  return {
+    't': tipo,
+    for (final c in d.campos.entries) c.key: copiarJson(c.value.padrao),
+    if (d.corpo || d.evento) 'corpo': <dynamic>[],
+  };
+}
+
+// ---------- arquivo ----------
+
+const _abre = '--[==[VEYRA_BLOCOS ';
+const _fecha = ']==]';
+
+bool ehDeBlocos(String texto) => texto.contains('\n$_abre') || texto.startsWith(_abre);
+
+/// Os blocos guardados no arquivo. `null` = não é de blocos ou o comentário foi estragado.
+List<Bloco>? lerBlocos(String texto) {
+  final i = texto.lastIndexOf(_abre);
+  if (i < 0) return null;
+  final f = texto.indexOf(_fecha, i);
+  if (f < 0) return null;
+  try {
+    final j = jsonDecode(texto.substring(i + _abre.length, f));
+    if (j is! Map || j['versao'] != 1 || j['blocos'] is! List) return null;
+    final l = [for (final b in j['blocos'] as List) b as Bloco];
+    return l.every((b) => _valido(b, true)) ? l : null;
+  } on FormatException {
+    return null;
+  } on TypeError {
+    return null;
+  }
+}
+
+bool _valido(Object? b, bool raiz) {
+  if (b is! Map) return false;
+  final d = definicoes[b['t']];
+  if (d == null || d.evento != raiz) return false;
+  if (d.campos.keys.any((k) => !b.containsKey(k))) return false;
+  if ((d.corpo || d.evento) && b['corpo'] is! List) return false;
+  return [...(b['corpo'] as List? ?? const []), ...(b['senao'] as List? ?? const [])].every((x) => _valido(x, false));
+}
+
+String gravarBlocos(List<Bloco> blocos) {
+  // Um "]" dentro de texto poderia fechar o comentário antes da hora.
+  final j = jsonEncode({'versao': 1, 'blocos': blocos}).replaceAll(_fecha, r'\u005d==]');
+  return '${gerarLua(blocos).texto}\n$_abre$j$_fecha\n';
+}
+
+/// Só o Lua, sem os blocos (Exportar para Lua).
+String soLua(List<Bloco> blocos) => gerarLua(blocos, cabecalho: false).texto;
+
+// ---------- Lua ----------
+
+class Gerado {
+  Gerado(this.texto, this.problemas);
+  final String texto;
+
+  /// Bloco (o próprio objeto) → o que falta ou não funciona ali.
+  final Map<Bloco, String> problemas;
+}
+
+const _reservadas = {
+  'and', 'break', 'do', 'else', 'elseif', 'end', 'false', 'for', 'function', 'if', 'in', 'local', 'nil', 'not', 'or',
+  'repeat', 'return', 'then', 'true', 'until', 'while', 'continue',
+  // nomes que o Lua gerado usa
+  'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
+};
+final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+String textoLua(String s) {
+  final b = StringBuffer('"');
+  for (final r in s.runes) {
+    switch (r) {
+      case 0x22:
+        b.write(r'\"');
+      case 0x5C:
+        b.write(r'\\');
+      case 0x0A:
+        b.write(r'\n');
+      default:
+        if (r >= 0x20) b.writeCharCode(r);
+    }
+  }
+  return '$b"';
+}
+
+String numeroLua(num n) {
+  if (!n.isFinite) return '0';
+  if (n == n.roundToDouble() && n.abs() < 1e15) return n.round().toString();
+  return n.toString();
+}
+
+/// Nome de variável local a partir do que a pessoa escreveu.
+String localLua(String nome) {
+  const de = 'áàâãäéèêëíìîïóòôõöúùûüçñÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇÑ', para = 'aaaaaeeeeiiiiooooouuuucnAAAAAEEEEIIIIOOOOOUUUUCN';
+  var s = nome.split('').map((c) => de.contains(c) ? para[de.indexOf(c)] : c).join().replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
+  if (s.isEmpty || RegExp(r'^[0-9]').hasMatch(s) || _reservadas.contains(s)) s = 'v_$s';
+  return s;
+}
+
+const operacoes = {'+': '+', '-': '−', '*': '×', '/': '÷', '%': 'resto de ÷'};
+const comparacoes = {'>': 'maior que', '<': 'menor que', '==': 'igual a', '~=': 'diferente de', '>=': 'maior ou igual a', '<=': 'menor ou igual a'};
+const funcoes = {'round': 'arredondar', 'floor': 'arredondar p/ baixo', 'abs': 'sem sinal', 'sqrt': 'raiz de'};
+
+class _Gerador {
+  _Gerador(this.blocos);
+  final List<Bloco> blocos;
+  final linhas = <String>[];
+  final problemas = <Bloco, String>{};
+  final locais = <String>{};
+
+  /// O evento atual: tem `outro`? pode esperar? é um "meu bloco" (tem `valor`)?
+  bool temOutro = false, podeEsperar = true, temValor = false;
+  int lacos = 0;
+  Bloco atual = const {};
+
+  void p(int r, String s) => linhas.add('${'    ' * r}$s');
+  void problema(String m) => problemas.putIfAbsent(atual, () => m);
+
+  /// Objeto como expressão Lua; `null` = este objeto (`e`).
+  String? objeto(Object? o) {
+    final m = o is Map ? o : const {'o': 'eu'};
+    final n = '${m['n'] ?? ''}';
+    switch (m['o']) {
+      case 'outro':
+        if (!temOutro) problema('"o que encostou" só existe em "Quando encostar"');
+        return temOutro ? 'e:objeto(outro.id)' : 'e:objeto("")';
+      case 'filho':
+        if (n.isEmpty) problema('escolha o filho');
+        return 'e:filho(${textoLua(n)})';
+      case 'nome':
+        if (n.isEmpty) problema('escolha o objeto');
+        return 'e:objeto(${textoLua(n)})';
+      default:
+        return null;
+    }
+  }
+
+  String variavel(Object? v, {bool ler = false}) {
+    final m = v is Map ? v : const {};
+    final n = '${m['n'] ?? ''}'.trim();
+    if (n.isEmpty) {
+      problema('escolha a variável');
+      return ler ? '0' : 'local _';
+    }
+    if (m['onde'] == 'local') {
+      final l = localLua(n);
+      locais.add(l);
+      return l;
+    }
+    final dono = m['onde'] == 'objeto' ? 'e.vars' : 'jogo';
+    final x = _identificador.hasMatch(n) && !const {'and', 'end', 'not', 'or', 'do', 'if', 'in', 'for'}.contains(n) && !_reservadas.contains(n)
+        ? '$dono.$n'
+        : '$dono[${textoLua(n)}]';
+    return ler && dono == 'e.vars' ? '($x or 0)' : x;
+  }
+
+  /// `dentro`: está dentro de outra conta (leva parênteses).
+  String valor(Object? v, {bool dentro = false}) {
+    if (v is num) return v < 0 && dentro ? '(${numeroLua(v)})' : numeroLua(v);
+    if (v is bool) return '$v';
+    if (v is String) return textoLua(v);
+    if (v is! Map) return '0';
+    String par(String s) => dentro ? '($s)' : s;
+    switch (v['v']) {
+      case 'var':
+        return variavel(v, ler: true);
+      case 'attr':
+        final a = '${v['a']}';
+        final o = objeto(v['o']);
+        if (o == null) return a == 'vida' ? '(e:atributo("vida", "atual") or 0)' : 'e.$a';
+        if (a == 'vx' || a == 'vy') problema('a velocidade só dá para ler deste objeto');
+        return 'ler_${a == 'vida' ? 'vida' : (a == 'y' ? 'y' : 'x')}($o)';
+      case 'param':
+        if (!temValor) problema('"valor recebido" só existe dentro de "Meu bloco"');
+        return temValor ? 'valor' : '0';
+      case 'conta':
+        return par('${valor(v['a'], dentro: true)} ${v['op']} ${valor(v['b'], dentro: true)}');
+      case 'fun':
+        return 'math.${v['f']}(${valor(v['a'])})';
+      case 'sorteio':
+        return 'math.random(${valor(v['a'])}, ${valor(v['b'])})';
+      case 'juntar':
+        return par('tostring(${valor(v['a'])}) .. tostring(${valor(v['b'])})');
+      case 'cmp':
+        return par('${valor(v['a'], dentro: true)} ${v['op']} ${valor(v['b'], dentro: true)}');
+      case 'e_ou':
+        return par('${valor(v['a'], dentro: true)} ${v['op']} ${valor(v['b'], dentro: true)}');
+      case 'nao':
+        return par('not ${valor(v['a'], dentro: true)}');
+      case 'distancia':
+        final o = objeto(v['o']);
+        return o == null ? '0' : 'distancia(e, $o)';
+      case 'controle':
+        return const {'x': 'e.entrada_x', 'y': 'e.entrada_y', 'acao': 'e.acao'}[v['q']] ?? '0';
+    }
+    return '0';
+  }
+
+  /// Escreve algo que usa um objeto; os que podem não existir ganham a conferência.
+  void comObjeto(int r, Object? o, void Function(int r, String alvo) f) {
+    final x = objeto(o);
+    if (x == null) return f(r, 'e');
+    p(r, 'do');
+    p(r + 1, 'local alvo = $x');
+    p(r + 1, 'if alvo then');
+    f(r + 2, 'alvo');
+    p(r + 1, 'end');
+    p(r, 'end');
+  }
+
+  void espera(int r, String s) {
+    if (podeEsperar) {
+      p(r, 'esperar($s)');
+    } else {
+      problema('"O tempo todo" não pode esperar; use "A cada" ou "Quando começar" com "repetir sempre"');
+    }
+  }
+
+  void quadro(int r) {
+    if (podeEsperar) {
+      p(r, 'esperar_quadro()');
+    } else {
+      problema('esta repetição não cabe em "O tempo todo", que já repete sozinho');
+    }
+  }
+
+  String nome(Bloco b, String campo, String falta) {
+    final n = '${b[campo] ?? ''}'.trim();
+    if (n.isEmpty) problema('escolha $falta');
+    return textoLua(n);
+  }
+
+  void corpo(Object? l, int r) {
+    for (final b in l as List? ?? const []) {
+      bloco(b as Bloco, r);
+    }
+  }
+
+  void repetido(Bloco b, int r) {
+    lacos++;
+    corpo(b['corpo'], r);
+    lacos--;
+  }
+
+  /// Ângulos aparecem em graus; o motor usa radianos.
+  String destino(Bloco b) => b['a'] == 'angulo' ? 'math.rad(${valor(b['v'])})' : valor(b['v']);
+
+  void bloco(Bloco b, int r) {
+    atual = b;
+    String v(String c) => valor(b[c]);
+    switch (b['t']) {
+      case 'mudar' || 'somar':
+        final a = '${b['a']}', soma = b['t'] == 'somar';
+        if (b['o'] is! Map || b['o']['o'] == 'eu') {
+          if (const {'x', 'y', 'vx', 'vy'}.contains(a)) {
+            p(r, 'e.$a ${soma ? '+=' : '='} ${v('v')}');
+            return;
+          }
+        } else if (a == 'vx' || a == 'vy') {
+          return problema('a velocidade só dá para mudar deste objeto');
+        }
+        final prop = textoLua(atributos[a]!.$2);
+        comObjeto(r, b['o'], (r, o) {
+          final antes = a == 'vida' ? '($o:atributo("vida", "atual") or 0)' : '$o.$a';
+          p(r, '$o:interpolar($prop, ${soma ? '$antes + ${valor(b['v'], dentro: true)}' : destino(b)}, 0)');
+        });
+      case 'aos_poucos':
+        final c = b['c'] == 'suave' ? '' : ', {curva = ${textoLua('${b['c']}')}}';
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar(${textoLua(atributos[b['a']]!.$2)}, ${destino(b)}, ${v('s')}$c)'));
+        if (b['e'] == true) espera(r, v('s'));
+      case 'cor':
+        final h = int.tryParse('${b['c']}'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", {${h >> 16 & 255}, ${h >> 8 & 255}, ${h & 255}}, ${v('s')})'));
+      case 'copia':
+        p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')})');
+      case 'destruir':
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:destruir()'));
+      case 'ligar':
+        p(r, 'e:${b['l'] == 'ligar' ? 'ligar' : 'desligar'}(${textoLua('${b['p']}')})');
+      case 'ir':
+        comObjeto(r, b['o'], (r, o) {
+          p(r, '$o:interpolar("Transform.x", ${v('x')}, ${v('s')})');
+          p(r, '$o:interpolar("Transform.y", ${v('y')}, ${v('s')})');
+        });
+        if (b['e'] == true) espera(r, v('s'));
+      case 'seguir':
+        final o = objeto(b['o']);
+        if (o == null) return problema('escolha outro objeto');
+        p(r, 'andar_ate(e, $o, ${v('v')})');
+      case 'angulo':
+        p(r, 'e.vx = math.cos(math.rad(${v('g')})) * ${valor(b['v'], dentro: true)}');
+        p(r, 'e.vy = math.sin(math.rad(${v('g')})) * ${valor(b['v'], dentro: true)}');
+      case 'controle':
+        p(r, 'e.vx = e.entrada_x * ${valor(b['v'], dentro: true)}');
+        p(r, 'e.vy = e.entrada_y * ${valor(b['v'], dentro: true)}');
+      case 'parado':
+        p(r, 'e.vx = 0');
+        p(r, 'e.vy = 0');
+      case 'se' || 'chance':
+        p(r, b['t'] == 'se' ? 'if ${v('c')} then' : 'if math.random() * 100 < ${valor(b['p'], dentro: true)} then');
+        corpo(b['corpo'], r + 1);
+        if (b['senao'] is List) {
+          p(r, 'else');
+          corpo(b['senao'], r + 1);
+        }
+        p(r, 'end');
+      case 'repetir':
+        p(r, 'for i = 1, ${v('n')} do');
+        repetido(b, r + 1);
+        p(r, 'end');
+      case 'repetir_ate':
+        p(r, 'while not (${v('c')}) do');
+        repetido(b, r + 1);
+        atual = b;
+        quadro(r + 1);
+        p(r, 'end');
+      case 'sempre':
+        p(r, 'while ${podeEsperar ? 'true' : 'false'} do');
+        repetido(b, r + 1);
+        atual = b;
+        quadro(r + 1);
+        p(r, 'end');
+      case 'sair':
+        lacos > 0 ? p(r, 'do break end') : problema('só funciona dentro de uma repetição');
+      case 'parar':
+        p(r, 'do return end');
+      case 'esperar':
+        espera(r, v('s'));
+      case 'esperar_ate':
+        podeEsperar ? p(r, 'esperar_ate(function() return ${v('c')} end)') : espera(r, '0');
+      case 'lenta':
+        p(r, 'e:velocidade(${valor(b['p'], dentro: true)} / 100, ${v('s')})');
+      case 'var_mudar':
+        p(r, '${variavel(b['n'])} = ${v('v')}');
+      case 'var_somar':
+        p(r, '${variavel(b['n'])} = ${variavel(b['n'], ler: true)} + ${valor(b['v'], dentro: true)}');
+      case 'interface':
+        p(r, 'e:${b['f']}_interface(${nome(b, 'n', 'a interface')})');
+      case 'texto_ui':
+        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", tostring(${v('v')}))');
+      case 'som':
+        p(r, 'e:emitir(${nome(b, 'n', 'o som')})');
+      case 'avisar':
+        p(r, 'e:avisar(${nome(b, 'n', 'o aviso')})');
+      case 'fim':
+        p(r, 'e:parar()');
+      case 'usar':
+        final n = '${b['n']}';
+        if (!blocos.any((x) => x['t'] == 'definir' && x['n'] == n)) return problema('não existe "Meu bloco: $n" neste script');
+        p(r, 'meus[${textoLua(n)}](e, ${v('v')})');
+      case 'nota':
+        for (final l in '${b['texto']}'.split('\n')) {
+          p(r, '-- $l');
+        }
+    }
+  }
+
+  void evento(Bloco b) {
+    atual = b;
+    locais.clear();
+    lacos = 0;
+    temOutro = b['t'] == 'tocar';
+    temValor = b['t'] == 'definir';
+    podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
+    String q(String s) => 'quando($s, function(e)';
+    final n = '${b['n'] ?? b['id'] ?? b['quem'] ?? b['k'] ?? ''}'.trim();
+    String abre;
+    switch (b['t']) {
+      case 'comecar' || 'clicado':
+        abre = q('"${b['t']}"');
+      case 'quadro':
+        abre = q('"passo"');
+      case 'botao':
+        abre = q('"botao", ${nome(b, 'id', 'o botão')}, "${b['como']}"');
+      case 'tocar':
+        abre = 'quando("tocar", ${n.isEmpty ? '' : '${textoLua(n)}, '}function(e, outro)';
+      case 'cada':
+        var s = b['s'];
+        if (s is! num || s <= 0) {
+          problema('use um número maior que 0');
+          s = 1;
+        }
+        abre = 'a_cada(${numeroLua(s)}, function(e)';
+      case 'tecla':
+        abre = q('"tecla", ${nome(b, 'k', 'a tecla')}, "${b['como']}"');
+      case 'aviso':
+        abre = q('"aviso", ${nome(b, 'n', 'o aviso')}');
+      default:
+        if (n.isEmpty) problema('dê um nome ao bloco');
+        if (blocos.any((x) => !identical(x, b) && x['t'] == 'definir' && x['n'] == b['n'])) problema('já existe um bloco com esse nome');
+        abre = 'meus[${textoLua('${b['n']}')}] = function(e, valor)';
+    }
+    // Botão ou aviso sem nome impediria o jogo de abrir: o evento fica de fora até ser completado.
+    final fora = problemas.containsKey(b) && const {'botao', 'tecla', 'aviso'}.contains(b['t']);
+    final inicio = linhas.length;
+    p(0, abre);
+    final aqui = linhas.length;
+    corpo(b['corpo'], 1);
+    if (locais.isNotEmpty) {
+      linhas.insertAll(aqui, [for (final l in locais.toList()..sort()) '    local $l = 0']);
+    }
+    p(0, temValor ? 'end' : 'end)');
+    p(0, '');
+    if (fora) linhas.removeRange(inicio, linhas.length);
+  }
+
+  /// "O tempo todo" chama este bloco (direto ou por outro)?
+  bool _usadoNoTempoTodo(String nome, Set<String> vistos) {
+    if (!vistos.add(nome)) return false;
+    bool usa(Object? l) => (l as List? ?? const [])
+        .any((b) => b is Map && (b['t'] == 'usar' && b['n'] == nome || usa(b['corpo']) || usa(b['senao'])));
+    return blocos.any((b) => usa(b['corpo']) && (b['t'] == 'quadro' || b['t'] == 'definir' && _usadoNoTempoTodo('${b['n']}', vistos)));
+  }
+
+  static const _apoio = {
+    'ler_x(': 'local function ler_x(o) return o and o.x or 0 end',
+    'ler_y(': 'local function ler_y(o) return o and o.y or 0 end',
+    'ler_vida(': 'local function ler_vida(o) return o and o:atributo("vida", "atual") or 0 end',
+    'distancia(e': 'local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end',
+    'andar_ate(e': 'local function andar_ate(e, o, v)\n'
+        '    local d = o and math.dist(e.x, e.y, o.x, o.y) or 0\n'
+        '    e.vx = d > 2 and (o.x - e.x) / d * v or 0\n'
+        '    e.vy = d > 2 and (o.y - e.y) / d * v or 0\n'
+        'end',
+  };
+
+  Gerado tudo(bool cabecalho) {
+    // Os blocos próprios vêm antes de quem os usa.
+    for (final b in [...blocos.where((b) => b['t'] == 'definir'), ...blocos.where((b) => b['t'] != 'definir')]) {
+      evento(b);
+    }
+    final codigo = linhas.join('\n');
+    final topo = [
+      if (cabecalho) '-- Feito com blocos no editor da Veyra. Mude pelos blocos: o que for escrito aqui se perde.',
+      for (final a in _apoio.entries) if (codigo.contains(a.key)) a.value,
+      if (codigo.contains('meus[')) 'local meus = {}',
+    ];
+    return Gerado('${[...topo, if (topo.isNotEmpty) '', codigo].join('\n').trimRight()}\n', problemas);
+  }
+}
+
+Gerado gerarLua(List<Bloco> blocos, {bool cabecalho = true}) => _Gerador(blocos).tudo(cabecalho);
+
+// ---------- mexer nos blocos ----------
+
+/// A lista (e a posição) onde o bloco está.
+(List<dynamic>, int)? achar(List<dynamic> l, Bloco b) {
+  for (var i = 0; i < l.length; i++) {
+    final x = l[i] as Map;
+    if (identical(x, b)) return (l, i);
+    for (final k in const ['corpo', 'senao']) {
+      if (x[k] is List) {
+        final r = achar(x[k] as List, b);
+        if (r != null) return r;
+      }
+    }
+  }
+  return null;
+}
+
+/// O bloco `b` contém a lista `l` (em qualquer nível)?
+bool contem(Bloco b, List<dynamic> l) => const ['corpo', 'senao'].any((k) {
+      final f = b[k];
+      return f is List && (identical(f, l) || f.any((x) => contem(x as Bloco, l)));
+    });
+
+/// Põe `b` em `destino[pos]`, tirando de onde estava. `false` se não cabe (dentro dele mesmo).
+bool mover(List<dynamic> raiz, Bloco b, List<dynamic> destino, int pos) {
+  if (contem(b, destino)) return false;
+  final de = achar(raiz, b);
+  if (de != null) {
+    if (identical(de.$1, destino) && de.$2 < pos) pos--;
+    de.$1.removeAt(de.$2);
+  }
+  destino.insert(pos.clamp(0, destino.length), b);
+  return true;
+}
+
+/// Todos os nomes de um tipo já usados nos blocos (avisos, variáveis locais e do objeto).
+Set<String> usados(List<Bloco> blocos, String tipo) {
+  final r = <String>{};
+  void ver(Object? x) {
+    if (x is List) {
+      x.forEach(ver);
+    } else if (x is Map) {
+      if (tipo == 'aviso' && (x['t'] == 'aviso' || x['t'] == 'avisar')) r.add('${x['n']}');
+      if (tipo == 'bloco' && x['t'] == 'definir') r.add('${x['n']}');
+      if (x['v'] == 'var' && x['onde'] == tipo) r.add('${x['n']}');
+      x.values.forEach(ver);
+    }
+  }
+
+  ver(blocos);
+  return r..remove('');
+}

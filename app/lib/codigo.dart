@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'interface.dart';
+import 'blocos.dart';
 import 'tema.dart';
 
 const double _alturaLinha = 20;
@@ -351,11 +352,16 @@ class _Pares extends TextInputFormatter {
 class ScriptAberto {
   ScriptAberto(this.nome, String texto)
       : controle = ControleCodigo(text: texto, lua: ehLua(nome)),
-        gravado = texto;
+        gravado = texto,
+        blocos = ehLua(nome) ? lerBlocos(texto) : null;
   final String nome;
   final ControleCodigo controle;
   String gravado;
   bool get alterado => controle.text != gravado;
+
+  /// Script de blocos: a árvore em edição (o texto do controle é o Lua gerado dela). `null` = código escrito à mão.
+  List<Bloco>? blocos;
+  final List<String> desfazer = [], refazer = [];
 }
 
 /// Ao apertar Enter, mantém o recuo da linha de cima (e recua mais quando a linha abre um bloco).
