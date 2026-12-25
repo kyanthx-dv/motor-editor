@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
@@ -117,6 +117,59 @@ void main() {
     expect(ed.scripts(), isNot(contains('nave.luau')));
     expect(find.byKey(const ValueKey('fechar-aba-nave.luau')), findsNothing);
     expect(File('${ed.projetoTexto(1)}/.lixeira/1-scripts-nave.luau').existsSync(), isTrue);
+    await t.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('camadas: criar, pôr objeto, paralaxe, esconder, renomear e apagar', (t) async {
+    await abrir(t, 'cima');
+    await tocar(t, 'aba-camadas');
+    expect(find.byKey(const ValueKey('camada-@mundo')), findsOneWidget);
+    await tocar(t, 'camada-nova');
+    expect(estado()['camadas'], [{'id': 'camada'}]);
+    await tocar(t, 'camada-distancia-0.3');
+    expect(estado()['camadas'], [{'id': 'camada', 'fator': 0.3}]);
+
+    // um objeto do mundo vai para ela, arrastado
+    final id = ed.itensDocumento().id(ed.nomesDocumento().indexOf('jogador'));
+    Object? doObjeto() => (jsonDecode(ed.componentesJson(id)) as Map)['Camada'];
+    await tocar(t, 'camada-abrir-@mundo');
+    final g = await t.startGesture(t.getCenter(find.byKey(ValueKey('camada-objeto-$id'))), kind: PointerDeviceKind.mouse);
+    await t.pump();
+    await g.moveBy(const Offset(0, 12));
+    await t.pump();
+    await g.moveTo(t.getCenter(find.byKey(const ValueKey('camada-camada'))));
+    await t.pump();
+    await g.up();
+    await t.pumpAndSettle();
+    expect(doObjeto(), {'nome': 'camada'});
+    expect(find.byKey(const ValueKey('objeto-camada')), findsOneWidget, reason: 'o inspetor também diz');
+
+    await tocar(t, 'camada-olho-camada');
+    expect((estado()['camadas'] as List).single['ativa'], isFalse);
+    await tocar(t, 'camada-olho-camada');
+    await tocar(t, 'camada-cadeado-camada');
+    expect(estado()['editor']['camadas_travadas'], ['camada']);
+
+    await t.enterText(find.descendant(of: find.byKey(const ValueKey('camada-nome-camada')), matching: find.byType(TextField)), 'fundo');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect((estado()['camadas'] as List).single['id'], 'fundo');
+    expect(doObjeto(), {'nome': 'fundo'});
+    expect(estado()['editor']['camadas_travadas'], ['fundo']);
+    ed.validar();
+
+    await tocar(t, 'camada-apagar');
+    expect(estado().containsKey('camadas'), isFalse);
+    expect(doObjeto(), isNull);
+    // pelo menu do objeto dá para criar a camada e entrar nela de uma vez
+    await tocar(t, 'aba-objetos');
+    await menuDe(t, 'jogador', 'Mudar de camada…');
+    await t.tap(find.text('Nova camada…'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'frente');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(doObjeto(), {'nome': 'frente'});
     await t.pump(const Duration(seconds: 5));
   });
 

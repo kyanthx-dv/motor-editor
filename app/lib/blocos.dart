@@ -207,6 +207,10 @@ final Map<String, Definicao> definicoes = {
     'v': Campo(Tipo.valor, padrao: 'Olá!'),
     'o': Campo(Tipo.objeto, padrao: {'o': 'eu'}),
   }),
+  'camada': const Definicao('objeto', 'passar {o} para a camada {n}', {
+    'o': _eu,
+    'n': Campo(Tipo.nome, fonte: 'camada', padrao: '', rotulo: 'Mundo'),
+  }),
   'copia_de': const Definicao('objeto', 'criar outro igual a {o} em x {x} y {y}', {
     'o': Campo(Tipo.objeto, padrao: {'o': 'var', 'onde': 'local', 'n': 'alvo'}),
     'x': Campo(Tipo.valor, padrao: 100),
@@ -836,6 +840,9 @@ class _Gerador {
     atual = b;
     String v(String c) => valor(b[c]);
     switch (b['t']) {
+      case 'camada':
+        final n = '${b['n'] ?? ''}'.trim();
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:mudar_camada(${n.isEmpty ? '' : textoLua(n)})'));
       case 'escrever':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:escrever(${texto(b['v'])})'));
       case 'mudar' || 'somar':

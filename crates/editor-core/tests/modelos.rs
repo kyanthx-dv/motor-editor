@@ -204,3 +204,18 @@ fn renomear_e_apagar_arquivo_acertam_quem_usa() {
     );
     fs::remove_dir_all(pasta).unwrap();
 }
+
+#[test]
+fn apagar_a_imagem_de_uma_camada_deixa_a_camada() {
+    let (pasta, p) = projeto("camadas");
+    asset(&p, "sprites/ceu.png", b"x");
+    let cena = r#"{"formato":1,"estado":{"camadas":[{"id":"ceu","itens":[{"forma":"imagem","arquivo":"sprites/ceu.png","x":0,"y":0,"w":1,"h":1}]}]},"entidades":[]}"#;
+    fs::write(p.caminho_cena("outra"), cena).unwrap();
+    p.excluir_arquivo("sprites/ceu.png", None).unwrap();
+    let t = fs::read_to_string(p.caminho_cena("outra")).unwrap();
+    assert!(
+        !t.contains("ceu.png") && t.contains("\"id\": \"ceu\""),
+        "{t}"
+    );
+    fs::remove_dir_all(pasta).unwrap();
+}

@@ -15,6 +15,8 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
+import 'camadas.dart';
+import 'painel_camadas.dart';
 import 'blocos.dart' show doElemento, fraseCurta, soltarElemento, particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
 import 'campos.dart';
 import 'codigo.dart';
@@ -462,6 +464,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<int> pais = [];
   /// Fundo da cena, textos do mapa por objeto e as variáveis que aparecem neles.
   Object? camadas;
+
+  /// O que cada objeto tem em `Camada`, a camada em que ele está de fato (os filhos seguem o pai) e as trancadas.
+  final Map<int, String> _camadaPropria = {};
+  Map<int, String> camadaDe = {};
+  final Set<String> camadasTravadas = {};
   final Map<int, Json> textos = {};
   Json varsDoJogo = const {};
 
@@ -538,6 +545,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Painel da esquerda: objetos (false) ou arquivos (true).
   bool abaArquivos = false;
+
+  /// No lugar dos objetos, as camadas (só no mapa).
+  bool abaCamadas = false;
 
   /// Modo UI ligado: a janela inteira vira o editor de interface.
   bool modoUI = false;
@@ -778,7 +788,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }, nomesTambem: nomesTambem);
   }
 
+  bool _camadaEscondida(String? c) => c != null && camadas is List && (camadas as List).any((x) => x is Map && x['id'] == c && x['ativa'] == false);
+
   bool _trancado(int id) {
+    if (camadasTravadas.contains(camadaDe[id] ?? mundo) || _camadaEscondida(camadaDe[id])) return true;
     if (travados.isEmpty) return false;
     for (var x = id; x != 0; x = ed.pai(x)) {
       if (travados.contains(x)) return true;
@@ -788,8 +801,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// O objeto do mapa sob o ponto, sem os que têm cadeado.
   int? _escolher(Offset p) {
-    final id = ed.escolher(p.dx, p.dy);
     final q = quadro;
+    if (camadaDe.isNotEmpty && q != null) {
+      // Vale o que se vê: a camada da frente primeiro.
+      final ordem = [for (final c in ordemVisual(lerCamadas(camadas))) c == mundo ? null : c];
+      for (final c in ordem) {
+        for (var i = q.n - 1; i >= 0; i--) {
+          final id = q.id(i);
+          if (camadaDe[id] == c && Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(id)) return id;
+        }
+      }
+      return null;
+    }
+    final id = ed.escolher(p.dx, p.dy);
     if (id == null || !_trancado(id) || q == null) return id;
     for (var i = q.n - 1; i >= 0; i--) {
       if (Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(q.id(i))) return q.id(i);
@@ -800,6 +824,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _lerCadeados() {
     travados.clear();
     pastas.clear();
+    camadasTravadas.clear();
     if (previa) return;
     final e = _objetoJson(ed.estadoJson())['editor'];
     final p = e is Map ? e['pastas'] : null;
@@ -810,6 +835,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     final l = e is Map ? e['travados'] : null;
     if (l is List) travados.addAll(l.whereType<int>());
+    final c = e is Map ? e['camadas_travadas'] : null;
+    if (c is List) camadasTravadas.addAll(c.whereType<String>());
   }
 
   /// Guarda uma chave de `estado.editor` (o player ignora tudo o que está ali).
@@ -818,6 +845,149 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final m = e is Map ? Json.from(e) : <String, dynamic>{};
     v == null ? m.remove(chave) : m[chave] = v;
     _tentar(() => ed.definirEstado('editor', m.isEmpty ? '' : jsonEncode(m)), nomesTambem: true);
+  }
+
+  // ---------- camadas ----------
+
+  void _gravarCamadas(List<Camada> l) => ed.definirEstado('camadas', l.isEmpty ? '' : jsonEncode(l));
+
+  /// Põe o objeto (e os outros escolhidos, se ele é um deles) na camada; [mundo] tira de todas.
+  void _porNaCamada(int id, String camada) {
+    if (previa) return;
+    final quais = _todos.contains(id) ? _todos : {id};
+    if (quais.any(mapas.containsKey)) {
+      _msg('Mapas de tiles ficam sempre no Mundo.', erro: true);
+      return;
+    }
+    _grupo(() {
+      for (final x in quais) {
+        final cima = ed.pai(x);
+        // Um filho que vai para onde o pai já está não precisa de camada própria.
+        final herda = (cima == 0 ? mundo : camadaDe[cima] ?? mundo) == camada;
+        if (!herda) {
+          ed.definirComponente(x, 'Camada', jsonEncode({'nome': camada == mundo ? '' : camada}));
+        } else if (_camadaPropria.containsKey(x)) {
+          ed.removerComponente(x, 'Camada');
+        }
+      }
+    }, nomesTambem: true);
+  }
+
+  void _travarCamada(String c) {
+    final n = {...camadasTravadas}..retainAll({mundo, for (final x in lerCamadas(camadas)) x['id'] as String});
+    if (!n.remove(c)) n.add(c);
+    _porNoEditor('camadas_travadas', n.isEmpty ? null : n.toList());
+  }
+
+  void _renomearCamada(String de, String para) => _grupo(() {
+        _gravarCamadas([for (final c in lerCamadas(_camadasDaCena())) c['id'] == de ? {...c, 'id': para} : c]);
+        for (final e in _camadaPropria.entries.toList()) {
+          if (e.value == de) ed.definirComponente(e.key, 'Camada', jsonEncode({'nome': para}));
+        }
+        if (camadasTravadas.remove(de)) _porNoEditor('camadas_travadas', [...camadasTravadas, para]);
+      }, nomesTambem: true);
+
+  void _apagarCamada(String id) => _grupo(() {
+        _gravarCamadas([for (final c in lerCamadas(_camadasDaCena())) if (c['id'] != id) c]);
+        for (final e in _camadaPropria.entries.toList()) {
+          if (e.value == id) ed.removerComponente(e.key, 'Camada');
+        }
+      }, nomesTambem: true);
+
+  Object? _camadasDaCena() => _objetoJson(ed.estadoJson())['camadas'];
+
+  Future<void> _imagemNaCamada(String id) async {
+    final rel = await _pedirAsset();
+    if (rel == null || !mounted || previa) return;
+    final t = tamanhoPng('${ed.projetoTexto(1)}/assets/$rel');
+    if (t == null) {
+      _msg('Não deu para ler o tamanho de $rel.', erro: true);
+      return;
+    }
+    final l = lerCamadas(_camadasDaCena());
+    porImagemNaCamada(l.firstWhere((c) => c['id'] == id), rel, largura: t.$1.toDouble(), altura: t.$2.toDouble(), telaW: telaW, telaH: telaH);
+    _tentar(() => _gravarCamadas(l), nomesTambem: true);
+  }
+
+  Widget _painelCamadas() {
+    final q = quadro;
+    final objetos = <String, List<int>>{};
+    if (q != null && !previa) {
+      for (var i = 0; i < q.n && i < nomes.length; i++) {
+        final id = q.id(i);
+        if (ed.pai(id) == 0 || _camadaPropria.containsKey(id)) (objetos[camadaDe[id] ?? mundo] ??= []).add(id);
+      }
+    }
+    final indice = {if (q != null) for (var i = 0; i < q.n; i++) q.id(i): i};
+    return PainelCamadas(
+      camadas: lerCamadas(_camadasDaCena()),
+      objetos: objetos,
+      selecionados: _todos.toSet(),
+      travadas: camadasTravadas,
+      raiz: ed.projetoAtivo ? ed.projetoTexto(1) : '',
+      nomeDe: _nomeDe,
+      figuraDe: (id) => indice[id] == null ? const SizedBox() : _figura(q!, indice[id]!),
+      aoMudar: (l) => _tentar(() => _gravarCamadas(l), nomesTambem: true),
+      aoMover: _porNaCamada,
+      aoEscolherObjeto: _selecionarId,
+      aoTravar: _travarCamada,
+      aoRenomear: _renomearCamada,
+      aoApagar: _apagarCamada,
+      aoEscolherImagem: _imagemNaCamada,
+      habilitado: !previa,
+    );
+  }
+
+  /// No inspetor e no menu do objeto: em que camada ele está.
+  Widget _campoCamada(int s, bool habil) {
+    final l = lerCamadas(_camadasDaCena());
+    if (l.isEmpty || mapas.containsKey(s)) return const SizedBox();
+    final agora = camadaDe[s] ?? mundo;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Row(children: [
+        SizedBox(width: 46, child: Text('Camada', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Builder(
+            builder: (c) => GestureDetector(
+              key: const ValueKey('objeto-camada'),
+              behavior: HitTestBehavior.opaque,
+              onTap: habil ? () => _menuCamada(s, _embaixoDe(c)) : null,
+              child: Container(
+                height: 26,
+                padding: const EdgeInsets.only(left: 8, right: 4),
+                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                child: Row(children: [
+                  Icon(agora == mundo ? Icons.public : Icons.layers_outlined, size: 14, color: Cores.fraco),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(agora == mundo ? 'Mundo' : agora, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))),
+                  Icon(Icons.expand_more, size: 16, color: Cores.fraco),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _menuCamada(int id, Offset pos) async {
+    final agora = camadaDe[id] ?? mundo;
+    final r = await _menuContexto<String>(pos, [
+      const _ItemMenu.secao('Mudar de camada'),
+      for (final c in ordemVisual(lerCamadas(_camadasDaCena())))
+        _ItemMenu(c, c == mundo ? 'Mundo' : c, ativo: c != agora, icone: c == mundo ? Icons.public : Icons.layers_outlined),
+      const _ItemMenu('+', 'Nova camada…', icone: Icons.add),
+    ]);
+    if (r == null || !mounted) return;
+    if (r != '+') return _porNaCamada(id, r);
+    final n = (await _pedirNome('Nova camada', '', dica: 'frente', nota: 'Nasce logo atrás do Mundo. A ordem muda no painel Camadas.'))?.trim();
+    if (n == null || n.isEmpty || !mounted) return;
+    final l = lerCamadas(_camadasDaCena());
+    if (n == 'Mundo' || n == mundo || l.any((c) => c['id'] == n)) return _msg('Já existe a camada “$n”.', erro: true);
+    _tentar(() => _gravarCamadas([...l, {'id': n}]), nomesTambem: true);
+    _porNaCamada(id, n);
   }
 
   // ---------- pastas da lista de objetos ----------
@@ -940,6 +1110,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     corpos.clear();
     textos.clear();
     camadas = null;
+    _camadaPropria.clear();
+    camadaDe = {};
     porY = false;
     final q = quadro;
     if (q == null || previa || !ed.projetoAtivo) return;
@@ -965,6 +1137,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       porY = estado is Map && (estado['ordenar_por_y'] ?? estado['tipo'] == 'rpg') == true;
       camadas = estado is Map && estado['camadas_ativas'] != false ? estado['camadas'] : null;
       varsDoJogo = estado is Map && estado['vars'] is Map ? Json.from(estado['vars'] as Map) : const {};
+      if (camadas case final List l) {
+        camadaDe = camadasDosObjetos([for (var i = 0; i < q.n; i++) q.id(i)], _camadaPropria, ed.pai, lerCamadas(l));
+        for (final c in l) {
+          final a = c is Map ? imagemDaCamada(c.cast<String, dynamic>()) : null;
+          if (a != null) _carregarImagem(raiz, a);
+        }
+      }
     } on FormatException {
       porY = false;
     }
@@ -984,6 +1163,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       mapas[id] = mapa;
       if (mapa.arquivo != null) _carregarImagem(raiz, mapa.arquivo!);
     }
+    if (comps['Camada'] case {'nome': final String n}) _camadaPropria[id] = n;
     if (comps['Contorno'] is Json) contornos[id] = comps['Contorno'] as Json;
     if (comps['Body'] is Json) corpos[id] = comps['Body'] as Json;
     if (comps['Texto'] is Json) textos[id] = comps['Texto'] as Json;
@@ -1421,7 +1601,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               padding: const EdgeInsets.only(top: 6),
               child: Text('Cópia do modelo “${(e.value as Map)['nome']}”', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
             )
-          else if (!const {'Aparencia', 'Contorno', 'Script'}.contains(e.key)) ...[
+          else if (!const {'Aparencia', 'Contorno', 'Script', 'Camada'}.contains(e.key)) ...[
             TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, acoes: [
               BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
               BotaoIcone(Icons.close,
@@ -2167,6 +2347,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         return a is Map ? [for (final k in a.keys) '$k'] : const [];
       }
       if (fonte == 'imagem') return ed.assets();
+      if (fonte == 'camada') return [for (final c in lerCamadas(_camadasDaCena())) c['id'] as String];
       if (fonte == 'script') return [for (final n in ed.scripts()) 'scripts/$n'];
       final estado = _objetoJson(ed.estadoJson());
       if (fonte == 'botao') return [...ModeloUi(estado).ids];
@@ -2413,6 +2594,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('copiar', 'Copiar', icone: Icons.content_copy, atalho: 'Ctrl+C'),
       if (ed.projetoAtivo) const _ItemMenu('modelo', 'Guardar como modelo…', icone: Icons.widgets_outlined),
       const _ItemMenu('pasta', 'Pôr numa pasta…', icone: Icons.folder_outlined),
+      const _ItemMenu('camada', 'Mudar de camada…', icone: Icons.layers_outlined),
       _ItemMenu('filho', 'Tornar filho de…', icone: Icons.subdirectory_arrow_right),
       _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
       _ItemMenu('del', 'Apagar…', icone: Icons.delete_outline, atalho: 'Del'),
@@ -2435,6 +2617,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         await _guardarModelo(id);
       case 'pasta':
         await _menuPasta(id, pos + const Offset(12, 12));
+      case 'camada':
+        await _menuCamada(id, pos + const Offset(12, 12));
       case 'del':
         _apagarSel();
       case 'raiz':
@@ -4114,6 +4298,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         verCorpos: verCorpos,
         porY: porY,
         camadas: camadas,
+        camadaDe: camadaDe,
         textos: textos,
         vars: varsDoJogo,
         rotulo: !soMapa,
@@ -4242,6 +4427,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             habilitado: habil,
             onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
           ),
+          _campoCamada(s, habil),
           _secao('Transform', 'x y largura altura'),
           _par(num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
           _par(
@@ -4383,9 +4569,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           BotaoIcone(Icons.account_tree_outlined,
               key: const ValueKey('aba-objetos'),
               dica: modoUI ? 'Interfaces e elementos' : 'Objetos da cena',
-              ativo: !abaArquivos,
-              onPressed: () => setState(() => abaArquivos = false)),
+              ativo: !abaArquivos && (modoUI || !abaCamadas),
+              onPressed: () => setState(() => abaArquivos = abaCamadas = false)),
           const SizedBox(height: 4),
+          if (!modoUI) ...[
+            BotaoIcone(Icons.layers_outlined,
+                key: const ValueKey('aba-camadas'),
+                dica: 'Camadas: ordem, paralaxe e fundo',
+                ativo: !abaArquivos && abaCamadas,
+                onPressed: () => setState(() {
+                      abaArquivos = false;
+                      abaCamadas = true;
+                    })),
+            const SizedBox(height: 4),
+          ],
           BotaoIcone(Icons.folder_outlined,
               key: const ValueKey('aba-arquivos'),
               dica: 'Arquivos: cenas, scripts, imagens e sons',
@@ -4406,7 +4603,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   Widget _painelEsquerdo() {
-    if (!abaArquivos) return _hierarquia();
+    if (!abaArquivos) return abaCamadas ? _painelCamadas() : _hierarquia();
     if (!ed.projetoAtivo) {
       return Container(
         color: Cores.painel,

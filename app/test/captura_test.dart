@@ -1,3 +1,4 @@
+import 'dart:convert';
 // Gera imagens das telas do editor (só quando CAPTURA=1; o CI publica como artefato). Não compara nada.
 import 'dart:io';
 
@@ -341,6 +342,24 @@ void main() {
       await t.pump();
     }
     await foto('9e-exemplo');
+    exemplo.definirEstado('camadas', jsonEncode([
+      {'id': 'céu', 'fator': 0, 'itens': [{'x': -10000, 'y': -10000, 'w': 40000, 'h': 40000, 'cor': [70, 110, 80]}]},
+      {'id': 'montanhas', 'fator': 0.3},
+      {'id': 'folhas', 'fator': 1.4, 'opacidade': 0.6, 'frente': true},
+    ]));
+    final ana = exemplo.itensDocumento().id(exemplo.nomesDocumento().indexOf('ana'));
+    exemplo.definirComponente(ana, 'Camada', '{"nome": "folhas"}');
+    await t.tap(find.byKey(const ValueKey('aba-camadas')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('camada-olho-montanhas')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('camada-abrir-folhas')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('camada-folhas')));
+    await t.pumpAndSettle();
+    await foto('9h-camadas');
+    await t.tap(find.byKey(const ValueKey('aba-objetos')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('menu')));
     await t.pumpAndSettle();
     await t.tap(find.text('Armas…'));

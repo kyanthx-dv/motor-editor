@@ -35,6 +35,7 @@ class PintorViewport extends CustomPainter {
     this.verCorpos = false,
     this.porY = false,
     this.camadas,
+    this.camadaDe = const {},
     this.textos = const {},
     this.vars = const {},
     this.guia,
@@ -58,6 +59,9 @@ class PintorViewport extends CustomPainter {
 
   /// Fundo (`estado.camadas`), textos do mapa (`Texto`) por id e as variáveis que aparecem neles.
   final Object? camadas;
+
+  /// Camada de cada objeto que não está no mundo.
+  final Map<int, String> camadaDe;
   final Map<int, Json> textos;
   final Json vars;
 
@@ -133,14 +137,15 @@ class PintorViewport extends CustomPainter {
         ..color = previa ? const Color(0xFF14181C) : const Color(0xFF131518),
     );
     final area = Rect.fromLTWH(0, 0, telaW, telaH);
-    desenharCamadas(canvas, camadas, vp, area, frente: false);
     final q = quadro;
-    if (q != null) {
-      final p = Paint()..isAntiAlias = false;
-      // O buffer já traz o canto superior esquerdo (a posição do runtime é o centro; a conversão é do Rust).
-      _mapas(canvas, size, q, false);
-      for (final i in _ordem(q)) {
+    final p = Paint()..isAntiAlias = false;
+    final ordem = q == null ? const <int>[] : _ordem(q);
+    // O buffer já traz o canto superior esquerdo (a posição do runtime é o centro; a conversão é do Rust).
+    void objetos(String? camada) {
+      if (q == null) return;
+      for (final i in ordem) {
         final id = q.id(i);
+        if (camadaDe[id] != camada) continue;
         // A caixinha do mapa não é um objeto do jogo: só aparece quando selecionada (contorno abaixo).
         if (mapas.containsKey(id)) continue;
         final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
@@ -169,13 +174,27 @@ class PintorViewport extends CustomPainter {
         p.color = Color.fromARGB(255, q.r(i), q.g(i), q.b(i));
         canvas.drawRect(r, p);
       }
+    }
+
+    desenharCamadas(canvas, camadas, vp, area, frente: false, imagens: imagens, dentro: objetos);
+    if (q != null) {
+      _mapas(canvas, size, q, false);
+      objetos(null);
       _mapas(canvas, size, q, true);
+    }
+    desenharCamadas(canvas, camadas, vp, area, frente: true, imagens: imagens, dentro: objetos);
+    if (q != null) {
+      // O texto fica por cima de tudo, como no jogo; numa camada escondida, some com ela.
+      final somem = {
+        if (camadas case final List l)
+          for (final c in l)
+            if (c is Map && c['ativa'] == false) c['id'],
+      };
       for (var i = 0; i < q.n; i++) {
-        final t = textos[q.id(i)];
+        final t = somem.contains(camadaDe[q.id(i)]) ? null : textos[q.id(i)];
         if (t != null) _texto(canvas, t, Offset(q.x(i) + q.w(i) * (sprites[q.id(i)]?.origemX ?? 0.5), q.y(i) + q.h(i) * (sprites[q.id(i)]?.origemY ?? 0.5)));
       }
     }
-    desenharCamadas(canvas, camadas, vp, area, frente: true);
     canvas.drawRect(
       tela.deflate(0.5),
       Paint()

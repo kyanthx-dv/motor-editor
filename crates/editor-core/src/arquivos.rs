@@ -53,6 +53,19 @@ pub fn soltar(v: &mut Value, rel: &str) -> bool {
                 l.retain(|x| x.as_str() != Some(rel));
                 mudou |= l.len() != n;
             }
+            // A imagem de fundo de uma camada: sai só ela.
+            for c in e
+                .get_mut("camadas")
+                .and_then(Value::as_array_mut)
+                .into_iter()
+                .flatten()
+            {
+                if let Some(l) = c.get_mut("itens").and_then(Value::as_array_mut) {
+                    let n = l.len();
+                    l.retain(|i| i["arquivo"].as_str() != Some(rel));
+                    mudou |= l.len() != n;
+                }
+            }
             if let Some(Value::Object(s)) = e.get_mut("sons") {
                 let n = s.len();
                 s.retain(|_, x| x.as_str() != Some(rel));

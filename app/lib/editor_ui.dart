@@ -205,6 +205,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
   int _aparelho = 0;
   double? get _aspecto => _aparelhos[_aparelho].$2;
   bool? get _celular => _aparelhos[_aparelho].$3;
+  /// Grupos fechados na lista de elementos (só a lista muda; o jogo e a tela não).
+  static final Set<String> _fechados = {};
   bool _verBase = true, _encaixe = true, _ancoraAuto = true;
   List<Disposto> _itens = const [];
   List<(bool, double)> _linhas = const [];
@@ -1209,13 +1211,23 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         ),
       );
 
+  String _chaveDoGrupo(List<int> c, Json e) => '${_m.atual ?? '@base'}/${e['id'] ?? c.join('-')}';
+  bool _temDentro(Json e) => partesDoControle.containsKey(e['tipo']) || e['tipo'] != 'lista' && e['filhos'] is List && (e['filhos'] as List).isNotEmpty;
+
   Widget _linhaElemento(List<int> c, Json e) {
+    final grupo = _temDentro(e), k = _chaveDoGrupo(c, e), fechado = _fechados.contains(k), visivel = aparece(e);
     final s = _todos.any((x) => PintorUi.mesmo(x, c));
     final linha = Container(
       height: 27,
       color: s ? Cores.selecao : Colors.transparent,
-      padding: EdgeInsets.only(left: 10 + (c.length - 1) * 14, right: 8),
+      padding: EdgeInsets.only(left: 2 + (c.length - 1) * 14, right: 4),
       child: Row(children: [
+        GestureDetector(
+          key: ValueKey('ui-abrir-${e['id'] ?? c.join('-')}'),
+          behavior: HitTestBehavior.opaque,
+          onTap: grupo ? () => setState(() => fechado ? _fechados.remove(k) : _fechados.add(k)) : null,
+          child: SizedBox(width: 18, height: 27, child: grupo ? Icon(fechado ? Icons.chevron_right : Icons.expand_more, size: 16, color: Cores.fraco) : null),
+        ),
         Icon(_iconesUi[_tipoDe(e)] ?? Icons.crop_square, size: 15, color: s ? Cores.acento : Cores.fraco),
         const SizedBox(width: 8),
         Expanded(
@@ -1227,13 +1239,15 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           Tooltip(
               message: e['so_em'] == 'pc' ? 'Só no PC' : 'Só no celular',
               child: Icon(e['so_em'] == 'pc' ? Icons.desktop_windows_outlined : Icons.phone_android, size: 13, color: Cores.fraco)),
-        if (!aparece(e)) Icon(Icons.visibility_off_outlined, size: 13, color: Cores.fraco),
         if (s && ModeloUi.aceitaFilhos(e))
           _botaozinho('ui-filho-${e['id']}', Icons.add, 'Criar filho', Cores.acento, () => _criar(dentro: c)),
         if ((e['filhos'] is List && (e['filhos'] as List).isNotEmpty) || _m.travado(e))
           _botaozinho('ui-cadeado-${e['id']}', _m.travado(e) ? Icons.lock : Icons.lock_open,
               _m.travado(e) ? 'Trancado: só se escolhe por esta lista' : 'Trancar: o clique na tela passa por ele e pelos filhos',
               _m.travado(e) ? Cores.acento : Cores.fraco, () => _cadeado(c)),
+        _botaozinho('ui-olho-${e['id'] ?? c.join('-')}', visivel ? Icons.visibility_outlined : Icons.visibility_off_outlined,
+            visivel ? 'Esconder no jogo, com o que tem dentro (H)' : 'Escondido no jogo até um script o mostrar', visivel ? Cores.fraco.withValues(alpha: 0.6) : Cores.acento,
+            () => _mudar(() => visivel ? e['visivel'] = false : e.remove('visivel'))),
       ]),
     );
     return DragTarget<List<int>>(
@@ -1440,16 +1454,22 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   Widget _esquerda() {
     final linhas = <Widget>[];
-    var partes = 0;
+    int quantos(List<dynamic> l) =>
+        l.whereType<Json>().fold(0, (n, e) => n + 1 + (e['tipo'] != 'lista' && e['filhos'] is List ? quantos(e['filhos'] as List) : 0));
     void ver(List<Object?> l, List<int> base) {
       // de cima para baixo = da frente para trás, como a pilha que se vê
       for (var i = l.length - 1; i >= 0; i--) {
         final e = l[i];
         if (e is! Json) continue;
-        linhas.add(_linhaElemento([...base, i], e));
+        final c = [...base, i];
+        linhas.add(_linhaElemento(c, e));
+        // Escolher na tela alguém de um grupo fechado abre o grupo.
+        final escolhido = _sel != null && (_sel!.length > c.length || _parte != null && PintorUi.mesmo(_sel, c)) && PintorUi.mesmo(_sel!.sublist(0, c.length), c);
+        if (_fechados.contains(_chaveDoGrupo(c, e)) && !escolhido) {
+          continue;
+        }
         for (final p in partesDoControle[e['tipo']] ?? const <(String, String)>[]) {
           linhas.add(_linhaParte([...base, i], e, p.$1, p.$2));
-          partes++;
         }
         if (e['tipo'] != 'lista' && e['filhos'] is List) ver(e['filhos'] as List, [...base, i]);
       }
@@ -1468,7 +1488,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             for (final n in _m.interfaces.keys) _linhaInterface(n),
           ]),
         ),
-        TituloPainel('Elementos', direita: Text('${linhas.length - partes}', style: mono(10, Cores.fraco))),
+        TituloPainel('Elementos', direita: Text('${quantos(_m.raiz)}', style: mono(10, Cores.fraco))),
         if (_m.controlesAntigos) _avisoControles(),
         Expanded(
           child: DragTarget<List<int>>(

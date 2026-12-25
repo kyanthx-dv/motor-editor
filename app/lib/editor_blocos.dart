@@ -24,7 +24,7 @@ const _simboloBloco = <String, IconData>{
   'comecar': Icons.flag, 'botao': Icons.smart_button, 'clicado': Icons.ads_click, 'criado': Icons.auto_awesome, 'sumiu': Icons.blur_off,
   'tocar': Icons.compress, 'cada': Icons.timer_outlined, 'tecla': Icons.keyboard_outlined, 'tela': Icons.touch_app, 'aviso': Icons.campaign_outlined,
   'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
-  'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'destruir': Icons.delete_outline,
+  'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'camada': Icons.layers_outlined, 'destruir': Icons.delete_outline,
   'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined,
   'ir': Icons.moving, 'seguir': Icons.near_me_outlined, 'angulo': Icons.explore_outlined, 'controle': Icons.gamepad_outlined, 'parado': Icons.pan_tool_outlined,
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
@@ -774,6 +774,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     _escolher(
       c,
       [
+        if (b['t'] == 'camada') ('', [_Item('nome-', 'Mundo', Icons.public, () => por(''))]),
         if (b['t'] == 'tocar') ('', [_Item('nome-', 'qualquer um', Icons.all_inclusive, () => por(''))]),
         if (!definindo) ('', [for (final n in l) _Item('nome-$n', nomesBonitos[n] ?? n, Icons.label_outline, () => por(n))]),
       ],
@@ -1026,7 +1027,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       case Tipo.nome:
         if (c.fonte == 'lista') return _listaNoEncaixe(chave, v, 0, b, por);
         final vazio = '$v'.isEmpty;
-        final falta = b['t'] == 'tocar' ? c.rotulo : b['t'] == 'tile_celula' && c.fonte == 'mapa' ? 'este mapa' : (c.fonte == 'quem' ? (b['t'] == 'clicado' ? 'este objeto' : 'qualquer um') : '${c.rotulo}?');
+        final falta = b['t'] == 'tocar' || b['t'] == 'camada' ? c.rotulo : b['t'] == 'tile_celula' && c.fonte == 'mapa' ? 'este mapa' : (c.fonte == 'quem' ? (b['t'] == 'clicado' ? 'este objeto' : 'qualquer um') : '${c.rotulo}?');
         return _ficha(chave, _escolha(vazio ? falta : nomesBonitos[v] ?? '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
       case Tipo.variavel:
         final n = '${(v as Map)['n']}';
