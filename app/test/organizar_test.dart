@@ -105,6 +105,7 @@ void main() {
     expect(File('${tmp.path}/a.veyra').readAsStringSync(), contains('sprites/pinheiro.png'));
     expect(ed.modeloImportar('${tmp.path}/a.veyra'), 'arvore_2');
     ed.exportar('${tmp.path}/saida');
+    expect((jsonDecode(ed.cenaJson()) as Map)['entidades'], hasLength(antes + 2));
     expect(File('${tmp.path}/saida/cena.json').readAsStringSync(), contains('"modelos"'));
   });
 

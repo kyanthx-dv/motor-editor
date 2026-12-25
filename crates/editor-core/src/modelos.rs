@@ -15,7 +15,8 @@ const MAX_MODELOS: usize = 256;
 /// Um modelo exportado cabe na memória e num zap.
 const MAX_ARQUIVO: u64 = 32 * 1024 * 1024;
 /// Liga uma cópia do mapa ao modelo de onde ela veio.
-const MARCA: &str = "Modelo";
+/// (`Modelo` já existe no motor e esconde o objeto do jogo.)
+const MARCA: &str = "CopiaDe";
 
 /// Confere a lista: objetos com `Transform`, a raiz primeiro e os outros ligados a alguém da lista.
 fn conferir(lista: &[Value]) -> R<()> {

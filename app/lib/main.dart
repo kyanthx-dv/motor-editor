@@ -572,6 +572,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   @override
   void dispose() {
     _lerErros?.cancel();
+    _mandar?.cancel();
     _jogo?.kill();
     for (final a in abertos) {
       a.controle.dispose();
@@ -647,6 +648,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       prop = null;
       _msg(e.mensagem, erro: true);
     }
+    _agendarAoVivo();
     if (mounted) setState(() {});
   }
 
@@ -1408,7 +1410,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<Widget> _blocoComponentes(int s, bool habil) => [
         for (final e in _componentesDe(s).entries)
           // `Aparencia`, `Contorno` e `Script` têm a própria seção.
-          if (e.key == 'Modelo' && e.value is Map)
+          if (e.key == 'CopiaDe' && e.value is Map)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text('Cópia do modelo “${(e.value as Map)['nome']}”', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
@@ -2525,18 +2527,23 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
       ed.exportar(pasta);
       final arqErros = '${base.path}${Platform.pathSeparator}erros.json';
-      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, if (celular != null) ...['--celular', celular]]);
+      final vivo = '${base.path}${Platform.pathSeparator}ao_vivo.json';
+      final agora = ed.cenaJson();
+      File(vivo).writeAsStringSync(agora);
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, '--ao-vivo', vivo, if (celular != null) ...['--celular', celular]]);
       _jogo = p;
+      _vivo = (arquivo: vivo, cena: ed.projetoAtivo ? ed.cenaAtual : '', texto: agora);
       _iniciarLeituraErros(arqErros);
       final erro = StringBuffer();
       p.stderr.transform(utf8.decoder).listen(erro.write);
       p.stdout.drain<void>();
-      _msg('Play: jogo aberto em outra janela.');
+      _msg('Jogo aberto. O que você mudar aqui aparece nele na hora.');
       final b = base;
       p.exitCode.then((c) async {
         final atual = identical(_jogo, p);
         if (atual) {
           _jogo = null;
+          _vivo = null;
           _lerErros?.cancel();
           await _lerArquivoErros(arqErros);
         }
@@ -2555,6 +2562,34 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _msg('Não foi possível abrir o player: $e', erro: true);
       _limpar(base);
     }
+  }
+
+  /// O jogo aberto pelo Play: para onde mandar as mudanças, de que cena ele é e a última versão mandada.
+  ({String arquivo, String cena, String texto})? _vivo;
+  Timer? _mandar;
+
+  /// Junta as mudanças de um instante (arrastar muda dezenas de vezes por segundo) e manda a cena para o jogo.
+  void _agendarAoVivo() {
+    if (_vivo == null || previa || (_mandar?.isActive ?? false)) return;
+    _mandar = Timer(const Duration(milliseconds: 150), () {
+      final v = _vivo;
+      if (!mounted || v == null || previa || (ed.projetoAtivo ? ed.cenaAtual : '') != v.cena) return;
+      try {
+        final t = ed.cenaJson();
+        if (t == v.texto) return;
+        // Troca de uma vez: o player nunca lê um arquivo pela metade.
+        File('${v.arquivo}.novo')
+          ..writeAsStringSync(t)
+          ..renameSync(v.arquivo);
+        _vivo = (arquivo: v.arquivo, cena: v.cena, texto: t);
+      } on ErroEditor {
+        // a próxima mudança manda de novo
+      } on FileSystemException {
+        // o player estava lendo: tenta de novo logo
+        _mandar = null;
+        _agendarAoVivo();
+      }
+    });
   }
 
   /// Zera o contador e passa a ler o arquivo de erros do player uma vez por segundo enquanto o jogo roda.
@@ -2849,7 +2884,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   Future<void> _guardarModelo(int id) async {
-    final marca = _componentesDe(id)['Modelo'];
+    final marca = _componentesDe(id)['CopiaDe'];
     final antes = marca is Map ? '${marca['nome']}' : _nomeDe(id);
     final nome = (await _pedirNome('Guardar como modelo', antes,
             dica: 'arvore', nota: 'Põe no mapa quantas vezes quiser, ou cria nos blocos e no Lua por este nome.'))

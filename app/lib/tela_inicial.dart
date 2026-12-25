@@ -218,13 +218,17 @@ class _TelaInicialState extends State<TelaInicial> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       if (MediaQuery.sizeOf(context).height > 620)
         SizedBox(
-          height: 168,
+          height: 196,
           child: Stack(fit: StackFit.expand, children: [
             // O pássaro passeia devagar pelo céu.
-            Paisagem(inicio: 3, passaro: (t, s) => (0.62 + 0.07 * sin(t * 0.31), 0.36 + 0.07 * sin(t * 0.83), 116)),
+            Paisagem(inicio: 3, passaro: (t, s) => (0.66 + 0.07 * sin(t * 0.31), 0.32 + 0.06 * sin(t * 0.83), 128)),
+            // O texto precisa ler bem mesmo com uma montanha passando atrás.
+            const DecoratedBox(
+              decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0xD90B1220), Color(0x990B1220), Color(0x000B1220)], stops: [0, 0.28, 0.5])),
+            ),
             const Positioned(
               left: 28,
-              top: 26,
+              top: 30,
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text('O que vamos criar hoje?', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.white)),
                 SizedBox(height: 4),

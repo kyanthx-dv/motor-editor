@@ -1592,6 +1592,7 @@ pub unsafe extern "C" fn ef_avancado(
                 Some(editar(ed, |d| d.atualizar_copias(a, l))?.to_string())
             }
             23 => Some(ed.doc.copias_de(a).len().to_string()),
+            24 => Some(ed.doc.json().to_string()),
             _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
         };
         if let Some(t) = saida {

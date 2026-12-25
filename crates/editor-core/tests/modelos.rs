@@ -57,6 +57,8 @@ fn guardar_por_no_mapa_e_atualizar_as_copias() {
     assert_eq!(depois.len(), 1);
     assert_eq!(depois[0]["Transform"]["x"], 300.0);
     assert_eq!(depois[0]["cor"], 7);
+    // O componente `Modelo` esconderia o objeto no jogo.
+    assert!(!d.json().to_string().contains("\"Modelo\""));
     assert_eq!(d.arvore(raiz).unwrap().len(), 2);
 
     let pac = pasta.join("pacote");

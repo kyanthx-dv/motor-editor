@@ -101,7 +101,7 @@ class _Pintor extends CustomPainter {
       canvas.drawCircle(Offset(x * s.width, y * s.height), r, Paint()..color = const Color(0xFFE8ECFF).withValues(alpha: brilho));
     }
     // Uma faixa baixa e larga mostra o chão e os cumes, não só o céu.
-    final k = math.max(s.height / 620, s.width / 2600), chao = s.height - 40 * k;
+    final k = math.max(s.height / 620, s.width / 3400), chao = s.height - 40 * k;
     canvas.save();
     canvas.translate(s.width * 0.84, s.height * 0.24);
     canvas.scale(k);

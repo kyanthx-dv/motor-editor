@@ -389,6 +389,9 @@ class EditorNativo {
   int modeloCopias(String nome) => int.parse(avancado(23, a: nome));
   int modeloAtualizar(String nome) => int.parse(avancado(22, a: nome));
 
+  /// A cena aberta inteira, como está no editor (o player com `--ao-vivo` aplica o que mudou).
+  String cenaJson() => avancado(24);
+
   /// O objeto e os filhos como JSON, e o caminho de volta (copiar e colar, até entre cenas).
   String arvore(int id) => avancado(20, id: id);
   int inserir(String arvore, double x, double y) => int.parse(avancado(21, a: arvore, b: '$x,$y'));
