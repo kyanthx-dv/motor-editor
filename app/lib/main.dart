@@ -624,6 +624,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (nomesTambem && !previa) {
         nomes = ed.nomesDocumento();
         _lerTela();
+        if (!_arrastando) _lerCadeados(); // as pastas mudam a lista
         _montarArvore();
         _lerSprites();
         _lerIcones();
@@ -923,7 +924,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _lerSprites() {
     // Arrastando, só as posições mudam: não vale reler o desenho de centenas de objetos a cada movimento.
     if (_arrastando) return;
-    _lerCadeados();
     sprites.clear();
     mapas.clear();
     decor.clear();
