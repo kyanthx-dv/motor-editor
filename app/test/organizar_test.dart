@@ -1,0 +1,170 @@
+// Pastas da lista, modelos, copiar e colar, menus, armas e textos no mapa, contra a biblioteca Rust real.
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/gestures.dart' show kSecondaryButton;
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motor_editor_app/ffi.dart';
+import 'package:motor_editor_app/forms_jogo.dart';
+import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/modelos_projeto.dart';
+import 'package:motor_editor_app/tela_inicial.dart';
+
+void main() {
+  final lib = Platform.environment['EDITOR_FFI_LIB'];
+  late EditorNativo ed;
+  late Directory tmp;
+
+  Future<void> abrir(WidgetTester t, String modelo) async {
+    t.view.physicalSize = const Size(1366, 768);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    tmp = Directory.systemTemp.createTempSync('editor_org_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    await t.runAsync(() async {
+      ed = EditorNativo.abrirBiblioteca(caminho: lib);
+      await criarDeModelo(ed, tmp.path, 'Jogo', modelosDeProjeto.firstWhere((m) => m.id == modelo));
+    });
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+  }
+
+  Map<String, dynamic> estado() => jsonDecode(ed.estadoJson()) as Map<String, dynamic>;
+  Future<void> tocar(WidgetTester t, String chave) async {
+    await t.ensureVisible(find.byKey(ValueKey(chave)));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(ValueKey(chave)));
+    await t.pumpAndSettle();
+  }
+
+  Future<void> menuDe(WidgetTester t, String nome, String item) async {
+    await t.tap(find.text(nome).first, buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text(item));
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('todos os começos prontos são aceitos pelo contrato', (t) async {
+    tmp = Directory.systemTemp.createTempSync('editor_mod_');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    await t.runAsync(() async {
+      for (final m in modelosDeProjeto) {
+        final e = EditorNativo.abrirBiblioteca(caminho: lib);
+        await criarDeModelo(e, tmp.path, m.id, m, vertical: m.emPe, renderer: 'opengl');
+        e.validar();
+        expect((jsonDecode(e.estadoJson()) as Map)['tela']['renderer'], 'opengl');
+        e.liberar();
+      }
+    });
+  });
+
+  testWidgets('pasta: criar pelo menu, abrir, esconder e desfazer', (t) async {
+    await abrir(t, 'cima');
+    await menuDe(t, 'jogador', 'Pôr numa pasta…');
+    await t.tap(find.text('Nova pasta…'));
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextField).last, 'Gente');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(estado()['editor']['pastas'], {'Gente': [1]});
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsNothing, reason: 'a pasta nasce fechada');
+    await tocar(t, 'pasta-Gente');
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsWidgets);
+    await t.tap(find.byKey(const ValueKey('pasta-Gente')), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await t.tap(find.text('Desfazer a pasta'));
+    await t.pumpAndSettle();
+    expect(estado().containsKey('editor'), isFalse);
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsWidgets);
+  });
+
+  testWidgets('modelo: guardar, pôr no mapa e atualizar as cópias', (t) async {
+    await abrir(t, 'cima');
+    await menuDe(t, 'pinheiro', 'Guardar como modelo…');
+    await t.enterText(find.byType(TextField).last, 'arvore');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    expect(ed.modelos(), ['arvore']);
+    final antes = ed.itensDocumento().n;
+    await tocar(t, 'aba-arquivos');
+    await tocar(t, 'modelo-arvore');
+    await tocar(t, 'modelo-arvore');
+    expect(ed.itensDocumento().n, antes + 2);
+    expect(ed.modeloCopias('arvore'), 2);
+    expect(find.textContaining('Cópia do modelo'), findsOneWidget);
+    await tocar(t, 'menu-modelo-arvore');
+    await t.tap(find.text('Atualizar as cópias desta cena…'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Atualizar'));
+    await t.pumpAndSettle();
+    expect(ed.itensDocumento().n, antes + 2);
+    // O arquivo leva a imagem junto.
+    ed.modeloExportar('arvore', '${tmp.path}/a.veyra');
+    expect(File('${tmp.path}/a.veyra').readAsStringSync(), contains('sprites/pinheiro.png'));
+    expect(ed.modeloImportar('${tmp.path}/a.veyra'), 'arvore_2');
+    ed.exportar('${tmp.path}/saida');
+    expect((jsonDecode(ed.cenaJson()) as Map)['entidades'], hasLength(antes + 2));
+    expect(File('${tmp.path}/saida/cena.json').readAsStringSync(), contains('"modelos"'));
+  });
+
+  testWidgets('copiar e colar; objeto de texto nasce pronto', (t) async {
+    await abrir(t, 'cima');
+    final antes = ed.itensDocumento().n;
+    await t.tap(find.text('jogador').first);
+    await t.pump();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyC);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyV);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    expect(ed.itensDocumento().n, antes + 1);
+    await tocar(t, 'criar');
+    await tocar(t, 'opcao-texto');
+    final q = ed.itensDocumento();
+    final id = q.id(q.n - 1);
+    expect((jsonDecode(ed.componentesJson(id)) as Map)['Texto']['texto'], 'Olá!');
+    ed.validar();
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('menus e armas sem JSON', (t) async {
+    await abrir(t, 'cima');
+    await tocar(t, 'menu');
+    await t.tap(find.text('Menus…'));
+    await t.pumpAndSettle();
+    await tocar(t, 'menu-principal');
+    await tocar(t, 'menu-pausa');
+    await tocar(t, 'menu-mais');
+    var m = estado()['menus'] as Map;
+    expect((m['inicio'], m['pausa']), ('principal', 'pausa'));
+    expect((m['telas']['pausa']['botoes'] as List).length, 4);
+    await tocar(t, 'menu-apagar');
+    m = estado()['menus'] as Map;
+    expect(m.containsKey('pausa'), isFalse);
+    await tocar(t, 'config-armas');
+    for (final a in armasProntas) {
+      await tocar(t, 'nova-${a.$1}');
+    }
+    expect((estado()['armas'] as Map).length, armasProntas.length);
+    expect((estado()['acoes'] as Map).containsKey('atacar'), isTrue);
+    await tocar(t, 'fechar-config');
+    ed.validar();
+    expect(t.takeException(), isNull);
+  });
+
+  test('munição 0 é sem fim', () {
+    expect(armasParaOJogo({'a': {'municao': 0, 'dano': 1}, 'b': {'municao': 3}}), {'a': {'dano': 1}, 'b': {'municao': 3}});
+  });
+
+  test('há quanto tempo', () {
+    final agora = DateTime(2026, 12, 25, 12);
+    String q(Duration d) => quandoFoi(agora.subtract(d), agora);
+    expect(q(Duration.zero), 'agora mesmo');
+    expect(q(const Duration(minutes: 5)), 'há 5 minutos');
+    expect(q(const Duration(hours: 5)), 'há 5 horas');
+    expect(q(const Duration(days: 1, hours: 2)), 'ontem');
+    expect(q(const Duration(days: 40)), '15/11/2026');
+  });
+}

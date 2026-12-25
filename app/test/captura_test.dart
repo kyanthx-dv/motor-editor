@@ -7,9 +7,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/modelos_projeto.dart';
+import 'package:motor_editor_app/paisagem.dart';
 import 'package:motor_editor_app/tema.dart';
 import 'package:motor_editor_app/tema_blocos.dart';
-import 'package:motor_editor_app/tela_inicial.dart' show criarExemplo;
+import 'package:motor_editor_app/tela_inicial.dart' show criarDeModelo, criarExemplo;
 
 Future<void> _fonte(String familia, List<String> arquivos) async {
   final l = FontLoader(familia);
@@ -52,6 +54,11 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('capturas/$nome.png'));
     }
 
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Paisagem(inicio: 1.35, passaro: (_, s) => (0.5, 0.36, s.height * 0.42)),
+    ));
+    await foto('0-abertura');
     final pre = EditorNativo.abrirBiblioteca(caminho: lib);
     pre.recentesConfig(cfg);
     pre.projetoCriar(tmp.path, 'Floresta');
@@ -59,10 +66,20 @@ void main() {
     await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
     await t.pump();
     await foto('1-inicial');
+    await t.tap(find.byKey(const ValueKey('inicio-novo')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('modelo-plataforma')));
+    await t.pump();
+    await foto('1b-novo');
+    await t.tap(find.byKey(const ValueKey('inicio-aparencia')));
+    await t.pump();
+    await foto('1c-aparencia');
+    await t.tap(find.byKey(const ValueKey('inicio-projetos')));
+    await t.pump();
 
     await t.tap(find.text('Floresta'));
     await t.pump();
-    await t.tap(find.text('Editar'));
+    await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
     await foto('2-projeto-vazio');
@@ -277,6 +294,27 @@ void main() {
     temaBlocos.value = const TemaBlocos();
     await t.tapAt(const Offset(4, 4));
     await t.pumpAndSettle();
+    // Blocos do mapa e modelos
+    late final EditorNativo mundo;
+    await t.runAsync(() async {
+      mundo = EditorNativo.abrirBiblioteca(caminho: lib);
+      await criarDeModelo(mundo, tmp.path, 'Mundo', modelosDeProjeto.firstWhere((m) => m.id == 'mundo'));
+      mundo.modeloGravar(1, 'ilha');
+    });
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('mundo'), editor: mundo)),
+    ));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-mundo.luau')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('cat-mapa')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('cat-mapa')));
+    await t.pumpAndSettle();
+    await foto('9g-mundo');
     // Jogo de exemplo
     late final EditorNativo exemplo;
     await t.runAsync(() async {
@@ -296,5 +334,12 @@ void main() {
       await t.pump();
     }
     await foto('9e-exemplo');
+    await t.tap(find.byKey(const ValueKey('menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Armas…'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('nova-espingarda')));
+    await t.pumpAndSettle();
+    await foto('9f-menus');
   }, skip: !ligado);
 }

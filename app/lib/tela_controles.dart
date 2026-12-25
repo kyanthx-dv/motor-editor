@@ -2,10 +2,12 @@
 // ficam no modo UI, em `editor_ui.dart`).
 // O modelo é Dart puro (testável sem janela); quem guarda e confere o contrato é o player (`estado.tela` e
 // `estado.controles`), o editor só escreve o JSON certo e mostra como fica.
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import 'ffi.dart';
 import 'tema.dart';
 
 /// Tela lógica base do jogo (a mesma do player).
@@ -129,6 +131,7 @@ final _nomeBotao = RegExp(r'^[A-Za-z0-9_]{1,24}$');
 class TelaControles {
   TelaControles({
     this.modo = 'caber',
+    this.renderer = 'auto',
     this.vertical = false,
     List<(int, int)>? resolucoes,
     this.telaCheia = false,
@@ -144,6 +147,9 @@ class TelaControles {
 
   /// `null` = o player usa os controles antigos (direcional flutuante na metade esquerda e, com `botao_acao`, ação na direita).
   List<ControleToque>? controles;
+
+  /// Um de [renderers].
+  String renderer;
 
   factory TelaControles.deEstado(Map<String, dynamic> estado) {
     var modo = 'caber';
@@ -173,7 +179,7 @@ class TelaControles {
           if (e is Map) ControleToque.deJson(Map<String, dynamic>.from(e)),
       ];
     }
-    return TelaControles(modo: modo, vertical: vertical, resolucoes: res, telaCheia: cheia, controles: ctl);
+    return TelaControles(modo: modo, vertical: vertical, resolucoes: res, telaCheia: cheia, controles: ctl, renderer: rendererDe(estado));
   }
 
   TelaControles copia() => TelaControles(
@@ -182,6 +188,7 @@ class TelaControles {
         resolucoes: [...resolucoes],
         telaCheia: telaCheia,
         controles: controles?.map((c) => c.copia()).toList(),
+        renderer: renderer,
       );
 
   /// Troca a orientação e vira as resoluções junto.
@@ -193,12 +200,13 @@ class TelaControles {
 
   /// Valor de `estado.tela`, ou `null` se tudo está no padrão (a chave some do jogo).
   Map<String, dynamic>? telaJson() {
-    if (modo == 'caber' && !vertical && resolucoes.isEmpty && !telaCheia) return null;
+    if (modo == 'caber' && !vertical && resolucoes.isEmpty && !telaCheia && renderer == 'auto') return null;
     return {
       'modo': modo,
       if (vertical) 'orientacao': 'vertical',
       if (resolucoes.isNotEmpty) 'resolucoes': [for (final r in resolucoes) [r.$1, r.$2]],
       if (telaCheia) 'tela_cheia': true,
+      if (renderer != 'auto') 'renderer': renderer,
     };
   }
 
@@ -418,6 +426,45 @@ class _PreviaPainter extends CustomPainter {
   bool shouldRepaint(covariant _PreviaPainter old) => true;
 }
 
+/// Como o jogo desenha (`estado.tela.renderer`): valor, nome e quando usar.
+const renderers = <(String, String, String)>[
+  ('auto', 'Automático', 'Escolhe o melhor de cada aparelho. Recomendado.'),
+  ('opengl', 'OpenGL', 'PC antigo ou Linux.'),
+  ('opengles2', 'OpenGL ES 2', 'Celulares; no PC só se houver suporte.'),
+  ('direct3d11', 'Direct3D 11', 'Windows com placa de vídeo.'),
+  ('direct3d12', 'Direct3D 12', 'Windows 10 e 11 com placa mais nova.'),
+  ('direct3d', 'Direct3D 9', 'Windows com placa muito antiga.'),
+  ('software', 'Sem placa de vídeo', 'Só o processador: mais lento, funciona em tudo.'),
+];
+
+String rendererDe(Map<String, dynamic> estado) {
+  final t = estado['tela'];
+  final r = t is Map ? t['renderer'] : null;
+  return renderers.any((x) => x.$1 == r) ? r as String : 'auto';
+}
+
+/// Grava só o renderer na tela da cena aberta.
+void definirRenderer(EditorNativo ed, String renderer) {
+  final estado = jsonDecode(ed.estadoJson()) as Map<String, dynamic>;
+  final t = (TelaControles.deEstado(estado)..renderer = renderer).telaJson();
+  ed.definirEstado('tela', t == null ? '' : jsonEncode(t));
+}
+
+/// O que o aparelho não tiver cai no automático, então nenhuma escolha impede o jogo de abrir.
+class EscolhaRenderer extends StatelessWidget {
+  const EscolhaRenderer({super.key, required this.valor, required this.aoEscolher});
+  final String valor;
+  final void Function(String) aoEscolher;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 4, runSpacing: 4, children: [
+          for (final r in renderers) Botao(r.$2, key: ValueKey('renderer-${r.$1}'), ativo: r.$1 == valor, onPressed: () => aoEscolher(r.$1)),
+        ]),
+        const SizedBox(height: 6),
+        Text(renderers.firstWhere((r) => r.$1 == valor, orElse: () => renderers.first).$3, style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+      ]);
+}
+
 /// Diálogo "Tela". Devolve o modelo novo ou `null` se cancelou.
 class DialogoTelaControles extends StatefulWidget {
   const DialogoTelaControles({super.key, required this.inicial});
@@ -463,6 +510,8 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
             : 'Jogo deitado (800x450). O celular fica travado deitado.',
         style: mono(10.5, Cores.fraco),
       ),
+      _titulo('Renderer'),
+      EscolhaRenderer(valor: _m.renderer, aoEscolher: (r) => _mudar(() => _m.renderer = r)),
       _titulo('Ajuste'),
       Wrap(spacing: 4, runSpacing: 4, children: [
         for (final m in modosTela)

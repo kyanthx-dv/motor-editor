@@ -35,7 +35,7 @@ impl Projeto {
     }
 
     /// Recusa `assets/` ou `assets/<categoria>` que sejam links simbólicos (o projeto pode vir de um zip alheio).
-    fn conferir_pasta(&self, categoria: &str) -> R<()> {
+    pub(crate) fn conferir_pasta(&self, categoria: &str) -> R<()> {
         for p in [self.pasta_assets(), self.pasta_categoria(categoria)] {
             if let Ok(m) = std::fs::symlink_metadata(&p) {
                 if m.file_type().is_symlink() || !m.is_dir() {

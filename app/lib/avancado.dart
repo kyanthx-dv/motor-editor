@@ -19,6 +19,8 @@ const modelosComponente = <(String, String, String)>[
   ('vida', 'pontos de vida, dano e cura', '{"atual": 100, "max": 100}'),
   ('Script', 'comportamento em Luau', '{"arquivo": "scripts/meu_script.luau"}'),
   ('IA', 'inimigo que persegue, foge ou patrulha', '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}'),
+  ('Texto', 'escrito no mapa, em cima do objeto', '{"texto": "Olá!", "tamanho": 16, "dy": -30, "contorno": {"grossura": 2, "cor": [0, 0, 0]}}'),
+  ('Armas', 'usa as armas do jogo (menu → Armas…)', '{"tem": []}'),
   ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),
 ];
 

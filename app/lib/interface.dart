@@ -20,6 +20,9 @@ final ValueNotifier<double> escalaEscolhida = ValueNotifier<double>(0);
 
 const escalas = <(double, String)>[(0, 'Automático'), (1, '100%'), (1.25, '125%'), (1.5, '150%')];
 
+/// Abertura e fundo animados.
+final animacoes = ValueNotifier<bool>(true);
+
 /// Amplia o editor inteiro, inclusive menus e janelas.
 class Escala extends StatelessWidget {
   const Escala({super.key, required this.child});
@@ -49,6 +52,7 @@ class Arrumacao {
   String barra = 'cabecalho';
   bool nomes = true;
   double escala = 0;
+  bool animar = true;
 
   static const esquerdaMin = 180.0, esquerdaMax = 420.0, direitaMin = 240.0, direitaMax = 480.0;
 
@@ -63,6 +67,7 @@ class Arrumacao {
       if (d is num) a.direita = d.toDouble().clamp(direitaMin, direitaMax).toDouble();
       if (b is String && lugaresDaBarra.any((l) => l.$1 == b)) a.barra = b;
       if (n is bool) a.nomes = n;
+      if (v['animar'] is bool) a.animar = v['animar'] as bool;
       final s = v['escala'];
       if (s is num && escalas.any((x) => x.$1 == s)) a.escala = s.toDouble();
     } on FileSystemException {
@@ -78,7 +83,7 @@ class Arrumacao {
     try {
       File(arquivo)
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes, 'escala': escala}));
+        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes, 'escala': escala, 'animar': animar}));
     } on FileSystemException {
       // não conseguir guardar a arrumação não atrapalha o editor
     }

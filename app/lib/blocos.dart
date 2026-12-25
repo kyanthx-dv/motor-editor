@@ -77,6 +77,7 @@ const categorias = <String, (String, int)>{
   'variaveis': ('Variáveis', 0xFFB04343),
   'listas': ('Listas', 0xFF8C4A2F),
   'conversa': ('Conversa', 0xFF3E7D5E),
+  'mapa': ('Mapa de tiles', 0xFF5E7A1F),
   'camera': ('Câmera e efeitos', 0xFF4B57B8),
   'jogo': ('Jogo', 0xFFA8447A),
   'meus': ('Meus blocos', 0xFF237A7A),
@@ -120,6 +121,11 @@ const _volume = {'v': ('com volume {}%', Campo(Tipo.valor, padrao: 50))};
 const nomesBonitos = {'faisca': 'faísca', 'explosao': 'explosão', 'fumaca': 'fumaça', 'espaco': 'espaço'};
 const _trocas = {'fade': 'escurecendo', 'circulo': 'círculo', 'cortina_esq': 'cortina ←', 'cortina_dir': 'cortina →', 'seco': 'sem efeito'};
 const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
+const _mapa = Campo(Tipo.nome, fonte: 'mapa', padrao: '', rotulo: 'mapa');
+const _formas = {'retangulo': 'quadrado', 'circulo': 'círculo', 'arredondado': 'quadrado redondo'};
+const _corpos = {'solido': 'sólido', 'parado': 'sólido que não se mexe', 'sensor': 'que só sente'};
+/// O que a pílula "tile da vez" mostra.
+const doTile = {'coluna': 'coluna do tile', 'linha': 'linha do tile', 'x': 'x do tile', 'y': 'y do tile'};
 Bloco _var(String onde, String nome) => {'v': 'var', 'onde': onde, 'n': nome};
 Bloco _comparar(Object a, String op, Object b) => {'v': 'cmp', 'op': op, 'a': a, 'b': b};
 
@@ -174,12 +180,40 @@ final Map<String, Definicao> definicoes = {
     's': Campo(Tipo.valor, padrao: 0),
   }),
   'copia': const Definicao('objeto', 'criar cópia de {n} em x {x} y {y}', {
-    'n': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'objeto'),
+    'n': Campo(Tipo.nome, fonte: 'copiavel', padrao: '', rotulo: 'objeto ou modelo'),
     'x': Campo(Tipo.valor, padrao: 100),
     'y': Campo(Tipo.valor, padrao: 100),
   }, extras: {
     'vx': ('com velocidade x {}', Campo(Tipo.valor, padrao: 100)),
     'vy': ('com velocidade y {}', Campo(Tipo.valor, padrao: 0)),
+    'g': ('e guardar em {}', _guarda),
+  }),
+  'copia_de': const Definicao('objeto', 'criar outro igual a {o} em x {x} y {y}', {
+    'o': Campo(Tipo.objeto, padrao: {'o': 'var', 'onde': 'local', 'n': 'alvo'}),
+    'x': Campo(Tipo.valor, padrao: 100),
+    'y': Campo(Tipo.valor, padrao: 100),
+  }, extras: {
+    'vx': ('com velocidade x {}', Campo(Tipo.valor, padrao: 100)),
+    'vy': ('com velocidade y {}', Campo(Tipo.valor, padrao: 0)),
+    'g': ('e guardar em {}', _guarda),
+  }),
+  'criar': const Definicao('objeto', 'criar um {f} novo em x {x} y {y}', {
+    'f': Campo(Tipo.opcao, padrao: 'circulo', opcoes: _formas),
+    'x': Campo(Tipo.valor, padrao: 100),
+    'y': Campo(Tipo.valor, padrao: 100),
+  }, extras: {
+    'img': ('com a imagem {}', Campo(Tipo.nome, fonte: 'imagem', padrao: '', rotulo: 'imagem')),
+    'c': ('cor {}', Campo(Tipo.cor, padrao: '#FFB84D')),
+    'w': ('largura {}', Campo(Tipo.valor, padrao: 32)),
+    'h': ('altura {}', Campo(Tipo.valor, padrao: 32)),
+    'nome': ('chamado {}', Campo(Tipo.texto, padrao: 'novo', rotulo: 'nome')),
+    'et': ('com a etiqueta {}', Campo(Tipo.texto, padrao: 'inimigo', rotulo: 'etiqueta')),
+    'co': ('corpo {}', Campo(Tipo.opcao, padrao: 'solido', opcoes: _corpos)),
+    'vx': ('com velocidade x {}', Campo(Tipo.valor, padrao: 100)),
+    'vy': ('com velocidade y {}', Campo(Tipo.valor, padrao: 0)),
+    'vida': ('com vida {}', Campo(Tipo.valor, padrao: 100)),
+    'txt': ('escrito {}', Campo(Tipo.valor, padrao: 'Oi!')),
+    'sc': ('com o script {}', Campo(Tipo.nome, fonte: 'script', padrao: '', rotulo: 'script')),
     'g': ('e guardar em {}', _guarda),
   }),
   'destruir': const Definicao('objeto', 'destruir {o}', {'o': _eu}),
@@ -252,6 +286,21 @@ final Map<String, Definicao> definicoes = {
   }),
   'lista_limpar': const Definicao('listas', 'esvaziar a lista {n}', {'n': _lista}),
   'para_cada': const Definicao('listas', 'para cada item da lista {n}', {'n': _lista}, corpo: true),
+  // --- Mapa de tiles
+  'tile_por': const Definicao('mapa', 'pôr o tile {k} no mapa {m} em x {x} y {y}', {
+    'k': Campo(Tipo.valor, padrao: 1),
+    'm': _mapa,
+    'x': Campo(Tipo.valor, padrao: {'v': 'toque', 'q': 'x'}, cabe: Cabe.numero),
+    'y': Campo(Tipo.valor, padrao: {'v': 'toque', 'q': 'y'}, cabe: Cabe.numero),
+  }),
+  'tile_celula': const Definicao('mapa', 'pôr o tile {k} no mapa {m} na coluna {c} linha {l}', {
+    'k': Campo(Tipo.valor, padrao: 1),
+    'm': _mapa,
+    'c': Campo(Tipo.valor, padrao: {'v': 'do_tile', 'q': 'coluna'}, cabe: Cabe.numero),
+    'l': Campo(Tipo.valor, padrao: {'v': 'do_tile', 'q': 'linha'}, cabe: Cabe.numero),
+  }),
+  'para_tile': const Definicao('mapa', 'para cada tile do mapa {m}', {'m': _mapa}, corpo: true),
+  'semente': const Definicao('mapa', 'usar a semente {n} no ruído', {'n': Campo(Tipo.valor, padrao: 42)}),
   // --- Conversa
   'falar': const Definicao('conversa', '{q} diz {v}', {'q': Campo(Tipo.valor, padrao: 'Ana'), 'v': Campo(Tipo.valor, padrao: 'Olá!')}),
   'perguntar': const Definicao('conversa', '{q} pergunta {v}, respostas {a} ou {b}; se for a primeira', {
@@ -437,6 +486,7 @@ const _reservadas = {
   // nomes que o Lua gerado usa
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
   'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'cada',
+  'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
@@ -484,8 +534,10 @@ class _Gerador {
 
   /// O evento atual: tem `outro`? pode esperar? é um "meu bloco" (tem `valor`)?
   bool temOutro = false, podeEsperar = true, temValor = false;
-  int lacos = 0, listas = 0, objetos = 0;
+  int lacos = 0, listas = 0, objetos = 0, tiles = 0;
   Bloco atual = const {};
+
+  static const _lembrar = 'if alvo then e:lembrar(alvo) end';
 
   void p(int r, String s) => linhas.add('${'    ' * r}$s');
   void problema(String m) => problemas.putIfAbsent(atual, () => m);
@@ -540,7 +592,15 @@ class _Gerador {
     p(r, 'do');
     p(r + 1, 'local alvo = $x');
     p(r + 1, '$onde = alvo and alvo.id');
+    p(r + 1, _lembrar);
     p(r, 'end');
+  }
+
+  /// Como `objeto`, mas uma variável cujo objeto já sumiu dá os últimos dados dele.
+  String? lembrado(Object? o) {
+    final m = o is Map ? o : const {};
+    if (m['o'] != 'var' || '${m['n'] ?? ''}'.isEmpty) return objeto(o);
+    return m['onde'] == 'jogo' ? 'e:lembrado(${textoLua('${m['n']}')})' : 'e:lembrado(${_gaveta(m)})';
   }
 
   String variavel(Object? v, {bool ler = false}) {
@@ -574,7 +634,7 @@ class _Gerador {
         return variavel(v, ler: true);
       case 'attr':
         final a = '${v['a']}';
-        final o = objeto(v['o']);
+        final o = lembrado(v['o']);
         if (o == null) return a == 'vida' ? '(e:atributo("vida", "atual") or 0)' : 'e.$a';
         if (a == 'vx' || a == 'vy') return 'ler_vel($o, "$a")';
         return 'ler_${a == 'vida' ? 'vida' : (a == 'y' ? 'y' : 'x')}($o)';
@@ -607,6 +667,14 @@ class _Gerador {
         return 'e:tela_apertada()';
       case 'toque':
         return v['q'] == 'y' ? 'e.toque_y' : 'e.toque_x';
+      case 'ruido':
+        final s = valor(v['s'], dentro: true);
+        return 'math.noise(${valor(v['x'], dentro: true)} / $s, ${valor(v['y'], dentro: true)} / $s) * 100';
+      case 'do_tile':
+        if (tiles == 0) problema('"${doTile[v['q']]}" só existe dentro de "para cada tile"');
+        return tiles == 0 ? '1' : const {'x': '(mapa_x + (coluna - 0.5) * lado)', 'y': '(mapa_y + (linha - 0.5) * lado)'}[v['q']] ?? '${v['q']}';
+      case 'tile_em':
+        return 'e:tile_em(${mapa(v.cast())}, ${valor(v['x'])}, ${valor(v['y'])})';
       case 'existe':
         final o = objeto(v['o']);
         return o == null ? 'true' : par('$o ~= nil');
@@ -652,6 +720,10 @@ class _Gerador {
     }
   }
 
+  /// Dentro de "para cada tile", um mapa por escolher é o da repetição.
+  String mapa(Bloco b) => tiles > 0 && '${b['m'] ?? ''}'.isEmpty ? _mapaDaVez : nome(b, 'm', 'o mapa');
+  String _mapaDaVez = '""';
+
   String nome(Bloco b, String campo, String falta) {
     final n = '${b[campo] ?? ''}'.trim();
     if (n.isEmpty) problema('escolha $falta');
@@ -693,6 +765,15 @@ class _Gerador {
     lacos--;
   }
 
+  void guardarNovo(Bloco b, int r) {
+    if (!b.containsKey('g')) return;
+    quadro(r);
+    guardar(r, b['g'], 'e:ultima_copia()');
+  }
+
+  static bool _cria(Object? l) => (l as List? ?? const []).any(
+      (b) => b is Map && (const {'copia', 'copia_de', 'criar', 'usar'}.contains(b['t']) || _cria(b['corpo']) || _cria(b['senao'])));
+
   /// Ângulos aparecem em graus; o motor usa radianos.
   String destino(Bloco b) => b['a'] == 'angulo' ? 'math.rad(${valor(b['v'])})' : valor(b['v']);
 
@@ -728,13 +809,56 @@ class _Gerador {
         if (b['e'] == true) espera(r, b.containsKey('r') ? '${valor(b['s'], dentro: true)} * ${valor(b['r'], dentro: true)}${b['vv'] == true ? ' * 2' : ''}' : (b['vv'] == true ? '${valor(b['s'], dentro: true)} * 2' : v('s')));
       case 'cor':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", ${corLua(b['c'])}, ${v('s')})'));
-      case 'copia':
+      case 'copia' || 'copia_de':
         final vel = b.containsKey('vx') || b.containsKey('vy') ? ', ${valor(b['vx'] ?? 0)}, ${valor(b['vy'] ?? 0)}' : '';
-        p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')}$vel)');
-        if (b.containsKey('g')) {
-          quadro(r);
-          guardar(r, b['g'], 'e:ultima_copia()');
+        if (b['t'] == 'copia') {
+          p(r, 'e:clonar(${nome(b, 'n', 'o objeto')}, ${v('x')}, ${v('y')}$vel)');
+        } else {
+          p(r, 'do');
+          p(r + 1, 'local alvo = ${lembrado(b['o']) ?? 'e'}');
+          p(r + 1, 'if alvo then e:clonar(alvo, ${v('x')}, ${v('y')}$vel) end');
+          p(r, 'end');
         }
+        guardarNovo(b, r);
+      case 'criar':
+        p(r, 'e:criar{${[
+          if (b.containsKey('nome')) 'nome = ${textoLua('${b['nome']}')}',
+          b.containsKey('img') ? 'imagem = ${nome(b, 'img', 'a imagem')}' : 'forma = "${b['f']}"',
+          'x = ${v('x')}, y = ${v('y')}, w = ${valor(b['w'] ?? 32)}, h = ${valor(b['h'] ?? 32)}',
+          if (b.containsKey('c')) 'cor = ${corLua(b['c'])}',
+          for (final k in const ['vx', 'vy', 'vida']) if (b.containsKey(k)) '$k = ${v(k)}',
+          if (b.containsKey('et')) 'etiqueta = ${textoLua('${b['et']}')}',
+          if (b.containsKey('co')) 'corpo = "${b['co']}"',
+          if (b.containsKey('sc')) 'script = ${nome(b, 'sc', 'o script')}',
+          if (b.containsKey('txt')) 'texto = ${texto(b['txt'])}',
+        ].join(', ')}}');
+        guardarNovo(b, r);
+      case 'tile_por':
+        p(r, 'e:pintar(${mapa(b)}, ${v('x')}, ${v('y')}, ${v('k')})');
+      case 'tile_celula':
+        p(r, 'e:pintar_celula(${mapa(b)}, ${v('c')}, ${v('l')}, ${v('k')})');
+      case 'para_tile':
+        // De tantos em tantos tiles o jogo respira: mapa grande não trava nem passa do limite do passo.
+        final qual = mapa(b);
+        final respiro = _cria(b['corpo']) ? 60 : 200;
+        p(r, 'do');
+        p(r + 1, 'local colunas, linhas, lado, mapa_x, mapa_y = e:tamanho_do_mapa($qual)');
+        p(r + 1, 'for coluna = 1, colunas do');
+        p(r + 2, 'for linha = 1, linhas do');
+        final antes = lacos, antesMapa = _mapaDaVez;
+        _mapaDaVez = qual;
+        lacos = 0;
+        tiles++;
+        corpo(b['corpo'], r + 3);
+        tiles--;
+        lacos = antes;
+        _mapaDaVez = antesMapa;
+        if (podeEsperar) p(r + 3, 'if (coluna * linhas + linha) % $respiro == 0 then esperar_quadro() end');
+        p(r + 2, 'end');
+        p(r + 1, 'end');
+        p(r, 'end');
+      case 'semente':
+        p(r, 'math.noiseSeed(${v('n')})');
       case 'piscar':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:piscar(${v('s')})'));
       case 'guardar':
@@ -898,7 +1022,7 @@ class _Gerador {
   void evento(Bloco b) {
     atual = b;
     locais.clear();
-    lacos = listas = objetos = 0;
+    lacos = listas = objetos = tiles = 0;
     temOutro = b['t'] == 'tocar';
     temValor = b['t'] == 'definir';
     podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
@@ -979,6 +1103,9 @@ class _Gerador {
     for (final b in [...blocos.where((b) => b['t'] == 'definir'), ...blocos.where((b) => b['t'] != 'definir')]) {
       evento(b);
     }
+    // Guardar os últimos dados tem um custo: só para quem os lê depois.
+    final gavetas = RegExp(r'e:lembrado\((?:e\.vars\.)?obj_');
+    if (!linhas.any(gavetas.hasMatch)) linhas.removeWhere((l) => l.trim() == _lembrar);
     final codigo = linhas.join('\n');
     final topo = [
       if (cabecalho) '-- Feito com blocos no editor da Veyra. Mude pelos blocos: o que for escrito aqui se perde.',
@@ -1098,6 +1225,39 @@ final Map<String, (String, List<Bloco> Function())> prontos = {
         _b('tela', {}, [
           _b('particulas_em', {'n': 'brilho', 'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'toque', 'q': 'y'}, 'q': 6}),
           _b('ir', {'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'toque', 'q': 'y'}, 's': 0.5}),
+        ]),
+      ]),
+  'mundo': ('Gerar um mundo por semente', () => [
+        _b('comecar', {}, [
+          _b('nota', {'texto': '1 água, 2 areia, 3 grama, 4 pedra: a ordem dos tiles na paleta do mapa'}),
+          _b('semente', {'n': 42}),
+          _b('para_tile', {}, [
+            _b('var_mudar', {
+              'n': _var('local', 'altura'),
+              'v': {'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'linha'}, 's': 14},
+            }),
+            _b('se', {'c': _comparar(_var('local', 'altura'), '<', 42)}, [_b('tile_celula', {'k': 1})], [
+              _b('se', {'c': _comparar(_var('local', 'altura'), '<', 47)}, [_b('tile_celula', {'k': 2})], [
+                _b('se', {'c': _comparar(_var('local', 'altura'), '<', 64)}, [_b('tile_celula', {'k': 3})], [_b('tile_celula', {'k': 4})]),
+              ]),
+            ]),
+          ]),
+        ]),
+      ]),
+  'construir': ('Pôr tiles onde tocar', () => [
+        _b('tela', {}, [_b('tile_por')]),
+      ]),
+  'volta': ('Voltar no lugar depois de sumir', () => [
+        _b('comecar', {}, [
+          _b('sempre', {}, [
+            _b('guardar', {'o': {'o': 'perto', 'f': 'inimigo', 'd': null}, 'g': {'onde': 'local', 'n': 'alvo'}}),
+            _b('esperar_ate', {'c': {'v': 'nao', 'a': {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}}}}),
+            _b('esperar', {'s': 3}),
+            _b('copia_de', {
+              'x': {'v': 'attr', 'a': 'x', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}},
+              'y': {'v': 'attr', 'a': 'y', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}},
+            }),
+          ]),
         ]),
       ]),
   'gerador': ('Criar cópias de tempos em tempos', () => [

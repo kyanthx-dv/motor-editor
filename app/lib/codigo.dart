@@ -138,7 +138,7 @@ const _metodos = [
 const _camposLua = [..._campos, 'vars', 'toque_x', 'toque_y'];
 const _metodosLua = [
   ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar',
-  'perto', 'sorteado', 'todos', 'contar', 'guardar', 'guardado', 'ultima_copia', 'tecla', 'tela_apertada', 'tocar', 'musica', 'parar_musica',
+  'perto', 'sorteado', 'todos', 'contar', 'guardar', 'guardado', 'ultima_copia', 'lembrar', 'lembrado', 'criar', 'pintar', 'pintar_celula', 'tamanho_do_mapa', 'tile_em', 'tecla', 'tela_apertada', 'tocar', 'musica', 'parar_musica',
 ];
 const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'tela', 'acao', 'aviso', 'evento'];
 const _tiposDeBotao = ['tocado', 'segurou', 'apertou', 'soltou', 'entrou', 'saiu'];
@@ -182,6 +182,13 @@ const ajudas = <String, (String, String)>{
   'guardar': ('guardar("alvo", objeto)', 'variável de objeto do jogo inteiro'),
   'guardado': ('guardado("alvo")', 'o objeto guardado, ou nil'),
   'ultima_copia': ('ultima_copia()', 'a cópia do clonar, no passo seguinte'),
+  'lembrar': ('lembrar(objeto)', 'guarda os últimos dados dele, mesmo depois de sumir'),
+  'lembrado': ('lembrado("alvo")', 'o objeto ou, se já sumiu, como ele era; .existe diz qual'),
+  'criar': ('criar{forma = "circulo", x = 0, y = 0, cor = {255, 0, 0}}', 'objeto novo: forma ou imagem, w, h, corpo, vida, texto, script…'),
+  'pintar': ('pintar("mapa", x, y, tile)', 'põe um tile no ponto do mundo; 0 apaga'),
+  'pintar_celula': ('pintar_celula("mapa", coluna, linha, tile)', 'põe um tile na coluna e linha, a partir de 1'),
+  'tamanho_do_mapa': ('tamanho_do_mapa("mapa")', 'colunas, linhas, tamanho do tile, x e y'),
+  'tile_em': ('tile_em("mapa", x, y)', 'o tile que está ali'),
   'tela': ('tela', 'toque ou clique fora da interface'),
   'tela_apertada': ('tela_apertada()', 'o dedo ou o mouse está apertado agora'),
   'toque_x': ('toque_x', 'onde está o dedo ou o mouse'),
@@ -296,7 +303,7 @@ const ajudas = <String, (String, String)>{
       nomes = objetos.toSet().toList();
     } else if (lua && RegExp(r'\b(?:avisar\(|quando\(\s*"aviso"\s*,)\s*$').hasMatch(antesDasAspas)) {
       nomes = RegExp(r'\b(?:avisar\(|quando\(\s*"aviso"\s*,)\s*"([^"\n]+)"').allMatches(texto).map((m) => m.group(1)!).toSet().toList();
-    } else if (RegExp(r'\b(?:clonar|atributo_de|chamar)\(\s*$').hasMatch(antesDasAspas)) {
+    } else if (RegExp(r'\b(?:clonar|atributo_de|chamar|pintar|pintar_celula|tamanho_do_mapa|tile_em)\(\s*$').hasMatch(antesDasAspas)) {
       nomes = objetos.toSet().toList();
     } else {
       nomes = const [];

@@ -8,9 +8,11 @@ import 'aparencia.dart';
 import 'contorno.dart';
 import 'hitbox.dart';
 import 'ffi.dart';
+import 'fundo.dart';
 import 'mapa.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
+import 'ui_pintor.dart' show familiaPadrao;
 import 'vista.dart';
 
 class PintorViewport extends CustomPainter {
@@ -32,6 +34,9 @@ class PintorViewport extends CustomPainter {
     this.corpos = const {},
     this.verCorpos = false,
     this.porY = false,
+    this.camadas,
+    this.textos = const {},
+    this.vars = const {},
     this.guia,
     this.rotulo = true,
   });
@@ -50,6 +55,11 @@ class PintorViewport extends CustomPainter {
   final Map<int, MapaTiles> mapas;
   final Map<int, InfoSprite> decor;
   final bool porY;
+
+  /// Fundo (`estado.camadas`), textos do mapa (`Texto`) por id e as variáveis que aparecem neles.
+  final Object? camadas;
+  final Map<int, Json> textos;
+  final Json vars;
 
   /// Escreve o nome e o tamanho por cima da tela (no modo UI quem escreve é ele).
   final bool rotulo;
@@ -122,6 +132,8 @@ class PintorViewport extends CustomPainter {
         ..isAntiAlias = false
         ..color = previa ? const Color(0xFF14181C) : const Color(0xFF131518),
     );
+    final area = Rect.fromLTWH(0, 0, telaW, telaH);
+    desenharCamadas(canvas, camadas, vp, area, frente: false);
     final q = quadro;
     if (q != null) {
       final p = Paint()..isAntiAlias = false;
@@ -158,7 +170,12 @@ class PintorViewport extends CustomPainter {
         canvas.drawRect(r, p);
       }
       _mapas(canvas, size, q, true);
+      for (var i = 0; i < q.n; i++) {
+        final t = textos[q.id(i)];
+        if (t != null) _texto(canvas, t, Offset(q.x(i) + q.w(i) * (sprites[q.id(i)]?.origemX ?? 0.5), q.y(i) + q.h(i) * (sprites[q.id(i)]?.origemY ?? 0.5)));
+      }
     }
+    desenharCamadas(canvas, camadas, vp, area, frente: true);
     canvas.drawRect(
       tela.deflate(0.5),
       Paint()
@@ -250,6 +267,34 @@ class PintorViewport extends CustomPainter {
       textDirection: TextDirection.ltr,
     )..layout();
     t.paint(canvas, Offset(_sx(0), _sy(0) - 14));
+  }
+
+  /// Componente `Texto`: centrado no objeto e do tamanho que terá no jogo.
+  void _texto(Canvas canvas, Json t, Offset centro) {
+    final cor = t['cor'], borda = t['contorno'];
+    Color rgb(Object? c, Color padrao) =>
+        c is List && c.length == 3 ? Color.fromARGB(255, numero(c[0]).round(), numero(c[1]).round(), numero(c[2]).round()) : padrao;
+    void escrever(Paint tinta) {
+      final p = TextPainter(
+        text: TextSpan(
+          text: expandirTexto('${t['texto'] ?? ''}', vars),
+          style: TextStyle(fontFamily: familiaPadrao, fontWeight: FontWeight.w700, fontSize: numero(t['tamanho'], 16) * vp.zoom, foreground: tinta),
+        ),
+        textAlign: TextAlign.center,
+        textDirection: TextDirection.ltr,
+      )..layout();
+      p.paint(canvas, vp.tela(centro + Offset(numero(t['dx']), numero(t['dy']))) - Offset(p.width / 2, p.height / 2));
+      p.dispose();
+    }
+
+    if (borda is Map && borda['ligado'] != false && numero(borda['grossura'], 2) > 0) {
+      escrever(Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeJoin = StrokeJoin.round
+        ..strokeWidth = numero(borda['grossura'], 2) * 2 * vp.zoom
+        ..color = rgb(borda['cor'], const Color(0xFF000000)));
+    }
+    escrever(Paint()..color = rgb(cor, const Color(0xFFFFFFFF)));
   }
 
   void _grade(Canvas c, Offset m0, Offset m1, double passo, Color cor) {

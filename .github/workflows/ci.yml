@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 831a5c03e47d60d93336a5d5bf219673249f66e5
+  MOTOR_RUNTIME_REF: 761d1d2f622ae9173552b194402d7450f3a99350
 
 jobs:
   editor-core:
@@ -220,6 +220,10 @@ jobs:
           # Telas pequenas (1366x768 a 125%): a janela abre maximizada.
           grep -q SW_SHOWNORMAL windows/runner/win32_window.cpp
           sed -i 's/SW_SHOWNORMAL/SW_SHOWMAXIMIZED/' windows/runner/win32_window.cpp
+          # Nome da janela e ícone da Veyra.
+          grep -q 'L"motor_editor_app"' windows/runner/main.cpp
+          sed -i 's/L"motor_editor_app"/L"Veyra"/' windows/runner/main.cpp
+          cp "$GITHUB_WORKSPACE/app/icone.ico" windows/runner/resources/app_icon.ico
           flutter build windows --release
           R=build/windows/x64/runner/Release
           cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/release/editor_ffi.dll" "$R/"

@@ -53,7 +53,7 @@ pub fn nome_de_arquivo_valido(nome: &str) -> R<()> {
     Ok(())
 }
 
-fn escrever_atomico(caminho: &Path, texto: &str) -> R<()> {
+pub(crate) fn escrever_atomico(caminho: &Path, texto: &str) -> R<()> {
     let tmp = caminho.with_extension("json.tmp");
     std::fs::write(&tmp, texto)
         .map_err(|e| format!("não foi possível gravar {}: {e}", tmp.display()))?;

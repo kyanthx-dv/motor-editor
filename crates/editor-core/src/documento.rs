@@ -182,7 +182,7 @@ impl Documento {
     }
 
     /// Recalcula `alterado` depois de uma edição que deu certo.
-    fn tocou(&mut self) {
+    pub(crate) fn tocou(&mut self) {
         self.alterado = !semelhante(&self.raiz, &self.salvo);
     }
 
@@ -234,19 +234,23 @@ impl Documento {
 
     // ---- leitura ----
 
-    fn ents(&self) -> &Vec<Value> {
+    pub(crate) fn ents(&self) -> &Vec<Value> {
         self.raiz["entidades"]
             .as_array()
             .expect("conferido na abertura")
     }
 
-    fn ents_mut(&mut self) -> &mut Vec<Value> {
+    pub(crate) fn raiz_mut(&mut self) -> &mut Value {
+        &mut self.raiz
+    }
+
+    pub(crate) fn ents_mut(&mut self) -> &mut Vec<Value> {
         self.raiz["entidades"]
             .as_array_mut()
             .expect("conferido na abertura")
     }
 
-    fn id_de(e: &Value) -> Option<u64> {
+    pub(crate) fn id_de(e: &Value) -> Option<u64> {
         e.get("id").and_then(Value::as_u64)
     }
 
@@ -289,7 +293,7 @@ impl Documento {
             .ok_or_else(|| format!("entidade {id} não existe"))
     }
 
-    fn proximo_id(&self) -> u64 {
+    pub(crate) fn proximo_id(&self) -> u64 {
         self.ents()
             .iter()
             .filter_map(Self::id_de)
@@ -523,7 +527,7 @@ impl Documento {
         Ok(*remap.get(&id).expect("raiz duplicada"))
     }
 
-    fn com_descendentes(&self, id: u64) -> Vec<u64> {
+    pub(crate) fn com_descendentes(&self, id: u64) -> Vec<u64> {
         let mut r = vec![id];
         let mut i = 0;
         while i < r.len() {

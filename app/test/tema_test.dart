@@ -26,9 +26,9 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('menu')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Tema: Âmbar'));
+    await t.tap(find.text('Configurações…'));
     await t.pumpAndSettle();
-    await t.tap(find.text('Claro'));
+    await t.tap(find.byKey(const ValueKey('tema-claro')));
     await t.pumpAndSettle();
     expect(temaAtual.value.id, 'claro');
     expect(File(arquivo).readAsStringSync(), 'claro');

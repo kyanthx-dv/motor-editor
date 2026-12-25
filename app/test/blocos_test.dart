@@ -109,6 +109,30 @@ List<Bloco> todos() => [
         b('parar'),
         b('var_mudar', {'n': va('jogo', 'fim'), 'v': 2}),
       ]),
+      b('comecar', {}, [
+        b('guardar', {'o': {'o': 'nome', 'n': 'some'}, 'g': {'onde': 'local', 'n': 'velho'}}),
+        b('esperar', {'s': 0.05}),
+        b('destruir', {'o': {'o': 'var', 'onde': 'local', 'n': 'velho'}}),
+        b('esperar', {'s': 0.05}),
+        b('copia_de', {
+          'o': {'o': 'var', 'onde': 'local', 'n': 'velho'},
+          'x': conta({'v': 'attr', 'a': 'x', 'o': {'o': 'var', 'onde': 'local', 'n': 'velho'}}, '+', 5),
+          'y': 60,
+          'vx': 3,
+        }),
+        b('criar', {
+          'f': 'circulo', 'x': 1, 'y': 2, 'c': '#00FF00', 'w': 20, 'h': 20, 'nome': 'bola', 'et': 'bolas', 'co': 'sensor', 'vx': 1, 'vy': 2,
+          'vida': 10, 'txt': {'v': 'juntar', 'a': 'n', 'b': 1}, 'g': {'onde': 'local', 'n': 'bola'},
+        }),
+        b('mudar', {'a': 'y', 'o': {'o': 'var', 'onde': 'local', 'n': 'bola'}, 'v': 44}),
+        b('semente', {'n': 7}),
+        b('para_tile', {'m': 'chao'}, [
+          b('se', {'c': cmp({'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'y'}, 's': 9}, '>=', 0)}, [b('tile_celula', {'k': 1})]),
+        ]),
+        b('tile_por', {'m': 'chao', 'k': 2, 'x': 25, 'y': 5}),
+        b('esperar', {'s': 0.05}),
+        b('var_mudar', {'n': va('jogo', 'tile'), 'v': conta({'v': 'tile_em', 'm': 'chao', 'x': 25, 'y': 5}, '+', {'v': 'tile_em', 'm': 'chao', 'x': 5, 'y': 5})}),
+      ]),
       b('definir', {'n': 'dar dano'}, [
         b('var_somar', {'n': va('jogo', 'pontos'), 'v': {'v': 'param'}}),
         b('esperar', {'s': 0.05}),
@@ -151,7 +175,7 @@ void main() {
   test('scripts prontos geram Lua; só fica por escolher o que depende do jogo', () {
     for (final p in prontos.entries) {
       final g = gerarLua(p.value.$2());
-      expect(g.problemas.length, p.key == 'gerador' ? 1 : 0, reason: '${p.key}: ${g.problemas.values}');
+      expect(g.problemas.length, const {'gerador', 'mundo', 'construir'}.contains(p.key) ? 1 : 0, reason: '${p.key}: ${g.problemas.values}');
     }
   });
 
