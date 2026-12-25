@@ -1356,9 +1356,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     }
     return Inspetor(
       alvo: '${_m.atual}-${_sel?.join('.')}-$parte',
-      rodape: Row(children: [
+      rodape: Wrap(spacing: 6, runSpacing: 6, children: [
         Botao('Voltar ao padrão', key: const ValueKey('ui-parte-padrao'), onPressed: () => _mudar(() => parteAoPadrao(e, parte))),
-        const SizedBox(width: 6),
         Botao('Ver o dono', onPressed: () => _escolher(_sel)),
       ]),
       itens: [
