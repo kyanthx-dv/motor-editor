@@ -252,10 +252,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
     _Item no(String id, String texto, IconData i, Object? Function() f) => _Item(id, texto, i, () => por(f()));
     Bloco cmp() => {'v': 'cmp', 'op': '>', 'a': cond ? 0 : guardado, 'b': 0};
     final logica = [
-      no('comparar', '□ maior que □', Icons.compare_arrows, cmp),
-      no('e', '□ e □', Icons.join_inner, () => {'v': 'e_ou', 'op': 'and', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
-      no('ou', '□ ou □', Icons.join_full, () => {'v': 'e_ou', 'op': 'or', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
-      no('nao', 'não □', Icons.block, () => {'v': 'nao', 'a': cond ? guardado : true}),
+      no('comparar', '… maior que …', Icons.compare_arrows, cmp),
+      no('e', '… e …', Icons.join_inner, () => {'v': 'e_ou', 'op': 'and', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
+      no('ou', '… ou …', Icons.join_full, () => {'v': 'e_ou', 'op': 'or', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
+      no('nao', 'não …', Icons.block, () => {'v': 'nao', 'a': cond ? guardado : true}),
       no('verdadeiro', 'verdadeiro', Icons.check, () => true),
       no('falso', 'falso', Icons.close, () => false),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
@@ -273,10 +273,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
         if (!cond) ...[
           ('Contas', [
             for (final o in operacoes.entries)
-              no('conta-${o.key}', '□ ${o.value} □', Icons.calculate_outlined, () => {'v': 'conta', 'op': o.key, 'a': guardado, 'b': 1}),
-            no('sorteio', 'sorteio de □ a □', Icons.casino_outlined, () => {'v': 'sorteio', 'a': 1, 'b': 10}),
+              no('conta-${o.key}', '… ${o.value} …', Icons.calculate_outlined, () => {'v': 'conta', 'op': o.key, 'a': guardado, 'b': 1}),
+            no('sorteio', 'sorteio de … a …', Icons.casino_outlined, () => {'v': 'sorteio', 'a': 1, 'b': 10}),
             for (final f in funcoes.entries)
-              no('fun-${f.key}', '${f.value} □', Icons.functions, () => {'v': 'fun', 'f': f.key, 'a': guardado}),
+              no('fun-${f.key}', '${f.value} …', Icons.functions, () => {'v': 'fun', 'f': f.key, 'a': guardado}),
           ]),
           ('Objeto', [
             for (final a in atributos.entries)
@@ -285,7 +285,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
           ]),
           ('Texto e controle', [
-            no('juntar', 'juntar □ e □', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
+            no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
             no('controle-x', 'controle para os lados (−1 a 1)', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'x'}),
             no('controle-y', 'controle para cima e baixo', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'y'}),
             no('param', 'valor recebido (em Meu bloco)', Icons.input, () => {'v': 'param'}),
@@ -368,7 +368,11 @@ class _EditorBlocosState extends State<EditorBlocos> {
               constraints: const BoxConstraints(minHeight: 24, minWidth: 28),
               padding: margem ?? const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(6)),
-              child: DefaultTextStyle.merge(style: const TextStyle(color: _escuro, fontSize: 13), child: filho),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: DefaultTextStyle.merge(style: const TextStyle(color: _escuro, fontSize: 13), child: filho),
+              ),
             ),
           ),
         ),
