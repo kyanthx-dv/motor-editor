@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 724747fb2c1b222e5564d9c20704ff390b010be9
+  MOTOR_RUNTIME_REF: 13c8e6ff5c58c6150797ea1b188a6fb9984f0d36
 
 jobs:
   editor-core:
@@ -136,7 +136,7 @@ jobs:
           EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test
           CAPTURA=1 EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test test/captura_test.dart --update-goldens
           cp -r test/capturas "$RUNNER_TEMP/capturas"
-          for f in 4-objeto-selecionado 7z-ui-inspetor 8-blocos; do echo "IMG $f $(base64 -w0 test/capturas/$f.png)"; done
+          for f in 7x-ui-varios 7y-ui-parte 7z-ui-inspetor; do echo "IMG $f $(base64 -w0 test/capturas/$f.png)"; done
       - name: Publicar as imagens das telas
         uses: actions/upload-artifact@v4
         with:

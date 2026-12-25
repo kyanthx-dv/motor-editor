@@ -289,8 +289,7 @@ class DesenhoUi {
         final ligado = vars[e['variavel']] == true;
         forma(ligado ? {...est, 'cor': [80, 200, 120], ...(e['ligado'] is Json ? e['ligado'] as Json : const {})} : est, caixa, opac);
         final lado = math.max(1.0, c.h - 4);
-        forma({'cor': e['cor_botao'] ?? const [255, 255, 255], 'raio': lado / 2},
-            Rect.fromLTWH(ligado ? c.dir - lado - 2 : c.x + 2, c.y + 2, lado, lado), opac);
+        _bola(e, Offset(ligado ? c.dir - lado / 2 - 2 : c.x + 2 + lado / 2, c.y + 2 + lado / 2), lado, opac);
       case 'joystick':
         _joystick(e, est, caixa, opac);
       case 'lista':
@@ -347,14 +346,18 @@ class DesenhoUi {
     final pre = e['preenchimento'] is Json ? e['preenchimento'] as Json : const {'cor': [80, 200, 120]};
     if (k > 0) forma({...pre, 'raio': pre['raio'] ?? est['raio']}, Rect.fromLTWH(c.left, c.top, math.max(1, c.width * k), c.height), opac);
     final d = c.height + 8;
-    forma({
-      'cor': e['cor_botao'] ?? const [255, 255, 255],
-      'raio': d / 2,
-      'borda': {
-        'largura': 2,
-        'cor': [40, 40, 60]
-      }
-    }, Rect.fromLTWH(c.left + c.width * k - d / 2, c.top - 4, d, d), opac);
+    _bola(e, Offset(c.left + c.width * k, c.center.dy), d, opac, borda: const {
+      'largura': 2,
+      'cor': [40, 40, 60]
+    });
+  }
+
+  /// A peça que se mexe: imagem ou círculo, no tamanho pedido.
+  void _bola(Json e, Offset meio, double lado, double opac, {Json? borda, double doCirculo = 1}) {
+    final k = lado * numero(e['bola_tamanho'], 1);
+    final r = Rect.fromCenter(center: meio, width: k, height: k);
+    if (e['bola'] is Json) return _imagem(e['bola'] as Json, r, opac);
+    forma({'cor': e['cor_botao'] ?? const [255, 255, 255], 'raio': k / 2, if (borda != null) 'borda': borda}, r, opac * doCirculo);
   }
 
   void _joystick(Json e, Json est, Rect c, double opac) {
@@ -370,9 +373,7 @@ class DesenhoUi {
         }
       }, Rect.fromCenter(center: c.center, width: d, height: d), opac * 0.4);
     }
-    final k = d * 0.45;
-    if (e['bola'] is Json) return _imagem(e['bola'] as Json, Rect.fromCenter(center: c.center, width: k, height: k), opac);
-    forma({'cor': e['cor_botao'] ?? const [255, 255, 255], 'raio': k / 2}, Rect.fromCenter(center: c.center, width: k, height: k), opac * 0.85);
+    _bola(e, c.center, d * 0.45, opac, doCirculo: 0.85);
   }
 
   /// A lista é um modelo repetido: mostra os itens como o player os montaria (não dá para escolher um por um).
@@ -433,6 +434,7 @@ class PintorUi extends CustomPainter {
     required this.imagens,
     required this.nome,
     this.sel,
+    this.outros = const [],
     this.sobre,
     this.linhas = const [],
     this.efeito,
@@ -450,6 +452,9 @@ class PintorUi extends CustomPainter {
   final Map<String, ui.Image> imagens;
   final String nome;
   final List<int>? sel, sobre;
+
+  /// Escolhidos além do principal: com eles, ninguém mostra as alças de tamanho.
+  final List<List<int>> outros;
   final List<(bool, double)> linhas;
 
   /// Prévia do efeito de entrada: nome e instante (0 a 1).
@@ -532,6 +537,19 @@ class PintorUi extends CustomPainter {
     }
     final s = sel;
     if (s == null) return;
+    if (outros.isNotEmpty) {
+      for (final i in itens) {
+        final principal = mesmo(s, i.caminho);
+        if (!principal && !outros.any((o) => mesmo(o, i.caminho))) continue;
+        canvas.drawRect(
+            _naTela(i.caixa),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = principal ? 2 : 1.2
+              ..color = Cores.acento);
+      }
+      return;
+    }
     for (final i in itens) {
       if (!mesmo(s, i.caminho)) continue;
       final r = _naTela(i.caixa);

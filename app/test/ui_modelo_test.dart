@@ -279,4 +279,22 @@ void main() {
     m.definirAcao(b, const AcaoToque('entrada', 'acao'));
     expect(b.containsKey('repetir'), false);
   });
+
+  test('espaços iguais e agrupar vários', () {
+    final r = distribuir(const [Caixa(0, 5, 10, 10), Caixa(90, 0, 10, 10), Caixa(12, 9, 20, 10)], true);
+    expect([for (final c in r) c.x], [0, 90, 40]);
+    expect([for (final c in r) c.y], [5, 0, 9]);
+    final m = ModeloUi({
+      'controles': [],
+      'interface': [
+        for (final (i, id) in ['a', 'b', 'c'].indexed) {'id': id, 'tipo': 'painel', 'x': i * 50, 'y': 10, 'w': 20, 'h': 20}
+      ]
+    });
+    final c = m.agruparVarios([[0], [2]], const [Caixa(0, 10, 20, 20), Caixa(100, 10, 20, 20)], const Caixa(0, 0, 800, 450));
+    expect(c, [0]);
+    expect([for (final e in m.raiz) (e as Map)['id']], ['painel', 'b']);
+    final p = m.em([0])!;
+    expect([p['x'], p['y'], p['w'], p['h']], [-12, -2, 144, 44]);
+    expect([for (final f in p['filhos'] as List) (f['id'], f['x'], f['y'])], [('a', 12, 12), ('c', 112, 12)]);
+  });
 }

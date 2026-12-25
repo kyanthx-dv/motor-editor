@@ -161,6 +161,20 @@ void main() {
     await t.pump();
     await foto('9b-ui-interface');
 
+    await t.tap(find.byKey(const ValueKey('ui-aba-@base')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ui-parte-slider-bola')));
+    await t.pumpAndSettle();
+    await foto('7y-ui-parte');
+    await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+    await t.pumpAndSettle();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    await foto('7x-ui-varios');
+    await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+    await t.pumpAndSettle();
     await foto('7z-ui-inspetor');
 
     // Blocos

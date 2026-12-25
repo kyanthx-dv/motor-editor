@@ -195,6 +195,35 @@ void posicionar(Json el, Caixa c, Caixa pai, {String? ancora, bool tamanho = fal
   el['y'] = redondo(y.roundToDouble());
 }
 
+/// A menor caixa que contém todas.
+Caixa molduraDe(List<Caixa> l) {
+  var x = l.first.x, y = l.first.y, d = l.first.dir, b = l.first.base;
+  for (final c in l.skip(1)) {
+    x = math.min(x, c.x);
+    y = math.min(y, c.y);
+    d = math.max(d, c.dir);
+    b = math.max(b, c.base);
+  }
+  return Caixa(x, y, d - x, b - y);
+}
+
+/// Mesmo espaço entre as caixas, de lado ou de cima a baixo; as das pontas ficam. A ordem devolvida é a recebida.
+List<Caixa> distribuir(List<Caixa> l, bool lado) {
+  if (l.length < 3) return l;
+  double ini(Caixa c) => lado ? c.x : c.y;
+  double tam(Caixa c) => lado ? c.w : c.h;
+  final ordem = [for (var i = 0; i < l.length; i++) i]..sort((a, b) => ini(l[a]).compareTo(ini(l[b])));
+  final f = molduraDe(l);
+  final vao = (tam(f) - l.fold(0.0, (s, c) => s + tam(c))) / (l.length - 1);
+  final r = [...l];
+  var p = ini(f);
+  for (final i in ordem) {
+    r[i] = lado ? Caixa(p, l[i].y, l[i].w, l[i].h) : Caixa(l[i].x, p, l[i].w, l[i].h);
+    p += tam(l[i]) + vao;
+  }
+  return r;
+}
+
 /// Puxa a caixa para as bordas e o centro das [guias] quando ela passa perto. Devolve a caixa e as linhas acertadas
 /// (`true` = vertical).
 (Caixa, List<(bool, double)>) encaixar(Caixa c, List<Caixa> guias, double perto) {
@@ -341,6 +370,27 @@ class AcaoToque {
 }
 
 const _acoesDeInterface = ['abrir_interface', 'fechar_interface', 'trocar_interface'];
+
+/// Partes que a engine desenha dentro de um controle: (id, nome). Aparecem como filhos, mas são do dono: só a
+/// aparência muda.
+const partesDoControle = <String, List<(String, String)>>{
+  'joystick': [('bola', 'Bola')],
+  'slider': [('preenchimento', 'Parte cheia'), ('bola', 'Botão que desliza')],
+  'barra': [('preenchimento', 'Parte cheia')],
+  'alternar': [('ligado', 'Fundo ligado'), ('bola', 'Botão que desliza')],
+};
+
+/// Tira da parte tudo o que o dev mudou.
+void parteAoPadrao(Json e, String parte) {
+  if (parte == 'bola') {
+    e
+      ..remove('bola')
+      ..remove('bola_tamanho')
+      ..remove('cor_botao');
+  } else {
+    e.remove(parte);
+  }
+}
 
 /// Tipos que o botão + cria: (id, nome, explicação, categoria).
 const tiposUi = <(String, String, String, String)>[
@@ -859,6 +909,26 @@ class ModeloUi {
     posicionar(e, caixa, fora, ancora: 'topo_esq');
     (p['filhos'] as List).add(e);
     return caminho;
+  }
+
+  /// Põe vários irmãos num painel novo, no lugar do primeiro. Devolve o caminho do painel.
+  List<int>? agruparVarios(List<List<int>> caminhos, List<Caixa> caixas, Caixa pai, {double folga = 12}) {
+    final l = _irmaos(caminhos.first);
+    final els = [for (final c in caminhos) em(c)];
+    if (l == null || els.contains(null) || els.any((e) => caminhos.first.length + 1 + _fundura(e!) > maxNiveis)) return null;
+    final p = novo('painel');
+    final m = molduraDe(caixas);
+    final fora = Caixa(m.x - folga, m.y - folga, m.w + 2 * folga, m.h + 2 * folga);
+    posicionar(p, fora, pai, ancora: els.first!['ancora'] as String?, tamanho: true);
+    for (final c in caminhos.reversed) {
+      l.removeAt(c.last);
+    }
+    for (final (i, e) in els.indexed) {
+      posicionar(e!, caixas[i], fora, ancora: 'topo_esq');
+      (p['filhos'] as List).add(e);
+    }
+    l.insert(caminhos.first.last, p);
+    return caminhos.first;
   }
 
   /// Muda a ordem entre irmãos (+1 = para a frente). Devolve o caminho novo.

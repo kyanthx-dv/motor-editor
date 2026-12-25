@@ -203,6 +203,104 @@ void main() {
       await t.pump(const Duration(seconds: 5));
     });
 
+    testWidgets('partes do controle: muda a aparência, mas não apaga nem duplica', (t) async {
+      await abrir(t);
+      await criar(t, 'joystick');
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      expect(find.text('PARTE'), findsOneWidget);
+      await t.enterText(find.descendant(of: find.widgetWithText(Row, 'Tamanho %'), matching: find.byType(TextField)).last, '150');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(elementos()[0]['bola_tamanho'], 1.5);
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(elementos(), hasLength(1));
+      await t.tap(find.byKey(const ValueKey('ui-parte-padrao')));
+      await t.pumpAndSettle();
+      expect((elementos()[0] as Map).keys, isNot(anyElement(startsWith('bola'))));
+      // Esc volta ao dono, e aí o Delete vale
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('ELEMENTO'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.pumpAndSettle();
+      expect(elementos(), isEmpty);
+      await fim(t);
+    });
+
+    testWidgets('vários: ctrl+clique, mover juntos, alinhar, retângulo, duplicar e apagar', (t) async {
+      await abrir(t);
+      ed.definirEstado('interface', jsonEncode([
+        for (final (i, id) in ['a', 'b', 'c'].indexed) {'id': id, 'tipo': 'painel', 'x': 100 + i * 150, 'y': 100 + i * 20, 'w': 60, 'h': 40, 'estilo': {'cor': [9, 9, 9]}}
+      ]));
+      await t.tap(find.byKey(const ValueKey('modo-mapa')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('modo-ui')));
+      await t.pumpAndSettle();
+      List<num> xs() => [for (final e in elementos()) e['x'] as num];
+      List<num> ys() => [for (final e in elementos()) e['y'] as num];
+      Future<void> ctrl(Future<void> Function() f) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await f();
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+      }
+
+      await t.tapAt(centro(t, 0));
+      await t.pumpAndSettle(const Duration(milliseconds: 400));
+      await ctrl(() => t.tapAt(centro(t, 1)));
+      expect(find.text('2 elementos'), findsOneWidget);
+      // sem encaixe, arrastar um leva os dois
+      await t.tap(find.byKey(const ValueKey('ui-encaixe')));
+      await t.tap(find.byKey(const ValueKey('ui-ancora')));
+      await t.pump(const Duration(milliseconds: 400));
+      final k = pintor(t).vp.zoom;
+      final g = await t.startGesture(centro(t, 0), kind: PointerDeviceKind.mouse);
+      await g.moveBy(Offset(0, 25 * k));
+      await g.moveBy(Offset(0, 25 * k));
+      await g.up();
+      await t.pumpAndSettle();
+      expect(ys(), [150, 170, 140]);
+      expect(find.text('2 elementos'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('ui-al-topo')));
+      await t.pumpAndSettle();
+      expect(ys(), [150, 150, 140]);
+      // clicar num do grupo, sem arrastar, escolhe só ele
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tapAt(centro(t, 0));
+      await t.pumpAndSettle();
+      expect(find.text('2 elementos'), findsNothing);
+      expect(pintor(t).sel, [0]);
+
+      // retângulo em volta dos três
+      await t.pump(const Duration(milliseconds: 400));
+      final o = t.getTopLeft(find.byKey(const ValueKey('ui-tela'))), vp = pintor(t).vp, og = pintor(t).origem;
+      final m = await t.startGesture(o + vp.tela(og + const Offset(50, 50)), kind: PointerDeviceKind.mouse);
+      await m.moveTo(o + vp.tela(og + const Offset(300, 200)));
+      await m.moveTo(o + vp.tela(og + const Offset(600, 300)));
+      await m.up();
+      await t.pumpAndSettle();
+      expect(find.text('3 elementos'), findsOneWidget);
+      await ctrl(() => t.sendKeyEvent(LogicalKeyboardKey.keyD));
+      expect(elementos(), hasLength(6));
+      expect(find.text('3 elementos'), findsOneWidget);
+      expect(xs().toSet(), {100, 250, 400, 116, 266, 416});
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.pumpAndSettle();
+      expect(xs(), [100, 250, 400]);
+      await ctrl(() => t.sendKeyEvent(LogicalKeyboardKey.keyA));
+      expect(find.text('3 elementos'), findsOneWidget);
+      await fim(t);
+    });
+
     testWidgets('+ e − mudam o zoom do modo UI, não o do mapa', (t) async {
       await abrir(t);
       final antes = pintor(t).vp.zoom;
