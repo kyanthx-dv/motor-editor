@@ -198,6 +198,21 @@ void main() {
       b('definir', {'n': 'dar dano'}, [b('cor'), b('esperar', {'s': 0.2}), b('sair')]),
     ]));
     comBlocos.definirEstado('dados', '{"mochila": []}');
+    comBlocos.criarScript('lobo.luau', gravarBlocos([
+      b('quadro', {}, [
+        b('guardar', {'o': {'o': 'perto', 'f': 'jogador', 'd': 120}, 'g': {'onde': 'local', 'n': 'alvo'}}),
+        b('se', {'c': {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}}}, [
+          b('seguir', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}, 'v': 55, 'd': 6}),
+        ], [b('parado')]),
+      ]),
+      b('tela', {}, [
+        b('se', {'c': {'v': 'cmp', 'op': '<', 'a': {'v': 'contar', 'f': 'lobo'}, 'b': 5}}, [
+          b('particulas', {'n': 'fumaca', 'q': 22, 'c': '#8899AA'}),
+          b('ir', {'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'sorteio', 'a': 110, 'b': 370}, 's': 0.7}),
+          b('lista_por', {'v': 'pele', 'n': 'mochila'}),
+        ]),
+      ]),
+    ]));
     comBlocos.criarScript('ana.luau', gravarBlocos([
       b('tocar', {'quem': 'jogador'}, [
         b('falar', {'v': 'Que bom que você veio!'}),
@@ -239,30 +254,10 @@ void main() {
     await t.pumpAndSettle();
     await foto('8d-blocos-conversa');
     // Pílulas, variável de objeto e os outros estilos
-    comBlocos.criarScript('lobo.luau', gravarBlocos([
-      b('quadro', {}, [
-        b('guardar', {'o': {'o': 'perto', 'f': 'jogador', 'd': 120}, 'g': {'onde': 'local', 'n': 'alvo'}}),
-        b('se', {'c': {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}}}, [
-          b('seguir', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}, 'v': 55, 'd': 6}),
-        ], [b('parado')]),
-      ]),
-      b('tela', {}, [
-        b('se', {'c': {'v': 'cmp', 'op': '<', 'a': {'v': 'contar', 'f': 'lobo'}, 'b': 5}}, [
-          b('particulas', {'n': 'fumaca', 'q': 22, 'c': '#8899AA'}),
-          b('ir', {'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'sorteio', 'a': 110, 'b': 370}, 's': 0.7}),
-          b('lista_por', {'v': 'pele', 'n': 'mochila'}),
-        ]),
-      ]),
-    ]));
-    await t.pumpWidget(ValueListenableBuilder<Paleta>(
-      valueListenable: temaAtual,
-      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('com-pilulas'), editor: comBlocos)),
-    ));
-    await t.pump();
-    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
-    await t.pump();
     await t.tap(find.byKey(const ValueKey('script-lobo.luau')));
     await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('tipo-logico')));
+    await t.pump();
     await t.tap(find.byKey(const ValueKey('tipo-logico')));
     await t.pumpAndSettle();
     await foto('9-pilulas');
