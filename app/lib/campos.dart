@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'tema.dart';
 
-const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Script'};
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas'};
 
 bool temFormulario(String nome) => _comFormulario.contains(nome);
 
@@ -50,7 +50,6 @@ class FormComponente extends StatelessWidget {
     required this.onMudar,
     this.habilitado = true,
     this.posicao = (0, 0),
-    this.scripts = const [],
   });
 
   /// Identifica objeto + componente nas chaves dos campos.
@@ -59,7 +58,6 @@ class FormComponente extends StatelessWidget {
   final void Function(Object) onMudar;
   final bool habilitado;
   final (double, double) posicao;
-  final List<String> scripts;
 
   Map<String, dynamic> get _m => valor is Map ? Map<String, dynamic>.from(valor as Map) : <String, dynamic>{};
 
@@ -218,12 +216,6 @@ class FormComponente extends StatelessWidget {
             habilitado: habilitado,
             onValor: (t) => onMudar(palavras(t)),
           ),
-        ],
-      'Script' => [
-          if (scripts.isEmpty)
-            Text('Crie um script na aba Arquivos.', style: mono(10, Cores.fraco))
-          else
-            _opcoes([for (final s in scripts) ('scripts/$s', s)], (v) => _m['arquivo'] == v, (v) => _por('arquivo', v)),
         ],
       _ => const <Widget>[],
     };

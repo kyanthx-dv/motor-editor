@@ -74,7 +74,7 @@ void main() {
     }
     await foto('4-objeto-selecionado');
     // o centro do inspetor, medido antes de rolar (o título sai da lista quando some)
-    final inspetor = t.getCenter(find.ancestor(of: find.text('POSIÇÃO'), matching: find.byType(Scrollable)).first);
+    final inspetor = t.getCenter(find.ancestor(of: find.text('Posição e tamanho'), matching: find.byType(Scrollable)).first);
     final recurso = find.byKey(const ValueKey('adicionar-recurso'));
     for (var i = 0; i < 6 && recurso.hitTestable().evaluate().isEmpty; i++) {
       await t.dragFrom(inspetor, const Offset(0, -150));
@@ -160,6 +160,22 @@ void main() {
     await t.sendKeyEvent(LogicalKeyboardKey.escape);
     await t.pump();
     await foto('9b-ui-interface');
+
+    await t.tap(find.byKey(const ValueKey('ui-aba-@base')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ui-parte-slider-bola')));
+    await t.pumpAndSettle();
+    await foto('7y-ui-parte');
+    await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+    await t.pumpAndSettle();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pumpAndSettle();
+    await foto('7x-ui-varios');
+    await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+    await t.pumpAndSettle();
+    await foto('7z-ui-inspetor');
 
     // Blocos
     Bloco b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, List<Bloco>? senao]) =>

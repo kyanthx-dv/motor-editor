@@ -14,7 +14,7 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
-import 'blocos.dart' show gravarBlocos, novoBloco;
+import 'blocos.dart' show ehDeBlocos, gravarBlocos, novoBloco;
 import 'campos.dart';
 import 'codigo.dart';
 import 'contorno.dart';
@@ -22,6 +22,7 @@ import 'editor_blocos.dart';
 import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
+import 'inspetor.dart';
 import 'interface.dart';
 import 'hitbox.dart';
 import 'json_curto.dart';
@@ -31,7 +32,7 @@ import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
-import 'ui_modelo.dart' show Json, ModeloUi, imagemPronta, numero;
+import 'ui_modelo.dart' show Json, ModeloUi, arrumarNome, imagemPronta, numero;
 import 'vista.dart';
 import 'viewport.dart';
 
@@ -422,7 +423,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<({int i, int nivel})> linhas = [];
   /// Busca da hierarquia (`null` = fechada) e seções recolhidas do inspetor.
   String? busca;
-  final Set<String> secoesFechadas = {'Velocidade'};
   List<int> pais = [];
   /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
   final Set<int> recolhidos = {};
@@ -946,7 +946,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ]),
       CampoNum(
         key: ValueKey('escala$s'),
-        rotulo: 'escala',
+        rotulo: 'Escala',
+        largura: 88,
         valor: sp.escala,
         min: 0.01,
         max: 100,
@@ -957,8 +958,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         Expanded(
           child: CampoNum(
             key: ValueKey('qw$s${sp.quadro?.$1}'),
-            rotulo: 'quadro w',
-            largura: 62,
+            rotulo: 'quadro l.',
+            largura: 54,
             valor: (sp.quadro?.$1 ?? 0).toDouble(),
             inteiro: true,
             min: 0,
@@ -971,8 +972,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         Expanded(
           child: CampoNum(
             key: ValueKey('qh$s${sp.quadro?.$2}'),
-            rotulo: 'quadro h',
-            largura: 62,
+            rotulo: 'quadro a.',
+            largura: 54,
             valor: (sp.quadro?.$2 ?? 0).toDouble(),
             inteiro: true,
             min: 0,
@@ -982,18 +983,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ),
         ),
       ]),
-      Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('origem', style: mono(10, Cores.fraco))),
+      Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('Ponto de apoio', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
       Wrap(spacing: 4, runSpacing: 4, children: [
-        origem('centro', 0.5, 0.5),
-        origem('canto', 0, 0),
-        origem('base', 0.5, 1),
+        origem('Centro', 0.5, 0.5),
+        origem('Canto', 0, 0),
+        origem('Pé', 0.5, 1),
       ]),
       const SizedBox(height: 6),
       Wrap(spacing: 4, runSpacing: 4, children: [
-        Botao('flip x',
+        Botao('Espelhar ↔',
             ativo: sp.flipX,
             onPressed: habil ? () => _tentar(() => ed.spriteFlip(s, !sp.flipX, sp.flipY), nomesTambem: true) : null),
-        Botao('flip y',
+        Botao('Espelhar ↕',
             ativo: sp.flipY,
             onPressed: habil ? () => _tentar(() => ed.spriteFlip(s, sp.flipX, !sp.flipY), nomesTambem: true) : null),
       ]),
@@ -1207,7 +1208,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       return const [];
     }
     return [
-      _secao('Aparência'),
+      _secao('Aparência', 'cor forma opaco giro contorno grossura modo'),
       FormAparencia(
         key: ValueKey('aparencia-$s'),
         valor: atual is Json ? atual : const {},
@@ -1237,86 +1238,187 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ];
   }
 
-  List<Widget> _blocoComponentes(int s, bool habil) {
-    Map<String, dynamic> comps;
+  Map<String, dynamic> _componentesDe(int s) {
     try {
-      comps = _objetoJson(ed.componentesJson(s));
+      return _objetoJson(ed.componentesJson(s));
     } on ErroEditor {
-      return const [];
+      return const {};
     }
-    return [
-      _secao('Componentes'),
-      // `Aparencia` e `Contorno` têm a própria seção, mais acima.
-      for (final e in comps.entries.where((e) => e.key != 'Aparencia' && e.key != 'Contorno'))
-        Container(
-          margin: const EdgeInsets.only(bottom: 4),
-          padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
-          decoration: BoxDecoration(color: Cores.fundo, borderRadius: BorderRadius.circular(8)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Row(children: [
-            Icon(_iconesComponente[e.key] ?? Icons.extension_outlined, size: 17, color: Cores.acento),
-            const SizedBox(width: 8),
-            Expanded(
-              child: GestureDetector(
-                key: ValueKey('recolher-${e.key}'),
-                behavior: HitTestBehavior.opaque,
-                onTap: () => setState(() {
-                  if (!secoesFechadas.remove('rec:${e.key}')) secoesFechadas.add('rec:${e.key}');
-                }),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Flexible(
-                      child: Text(_nomesDosRecursos[e.key] ?? e.key,
-                          overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600)),
-                    ),
-                    if (temFormulario(e.key))
-                      Icon(secoesFechadas.contains('rec:${e.key}') ? Icons.chevron_right : Icons.expand_more, size: 15, color: Cores.fraco),
-                  ]),
-                  if (!temFormulario(e.key))
-                    Text(resumo(e.value), maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(9.5, Cores.fraco)),
-                ]),
-              ),
-            ),
-            if (e.key == 'Script' && _arquivoDoScript(e.value) != null)
-              BotaoIcone(Icons.open_in_new,
-                  key: ValueKey('abrir-${e.key}'),
-                  dica: 'Abrir o script numa aba',
-                  onPressed: habil ? () => _abrirScript(_arquivoDoScript(e.value)!) : null),
-            BotaoIcone(Icons.edit_outlined,
-                key: ValueKey('editar-${e.key}'),
-                dica: 'Editar ${e.key}',
-                onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
-            BotaoIcone(Icons.delete_outline,
-                key: ValueKey('remover-${e.key}'),
-                dica: 'Remover ${e.key}',
-                onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key), nomesTambem: true) : null),
-          ]),
-          if (temFormulario(e.key) && !secoesFechadas.contains('rec:${e.key}') && (e.value is Map || e.value is List))
-            Padding(
-              padding: const EdgeInsets.only(right: 6, top: 2),
-              child: FormComponente(
+  }
+
+  /// Cada componente é uma seção, como as do próprio editor.
+  List<Widget> _blocoComponentes(int s, bool habil) => [
+        for (final e in _componentesDe(s).entries)
+          // `Aparencia`, `Contorno` e `Script` têm a própria seção.
+          if (!const {'Aparencia', 'Contorno', 'Script'}.contains(e.key)) ...[
+            TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, acoes: [
+              BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
+              BotaoIcone(Icons.close,
+                  key: ValueKey('remover-${e.key}'),
+                  dica: 'Tirar este componente',
+                  onPressed: habil ? () => _tentar(() => ed.removerComponente(s, e.key), nomesTambem: true) : null),
+            ]),
+            if (temFormulario(e.key) && (e.value is Map || e.value is List))
+              FormComponente(
                 key: ValueKey('form-$s-${e.key}'),
                 chave: '$s-${e.key}',
                 nome: e.key,
                 valor: e.value as Object,
                 habilitado: habil,
                 posicao: prop == null ? (0, 0) : (prop!.x, prop!.y),
-                scripts: e.key == 'Script' ? _scriptsDoProjeto() : const [],
                 onMudar: (v) => _tentar(() => ed.definirComponente(s, e.key, jsonEncode(v)), nomesTambem: true),
-              ),
+              )
+            else
+              Text(resumo(e.value), maxLines: 2, overflow: TextOverflow.ellipsis, style: mono(10, Cores.fraco)),
+            if (e.key == 'Body' && e.value is Json) _acoesDaHitbox(s, e.value as Json, habil),
+          ],
+      ];
+
+  /// O script do objeto: abrir, trocar, tirar, ou criar em blocos ou em Lua.
+  List<Widget> _blocoScript(int s, String nome, bool habil) {
+    if (!ed.projetoAtivo) return const [];
+    final arq = _arquivoDoScript(_componentesDe(s)['Script']);
+    final outros = [for (final n in _scriptsDoProjeto()) if (n != arq) n];
+    final trocar = BotaoIcone(Icons.swap_horiz,
+        key: const ValueKey('trocar-script'), dica: 'Usar outro script', onPressed: habil && outros.isNotEmpty ? () => _usarScript(s, outros) : null);
+    return [
+      _secao('Script', 'blocos lua código'),
+      if (arq != null)
+        LinhaScript(nome: arq, aoAbrir: () => _abrirScript(arq), acoes: [
+          trocar,
+          BotaoIcone(Icons.close,
+              key: const ValueKey('tirar-script'),
+              dica: 'Tirar do objeto (o arquivo continua no projeto)',
+              onPressed: habil ? () => _tentar(() => ed.removerComponente(s, 'Script'), nomesTambem: true) : null),
+        ])
+      else ...[
+        BotoesProgramar(aoEscolher: habil ? (blocos) => _programarObjeto(s, nome, blocos) : null),
+        if (outros.isNotEmpty)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Botao('Usar um que já existe…', key: const ValueKey('usar-script'), onPressed: habil ? () => _usarScript(s, outros) : null),
             ),
-          if (e.key == 'Body' && e.value is Json && !secoesFechadas.contains('rec:Body'))
-            Padding(padding: const EdgeInsets.only(right: 6, bottom: 4), child: _acoesDaHitbox(s, e.value as Json, habil)),
-          ]),
-        ),
-      if (comps.keys.every((k) => k == 'Aparencia' || k == 'Contorno')) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
-      const SizedBox(height: 4),
-      BotaoIcone(Icons.add,
-          key: const ValueKey('adicionar-recurso'),
-          dica: 'Adicionar recurso ao objeto',
-          nome: 'Adicionar recurso',
-          onPressed: habil ? () => _novoComponente(s, comps.keys.toSet()) : null),
+          ),
+      ],
     ];
+  }
+
+  /// Liga o arquivo ao objeto (que precisa ter velocidade para o script poder movê-lo).
+  void _porScript(int s, String arquivo) => _grupo(() {
+        ed.definirComponente(s, 'Script', jsonEncode({'arquivo': 'scripts/$arquivo'}));
+        final v = ed.propriedades(s);
+        ed.velocidade(s, v.vx, v.vy);
+      }, nomesTambem: true);
+
+  Future<void> _usarScript(int s, List<String> quais) async {
+    final n = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogoEscolha(titulo: 'Usar um script', opcoes: [
+        for (final q in quais) Opcao(q, q, 'O mesmo script pode servir vários objetos', 'Do projeto', Icons.description_outlined),
+      ]),
+    );
+    if (n != null && mounted && !previa) _porScript(s, n);
+  }
+
+  /// `nome.luau`, ou `nome_2.luau` se já existe.
+  String _scriptLivre(String nome) {
+    final usados = {for (final n in _scriptsDoProjeto()) n.toLowerCase()};
+    for (var i = 1;; i++) {
+      final n = i == 1 ? '$nome.luau' : '${nome}_$i.luau';
+      if (!usados.contains(n)) return n;
+    }
+  }
+
+  void _programarObjeto(int s, String nome, bool blocos) {
+    final base = arrumarNome(nome);
+    final arquivo = _scriptLivre(base.isEmpty ? 'script' : base);
+    try {
+      ed.criarScript(arquivo, blocos ? gravarBlocos([novoBloco('comecar')]) : modeloScript);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return;
+    }
+    _porScript(s, arquivo);
+    _abrirScript(arquivo);
+  }
+
+  // ---------- scripts da interface ----------
+
+  final Map<String, String> _textosLidos = {};
+
+  /// Scripts desta cena que ouvem ou mudam o elemento [id].
+  List<String> _scriptsDoElemento(String id) {
+    final e = RegExp.escape(id);
+    final usa = RegExp('(?:quando\\(\\s*["\']botao["\']\\s*,|mudar_ui\\()\\s*["\']$e["\']');
+    return [
+      for (final n in _scriptsDaCena())
+        if (usa.hasMatch(abertos.where((a) => a.nome == n).firstOrNull?.controle.text ??
+            _textosLidos.putIfAbsent('${ed.projetoTexto(1)}/$n', () {
+              try {
+                return ed.lerScript(n);
+              } on ErroEditor {
+                return '';
+              }
+            })))
+          n
+    ];
+  }
+
+  /// Abre (ou cria, já ligado na cena) o script da interface e põe nele o evento do elemento.
+  void _programarUi(PedidoScript p) {
+    if (!ed.projetoAtivo) {
+      _msg('Abra ou crie um projeto para ter scripts.', erro: true);
+      return;
+    }
+    final base = 'ui_${arrumarNome(ed.cenaAtual)}${p.interface == null ? '' : '_${p.interface}'}${p.blocos ? '' : '_lua'}';
+    final todos = _scriptsDoProjeto();
+    var nome = '$base.luau';
+    try {
+      for (var i = 2; todos.contains(nome) && ehDeBlocos(ed.lerScript(nome)) != p.blocos; i++) {
+        nome = '${base}_$i.luau';
+      }
+      final daCena = _scriptsDaCena();
+      if (!daCena.contains(nome) && daCena.length >= 16) {
+        _msg('No máximo 16 scripts por cena.', erro: true);
+        return;
+      }
+      if (!todos.contains(nome)) ed.criarScript(nome, p.blocos ? gravarBlocos(const []) : '-- Script da interface.\n');
+      if (!daCena.contains(nome)) _ligarNaCena(nome);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return;
+    }
+    _abrirScript(nome);
+    final a = _scriptAtual;
+    if (a == null) return;
+    setState(() {
+      final l = a.blocos;
+      if (l == null) {
+        final (t, c) = inserirTrecho(a.controle.text, a.controle.text.length, p.lua, true);
+        a.controle.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: c));
+        return;
+      }
+      // Já programado: só mostra. Num texto, vale o evento que já muda este texto.
+      final novos = p.evento['corpo'] as List;
+      final botao = p.evento['t'] == 'botao';
+      var ev = l
+          .where((b) => botao
+              ? b['t'] == 'botao' && b['id'] == p.evento['id'] && b['como'] == p.evento['como']
+              : (b['corpo'] as List).any((x) => x['t'] == 'texto_ui' && x['id'] == novos.first['id']))
+          .firstOrNull;
+      if (ev == null || botao && novos.isNotEmpty) {
+        a.desfazer.add(a.controle.text);
+        if (ev == null) {
+          l.add(ev = p.evento);
+        } else {
+          (ev['corpo'] as List).addAll(novos);
+        }
+        a.controle.text = gravarBlocos(l);
+      }
+      a.selecionar = ev;
+    });
   }
 
   List<String> _scriptsDoProjeto() {
@@ -1353,16 +1455,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final nome = await showDialog<String>(
       context: context,
       builder: (_) => DialogoEscolha(
-        titulo: 'Adicionar recurso',
+        titulo: 'Adicionar componente',
         vazio: 'Nada encontrado.',
         opcoes: [
           for (final m in modelosComponente)
-            if (!existentes.contains(m.$1))
+            if (!existentes.contains(m.$1) && m.$1 != 'Script')
               Opcao(
                   m.$1,
-                  m.$1,
+                  _nomesDosRecursos[m.$1] ?? m.$1,
                   m.$2,
-                  const {'Body': 'Física', 'Controller': 'Comportamento', 'IA': 'Comportamento', 'Script': 'Comportamento',
+                  const {'Body': 'Física', 'Controller': 'Comportamento', 'IA': 'Comportamento',
                         'Coletavel': 'Comportamento', 'vida': 'Comportamento'}[m.$1] ??
                       'Aparência e nomes',
                   _iconesComponente[m.$1] ?? Icons.extension_outlined),
@@ -1373,25 +1475,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final m = modelosComponente.firstWhere((x) => x.$1 == nome);
     _grupo(() {
           var json = m.$3;
-          if (nome == 'Script') {
-            // Usa o primeiro script do projeto; sem nenhum, cria um a partir do modelo.
-            final existentes = ed.scripts();
-            final arquivo = existentes.isEmpty ? 'meu_script.luau' : existentes.first;
-            if (existentes.isEmpty) ed.criarScript(arquivo, modeloScript);
-            json = jsonEncode({'arquivo': 'scripts/$arquivo'});
-          }
           if (nome == 'Body') {
             // Nasce com a forma do desenho: um círculo tem hitbox redonda.
             final d = ed.propriedades(s);
             json = jsonEncode(corpoDoDesenho({'massa': 1, 'amortecimento': 0}, d.w, d.h, aparencia: aparencias[s], temSprite: sprites.containsKey(s)));
           }
           ed.definirComponente(s, nome, json);
-          if (nome == 'Script' || nome == 'Controller') {
+          if (nome == 'Controller') {
             final v = ed.propriedades(s);
             ed.velocidade(s, v.vx, v.vy);
           }
         }, nomesTambem: true);
-    if (nome == 'Script') return;
     if (!temFormulario(nome)) await _editarComponente(s, nome, jsonDecode(m.$3));
   }
 
@@ -1502,6 +1596,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       desfazer: ed.podeDesfazer ? _desfazer : null,
       refazer: ed.podeRefazer ? _refazer : null,
       salvar: _salvar,
+      trilho: _trilho(),
+      arquivos: abaArquivos ? _painelEsquerdo() : null,
+      abasDosScripts: _abasDosScripts(),
+      centro: _scriptAtual == null ? null : _editorDoScript(_scriptAtual!),
+      aoMostrarUi: () => setState(() => aba = null),
+      scriptsDe: _scriptsDoElemento,
+      abrirScript: _abrirScript,
+      programar: _programarUi,
       aoMudarVista: () {
         if (mounted) setState(() {});
       },
@@ -1566,6 +1668,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     try {
       ed.gravarScript(a.nome, a.controle.text);
       a.gravado = a.controle.text;
+      _textosLidos.clear();
       _msg('Script salvo: scripts/${a.nome}');
       return true;
     } on ErroEditor catch (e) {
@@ -3300,34 +3403,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   };
 
   static const _nomesDasSecoes = {
-    'Transform': ('Posição', Icons.control_camera),
+    'Transform': ('Posição e tamanho', Icons.control_camera),
     'Sprite': ('Imagem', Icons.image_outlined),
-    'Retângulo': ('Tamanho', Icons.aspect_ratio),
     'Aparência': ('Aparência', Icons.palette_outlined),
     'Velocidade': ('Velocidade', Icons.speed),
-    'Componentes': ('Recursos', Icons.extension_outlined),
+    'Script': ('Script', Icons.extension_outlined),
   };
 
-  Widget _secao(String t) => GestureDetector(
-        key: ValueKey('secao-$t'),
-        behavior: HitTestBehavior.opaque,
-        onTap: () => setState(() {
-          if (!secoesFechadas.remove(t)) secoesFechadas.add(t);
-        }),
-        child: Padding(
-          padding: const EdgeInsets.only(top: 10, bottom: 6),
-          child: Row(children: [
-            Icon(_nomesDasSecoes[t]?.$2 ?? Icons.extension_outlined, size: 15, color: Cores.acento),
-            const SizedBox(width: 6),
-            Expanded(child: Text((_nomesDasSecoes[t]?.$1 ?? t).toUpperCase(), style: rotulo(Cores.texto))),
-            Icon(secoesFechadas.contains(t) ? Icons.chevron_right : Icons.expand_more, size: 16, color: Cores.fraco),
-          ]),
-        ),
-      );
-
-  /// Uma seção do inspetor (o primeiro widget é o título): recolhida, sobra só o título.
-  List<Widget> _dobravel(String t, List<Widget> bloco) =>
-      secoesFechadas.contains(t) && bloco.isNotEmpty ? [bloco.first] : bloco;
+  TituloSecao _secao(String t, [String palavras = '']) =>
+      TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras);
 
   Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
 
@@ -3346,42 +3430,48 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     } else {
       final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
       final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
-      corpo = ListView(padding: const EdgeInsets.fromLTRB(10, 0, 10, 10), children: [
-        Padding(
-          padding: const EdgeInsets.only(top: 8),
-          child: CampoTexto(
+      Widget num(String k, String rotulo, double v, void Function(double) f, {bool lado = false}) => CampoNum(
+            key: ValueKey('$k$s'),
+            rotulo: rotulo,
+            largura: 46,
+            valor: v,
+            inteiro: lado,
+            min: lado ? 1 : null,
+            max: lado ? 1000 : null,
+            habilitado: habil,
+            onValor: f,
+          );
+      corpo = Inspetor(
+        alvo: s,
+        rodape: BotaoIcone(Icons.add,
+            key: const ValueKey('adicionar-recurso'),
+            dica: 'Física, vida, IA, coletável, animação…',
+            nome: 'Adicionar componente',
+            cor: Cores.acento,
+            onPressed: habil ? () => _novoComponente(s, _componentesDe(s).keys.toSet()) : null),
+        itens: [
+          CampoTexto(
             key: ValueKey('nome$s'),
-            rotulo: 'nome',
+            rotulo: 'Nome',
+            largura: 46,
             valor: nome,
             habilitado: habil,
             onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
           ),
-        ),
-        ..._dobravel('Transform', [
-        _secao('Transform'),
-        _par(
-          CampoNum(key: ValueKey('x$s'), rotulo: 'x', valor: p.x, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, v, p.y))),
-          CampoNum(key: ValueKey('y$s'), rotulo: 'y', valor: p.y, habilitado: habil, onValor: (v) => _tentar(() => ed.mover(s, p.x, v))),
-        ),
-        ]),
-        ..._dobravel('Retângulo', [
-        _secao('Retângulo'),
-        _par(
-          CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _mudarTamanho(s, v.round(), p.h.round())),
-          CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _mudarTamanho(s, p.w.round(), v.round())),
-        ),
-        ]),
-        ..._dobravel('Sprite', _blocoSprite(s, habil)),
-        ..._dobravel('Aparência', _blocoAparencia(s, p, habil)),
-        ..._dobravel('Velocidade', [
-        _secao('Velocidade'),
-        _par(
-          CampoNum(key: ValueKey('vx$s'), rotulo: 'vx', valor: p.vx, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, v, p.vy))),
-          CampoNum(key: ValueKey('vy$s'), rotulo: 'vy', valor: p.vy, habilitado: habil, onValor: (v) => _tentar(() => ed.velocidade(s, p.vx, v))),
-        ),
-        ]),
-        ..._dobravel('Componentes', _blocoComponentes(s, habil)),
-      ]);
+          _secao('Transform', 'x y largura altura'),
+          _par(num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
+          _par(
+            num('w', 'largura', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),
+            num('h', 'altura', p.h, (v) => _mudarTamanho(s, p.w.round(), v.round()), lado: true),
+          ),
+          ..._blocoSprite(s, habil),
+          ..._blocoAparencia(s, p, habil),
+          ..._blocoScript(s, nome, habil),
+          ..._blocoComponentes(s, habil),
+          _secao('Velocidade', 'vx vy'),
+          _par(num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
+        ],
+      );
     }
     return Container(
       color: Cores.painel,
@@ -3392,59 +3482,49 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
+  /// Abas dos scripts abertos: as mesmas no mapa e na UI.
+  List<Widget> _abasDosScripts() => [
+        for (final a in abertos)
+          Aba('aba-${a.nome}', a.blocos == null ? Icons.code : Icons.extension_outlined, a.alterado ? '${a.nome} ●' : a.nome,
+              ativa: aba == a.nome, aoTocar: () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
+      ];
+
   /// Faixa de abas: a cena e os scripts abertos.
-  Widget _abas() {
-    Widget item(String chave, IconData icone, String texto, bool ativa, VoidCallback aoTocar, {VoidCallback? aoFechar}) =>
-        GestureDetector(
-          key: ValueKey(chave),
-          behavior: HitTestBehavior.opaque,
-          onTap: aoTocar,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              height: 30,
-              margin: const EdgeInsets.only(right: 2, top: 4),
-              padding: EdgeInsets.only(left: 10, right: aoFechar == null ? 12 : 4),
-              decoration: BoxDecoration(
-                color: ativa ? Cores.viewport : Cores.painel,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(icone, size: 14, color: ativa ? Cores.acento : Cores.fraco),
-                const SizedBox(width: 6),
-                Text(texto, style: TextStyle(fontSize: 12, color: ativa ? Cores.texto : Cores.fraco)),
-                if (aoFechar != null) ...[
-                  const SizedBox(width: 4),
-                  GestureDetector(
-                    key: ValueKey('fechar-$chave'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: aoFechar,
-                    child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.close, size: 13, color: Cores.fraco)),
-                  ),
-                ],
-              ]),
-            ),
-          ),
+  Widget _abas() => FaixaAbas([
+        if (!ed.projetoAtivo)
+          Aba('aba-cena', Icons.movie_filter_outlined, 'cena', ativa: aba == null, aoTocar: () => setState(() => aba = null)),
+        for (final n in cenasAbertas)
+          Aba('cena-aba-$n', Icons.movie_filter_outlined, n,
+              ativa: aba == null && n == ed.cenaAtual,
+              aoTocar: () => _irParaCena(n),
+              aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
+        ..._abasDosScripts(),
+      ]);
+
+  /// O script da aba atual, em blocos ou em código.
+  Widget _editorDoScript(ScriptAberto script) => script.blocos != null
+      ? EditorBlocos(
+          key: ValueKey('blocos-abertos-${script.nome}'),
+          script: script,
+          aoSalvar: () => _gravarScript(script),
+          aoMudar: () => setState(() {}),
+          aoVirarLua: () => setState(() {}),
+          nomes: _nomesParaBlocos,
+          aoCriarVariavel: _garantirVariavel,
+        )
+      : EditorScript(
+          key: ValueKey('script-aberto-${script.nome}'),
+          script: script,
+          aoSalvar: () => _gravarScript(script),
+          aoMudar: () => setState(() {}),
+          aoUsarVariavel: _garantirVariavel,
+          variaveis: () {
+            final v = _objetoJson(ed.estadoJson())['vars'];
+            return v is Map ? [for (final k in v.keys) '$k'] : const <String>[];
+          },
+          objetos: () => [...nomes],
+          botoes: () => [...ModeloUi(_objetoJson(ed.estadoJson())).ids],
         );
-    return Container(
-      height: 34,
-      color: Cores.fundo,
-      alignment: Alignment.centerLeft,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(children: [
-          if (!ed.projetoAtivo)
-            item('aba-cena', Icons.movie_filter_outlined, 'cena', aba == null, () => setState(() => aba = null)),
-          for (final n in cenasAbertas)
-            item('cena-aba-$n', Icons.movie_filter_outlined, n, aba == null && n == ed.cenaAtual, () => _irParaCena(n),
-                aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
-          for (final a in abertos)
-            item('aba-${a.nome}', a.blocos == null ? Icons.code : Icons.extension_outlined, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
-                () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
-        ]),
-      ),
-    );
-  }
 
   /// Centro: abas e, embaixo, a cena (com a barra onde o dev escolheu) ou o script.
   Widget _centro() {
@@ -3456,31 +3536,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         child: Row(children: [
           if (arr.barra == 'esquerda') _faixaDaBarra(vertical: true),
           Expanded(
-            child: script == null
-                ? _viewport()
-                : script.blocos != null
-                    ? EditorBlocos(
-                        key: ValueKey('blocos-abertos-${script.nome}'),
-                        script: script,
-                        aoSalvar: () => _gravarScript(script),
-                        aoMudar: () => setState(() {}),
-                        aoVirarLua: () => setState(() {}),
-                        nomes: _nomesParaBlocos,
-                        aoCriarVariavel: _garantirVariavel,
-                      )
-                : EditorScript(
-                    key: ValueKey('script-aberto-${script.nome}'),
-                    script: script,
-                    aoSalvar: () => _gravarScript(script),
-                    aoMudar: () => setState(() {}),
-                    aoUsarVariavel: _garantirVariavel,
-                    variaveis: () {
-                      final v = _objetoJson(ed.estadoJson())['vars'];
-                      return v is Map ? [for (final k in v.keys) '$k'] : const <String>[];
-                    },
-                    objetos: () => [...nomes],
-                    botoes: () => [...ModeloUi(_objetoJson(ed.estadoJson())).ids],
-                  ),
+            child: script == null ? _viewport() : _editorDoScript(script),
           ),
         ]),
       ),
@@ -3497,7 +3553,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           const SizedBox(height: 6),
           BotaoIcone(Icons.account_tree_outlined,
               key: const ValueKey('aba-objetos'),
-              dica: 'Objetos da cena',
+              dica: modoUI ? 'Interfaces e elementos' : 'Objetos da cena',
               ativo: !abaArquivos,
               onPressed: () => setState(() => abaArquivos = false)),
           const SizedBox(height: 4),
@@ -3513,7 +3569,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final usar = await showDialog<bool>(
       context: context,
       builder: (_) =>
-          DialogoImagem(caminho: '${ed.projetoTexto(1)}/assets/$rel', nome: rel, podeUsar: sel != null && !previa),
+          DialogoImagem(caminho: '${ed.projetoTexto(1)}/assets/$rel', nome: rel, podeUsar: sel != null && !previa && !modoUI),
     );
     final s = sel;
     if (usar != true || !mounted || s == null || previa) return;

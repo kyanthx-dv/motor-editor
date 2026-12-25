@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/cor.dart';
+import 'package:motor_editor_app/editor_blocos.dart';
 import 'package:motor_editor_app/editor_ui.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
@@ -130,7 +131,7 @@ void main() {
       await fim(t);
     });
 
-    testWidgets('nova interface e um botão que a abre', (t) async {
+    testWidgets('nova interface e abas', (t) async {
       await abrir(t);
       await criar(t, 'botao');
       await t.tap(find.byKey(const ValueKey('ui-nova')));
@@ -144,25 +145,159 @@ void main() {
       await criar(t, 'texto');
       expect(((estado()['interfaces'] as Map)['loja_do_ze'] as Map)['elementos'], hasLength(1));
 
-      await t.tap(find.byKey(const ValueKey('ui-interface-@base')));
+      await t.tap(find.byKey(const ValueKey('ui-aba-@base')));
       await t.pump();
       await t.tap(find.byKey(const ValueKey('ui-el-botao')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const ValueKey('ui-faz')));
-      await t.tap(find.byKey(const ValueKey('ui-faz')));
+      await fim(t);
+    });
+
+    testWidgets('programar um botão: cria o script da interface, na cena, e volta', (t) async {
+      final tmp = Directory.systemTemp.createTempSync('editor_ui_script_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      t.view.physicalSize = const Size(1366, 768);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      ed = EditorNativo.abrirBiblioteca(caminho: lib);
+      ed.projetoCriar(tmp.path, 'Jogo');
+      ed.definirEstado('controles', '[]');
+      // um botão antigo, com a ação feita no inspetor
+      ed.definirEstado('interfaces', '{"loja": {"elementos": []}}');
+      ed.definirEstado('interface', '[{"id": "velho", "tipo": "botao", "x": 10, "y": 10, "w": 90, "h": 40}]');
+      ed.definirEstado('regras', '[{"quando": {"evento": "ui", "nome": "velho"}, "fazer": [{"abrir_interface": {"nome": "loja"}}]}]');
+      await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('modo-ui')));
       await t.pumpAndSettle();
-      await t.tap(find.text('Abre uma interface').last);
+      Future<void> tocar(String k) async {
+        await t.ensureVisible(find.byKey(ValueKey(k)));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey(k)));
+        await t.pumpAndSettle();
+      }
+
+      await criar(t, 'botao');
+      await tocar('programar-blocos');
+      final nome = ed.scripts().single;
+      expect(estado()['scripts'], ['scripts/$nome']);
+      expect(find.byType(EditorBlocos), findsOneWidget);
+      expect(find.byKey(const ValueKey('b0.id')), findsOneWidget);
+      // de volta à tela: o inspetor mostra o script
+      await tocar('ui-aba-@base');
+      expect(find.byKey(const ValueKey('ui-tela')), findsOneWidget);
+      expect(find.byKey(ValueKey('abrir-script-$nome')), findsOneWidget);
+
+      await tocar('ui-el-velho');
+      await tocar('ui-passar-blocos');
+      expect(estado()['regras'] ?? const [], isEmpty);
+      await t.tap(find.byKey(const ValueKey('blocos-salvar')));
       await t.pumpAndSettle();
-      expect(estado()['regras'], [
-        {
-          'quando': {'evento': 'ui', 'nome': 'botao'},
-          'fazer': [
-            {
-              'abrir_interface': {'nome': 'loja_do_ze'}
-            }
-          ]
-        }
-      ]);
+      expect(ed.lerScript(nome), allOf(contains('quando("botao", "botao"'), contains('quando("botao", "velho"'), contains('e:abrir_interface("loja")')));
+
+      // digitar no script não mexe na tela (H esconderia o elemento)
+      await tocar('aba-arquivos');
+      expect(find.byKey(ValueKey('script-$nome')), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyH);
+      await t.pumpAndSettle();
+      expect(elementos().where((e) => e['visivel'] == false), isEmpty);
+      await t.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets('partes do controle: muda a aparência, mas não apaga nem duplica', (t) async {
+      await abrir(t);
+      await criar(t, 'joystick');
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      expect(find.text('PARTE'), findsOneWidget);
+      await t.enterText(find.descendant(of: find.byKey(const ValueKey('ui-bola_tamanhoTamanho %-null-0')), matching: find.byType(TextField)), '150');
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+      expect(elementos()[0]['bola_tamanho'], 1.5);
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(elementos(), hasLength(1));
+      await t.tap(find.byKey(const ValueKey('ui-parte-padrao')));
+      await t.pumpAndSettle();
+      expect((elementos()[0] as Map).keys, isNot(anyElement(startsWith('bola'))));
+      // Esc volta ao dono, e aí o Delete vale
+      await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
+      await t.pumpAndSettle();
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(find.text('ELEMENTO'), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.pumpAndSettle();
+      expect(elementos(), isEmpty);
+      await fim(t);
+    });
+
+    testWidgets('vários: ctrl+clique, mover juntos, alinhar, retângulo, duplicar e apagar', (t) async {
+      await abrir(t);
+      ed.definirEstado('interface', jsonEncode([
+        for (final (i, id) in ['a', 'b', 'c'].indexed) {'id': id, 'tipo': 'painel', 'x': 100 + i * 150, 'y': 100 + i * 20, 'w': 60, 'h': 40, 'estilo': {'cor': [9, 9, 9]}}
+      ]));
+      await t.tap(find.byKey(const ValueKey('modo-mapa')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const ValueKey('modo-ui')));
+      await t.pumpAndSettle();
+      List<num> xs() => [for (final e in elementos()) e['x'] as num];
+      List<num> ys() => [for (final e in elementos()) e['y'] as num];
+      Future<void> ctrl(Future<void> Function() f) async {
+        await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await f();
+        await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await t.pumpAndSettle();
+      }
+
+      await t.tapAt(centro(t, 0));
+      await t.pumpAndSettle(const Duration(milliseconds: 400));
+      await ctrl(() => t.tapAt(centro(t, 1)));
+      expect(find.text('2 elementos'), findsOneWidget);
+      // sem encaixe, arrastar um leva os dois
+      await t.tap(find.byKey(const ValueKey('ui-encaixe')));
+      await t.tap(find.byKey(const ValueKey('ui-ancora')));
+      await t.pump(const Duration(milliseconds: 400));
+      final k = pintor(t).vp.zoom;
+      final g = await t.startGesture(centro(t, 0), kind: PointerDeviceKind.mouse);
+      await g.moveBy(Offset(0, 25 * k));
+      await g.moveBy(Offset(0, 25 * k));
+      await g.up();
+      await t.pumpAndSettle();
+      expect(ys(), [150, 170, 140]);
+      expect(find.text('2 elementos'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('ui-al-topo')));
+      await t.pumpAndSettle();
+      expect(ys(), [150, 150, 140]);
+      // clicar num do grupo, sem arrastar, escolhe só ele
+      await t.pump(const Duration(milliseconds: 400));
+      await t.tapAt(centro(t, 0));
+      await t.pumpAndSettle();
+      expect(find.text('2 elementos'), findsNothing);
+      expect(pintor(t).sel, [0]);
+
+      // retângulo em volta dos três
+      await t.pump(const Duration(milliseconds: 400));
+      final o = t.getTopLeft(find.byKey(const ValueKey('ui-tela'))), vp = pintor(t).vp, og = pintor(t).origem;
+      final m = await t.startGesture(o + vp.tela(og + const Offset(50, 50)), kind: PointerDeviceKind.mouse);
+      await m.moveTo(o + vp.tela(og + const Offset(300, 200)));
+      await m.moveTo(o + vp.tela(og + const Offset(600, 300)));
+      await m.up();
+      await t.pumpAndSettle();
+      expect(find.text('3 elementos'), findsOneWidget);
+      await ctrl(() => t.sendKeyEvent(LogicalKeyboardKey.keyD));
+      expect(elementos(), hasLength(6));
+      expect(find.text('3 elementos'), findsOneWidget);
+      expect(xs().toSet(), {100, 250, 400, 116, 266, 416});
+      await t.sendKeyEvent(LogicalKeyboardKey.delete);
+      await t.pumpAndSettle();
+      expect(xs(), [100, 250, 400]);
+      await ctrl(() => t.sendKeyEvent(LogicalKeyboardKey.keyA));
+      expect(find.text('3 elementos'), findsOneWidget);
       await fim(t);
     });
 

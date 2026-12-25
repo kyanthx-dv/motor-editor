@@ -362,6 +362,9 @@ class ScriptAberto {
   /// Script de blocos: a árvore em edição (o texto do controle é o Lua gerado dela). `null` = código escrito à mão.
   List<Bloco>? blocos;
   final List<String> desfazer = [], refazer = [];
+
+  /// Bloco que o editor escolhe e mostra ao abrir.
+  Bloco? selecionar;
 }
 
 /// Ao apertar Enter, mantém o recuo da linha de cima (e recua mais quando a linha abre um bloco).

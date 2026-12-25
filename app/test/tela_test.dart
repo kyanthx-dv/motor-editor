@@ -58,7 +58,7 @@ void main() {
 
     await t.tap(find.text('bloco_a'));
     await t.pump();
-    expect(find.text('POSIÇÃO'), findsOneWidget);
+    expect(find.text('Posição e tamanho'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('criar')));
     await t.pumpAndSettle();
@@ -121,7 +121,7 @@ void main() {
 
     await t.tap(find.text('bloco_a'));
     await t.pump();
-    expect(find.text('POSIÇÃO'), findsOneWidget);
+    expect(find.text('Posição e tamanho'), findsOneWidget);
 
     final antes = zoomTxt();
     final ptr = TestPointer(1, PointerDeviceKind.mouse);
@@ -136,7 +136,7 @@ void main() {
     expect(int.parse(depois.replaceAll('%', '')), greaterThan(int.parse(antes.replaceAll('%', ''))));
     // a animação passa por valores intermediários (não é salto) e a seleção continua
     expect(int.parse(meio.replaceAll('%', '')), lessThanOrEqualTo(int.parse(depois.replaceAll('%', ''))));
-    expect(find.text('POSIÇÃO'), findsOneWidget);
+    expect(find.text('Posição e tamanho'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('enquadrar')));
     await t.pump();
@@ -843,10 +843,10 @@ void main() {
     expect(ed.sprite(id)?.arquivo, 'heroi.png');
     expect(find.text('Trocar…'), findsOneWidget);
 
-    await t.tap(find.text('base'));
+    await t.tap(find.text('Pé'));
     await t.pump();
     expect(ed.sprite(id)!.origemY, 1.0);
-    await t.tap(find.text('flip x'));
+    await t.tap(find.text('Espelhar ↔'));
     await t.pump();
     expect(ed.sprite(id)!.flipX, isTrue);
 

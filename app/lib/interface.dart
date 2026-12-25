@@ -128,7 +128,7 @@ class _BotaoIconeState extends State<BotaoIcone> {
               Icon(widget.icone, size: 17, color: cor),
               if (widget.nome != null) ...[
                 const SizedBox(width: 6),
-                Text(widget.nome!, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor)),
+                Flexible(child: Text(widget.nome!, overflow: TextOverflow.ellipsis, maxLines: 1, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cor))),
               ],
             ]),
           ),
@@ -273,4 +273,59 @@ class _DialogoEscolhaState extends State<DialogoEscolha> {
       ),
     );
   }
+}
+
+/// Aba da faixa de cima (cena, interface ou script).
+class Aba extends StatelessWidget {
+  const Aba(this.chave, this.icone, this.texto, {super.key, required this.ativa, required this.aoTocar, this.aoFechar});
+  final String chave, texto;
+  final IconData icone;
+  final bool ativa;
+  final VoidCallback aoTocar;
+  final VoidCallback? aoFechar;
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        key: ValueKey(chave),
+        behavior: HitTestBehavior.opaque,
+        onTap: aoTocar,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: Container(
+            height: 30,
+            margin: const EdgeInsets.only(right: 2, top: 4),
+            padding: EdgeInsets.only(left: 10, right: aoFechar == null ? 12 : 4),
+            decoration: BoxDecoration(
+              color: ativa ? Cores.viewport : Cores.painel,
+              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(icone, size: 14, color: ativa ? Cores.acento : Cores.fraco),
+              const SizedBox(width: 6),
+              Text(texto, style: TextStyle(fontSize: 12, color: ativa ? Cores.texto : Cores.fraco)),
+              if (aoFechar != null) ...[
+                const SizedBox(width: 4),
+                GestureDetector(
+                  key: ValueKey('fechar-$chave'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: aoFechar,
+                  child: Padding(padding: const EdgeInsets.all(3), child: Icon(Icons.close, size: 13, color: Cores.fraco)),
+                ),
+              ],
+            ]),
+          ),
+        ),
+      );
+}
+
+/// A faixa das abas.
+class FaixaAbas extends StatelessWidget {
+  const FaixaAbas(this.abas, {super.key});
+  final List<Widget> abas;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 34,
+        color: Cores.fundo,
+        alignment: Alignment.centerLeft,
+        child: SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: abas)),
+      );
 }
