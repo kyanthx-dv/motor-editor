@@ -122,6 +122,7 @@ void main() {
 
   testWidgets('camadas: criar, pôr objeto, paralaxe, esconder, renomear e apagar', (t) async {
     await abrir(t, 'cima');
+    ed.definirEstado('camadas', '');
     await tocar(t, 'aba-camadas');
     expect(find.byKey(const ValueKey('camada-@mundo')), findsOneWidget);
     await tocar(t, 'camada-nova');
