@@ -22,7 +22,17 @@ class PainelArquivos extends StatelessWidget {
     this.aoNovosBlocos,
     this.daCena = const {},
     this.aoLigarNaCena,
+    this.modelos = const [],
+    this.aoPorModelo,
+    this.aoMenuModelo,
+    this.aoImportarModelo,
   });
+
+  /// Objetos guardados para usar de novo (`modelos/`).
+  final List<String> modelos;
+  final void Function(String)? aoPorModelo;
+  final void Function(String nome, Offset global)? aoMenuModelo;
+  final VoidCallback? aoImportarModelo;
 
   final VoidCallback? aoNovosBlocos;
 
@@ -98,6 +108,23 @@ class PainelArquivos extends StatelessWidget {
                       cor: daCena.contains(s) ? null : Cores.fraco,
                       onPressed: () => aoLigarNaCena!(s),
                     ),
+            ),
+          TituloPainel(
+            'Modelos',
+            direita: BotaoIcone(Icons.upload_file, key: const ValueKey('importar-modelo'), dica: 'Importar um modelo (.veyra)', onPressed: aoImportarModelo),
+          ),
+          if (modelos.isEmpty) _vazio('Botão direito num objeto → Guardar como modelo.'),
+          for (final m in modelos)
+            Builder(
+              builder: (c) => GestureDetector(
+                onSecondaryTapDown: (d) => aoMenuModelo?.call(m, d.globalPosition),
+                child: _linha('modelo-$m', Icons.widgets_outlined, m,
+                    aoTocar: () => aoPorModelo?.call(m),
+                    direita: BotaoIcone(Icons.more_horiz, key: ValueKey('menu-modelo-$m'), dica: 'Atualizar cópias, exportar…', onPressed: () {
+                      final r = c.findRenderObject()! as RenderBox;
+                      aoMenuModelo?.call(m, r.localToGlobal(Offset(r.size.width - 30, r.size.height)));
+                    })),
+              ),
             ),
           const TituloPainel('Imagens'),
           if (imagens.isEmpty) _vazio('Importe PNGs ao definir o sprite de um objeto.'),

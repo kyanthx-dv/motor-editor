@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/paisagem.dart';
 import 'package:motor_editor_app/tema.dart';
 import 'package:motor_editor_app/tema_blocos.dart';
 import 'package:motor_editor_app/tela_inicial.dart' show criarExemplo;
@@ -52,6 +53,11 @@ void main() {
       await expectLater(find.byType(MaterialApp), matchesGoldenFile('capturas/$nome.png'));
     }
 
+    await t.pumpWidget(MaterialApp(
+      debugShowCheckedModeBanner: false,
+      home: Paisagem(inicio: 1.35, passaro: (_, s) => (0.5, 0.36, s.height * 0.42)),
+    ));
+    await foto('0-abertura');
     final pre = EditorNativo.abrirBiblioteca(caminho: lib);
     pre.recentesConfig(cfg);
     pre.projetoCriar(tmp.path, 'Floresta');
@@ -59,10 +65,20 @@ void main() {
     await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
     await t.pump();
     await foto('1-inicial');
+    await t.tap(find.byKey(const ValueKey('inicio-novo')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('modelo-plataforma')));
+    await t.pump();
+    await foto('1b-novo');
+    await t.tap(find.byKey(const ValueKey('inicio-aparencia')));
+    await t.pump();
+    await foto('1c-aparencia');
+    await t.tap(find.byKey(const ValueKey('inicio-projetos')));
+    await t.pump();
 
     await t.tap(find.text('Floresta'));
     await t.pump();
-    await t.tap(find.text('Editar'));
+    await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
     await foto('2-projeto-vazio');
@@ -296,5 +312,12 @@ void main() {
       await t.pump();
     }
     await foto('9e-exemplo');
+    await t.tap(find.byKey(const ValueKey('menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Armas…'));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('nova-espingarda')));
+    await t.pumpAndSettle();
+    await foto('9f-menus');
   }, skip: !ligado);
 }

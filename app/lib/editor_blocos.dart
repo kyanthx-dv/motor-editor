@@ -349,6 +349,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
   static IconData _iconeVar(Object? onde) =>
       const {'objeto': Icons.category_outlined, 'local': Icons.push_pin_outlined}[onde] ?? Icons.public;
+  static const _ruido = {'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'linha'}, 's': 14};
+  static const _tileEm = {'v': 'tile_em', 'm': '', 'x': {'v': 'attr', 'a': 'x', 'o': {'o': 'eu'}}, 'y': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}};
   static const _ondeVar = {'jogo': 'Do jogo inteiro', 'objeto': 'Só deste objeto', 'local': 'Local, só neste evento'};
 
   Future<void> _novaVariavel(void Function(Bloco) por) async {
@@ -406,6 +408,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
+            no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(_ruido)),
+            for (final q in doTile.entries)
+              no('do-tile-${q.key}', '${q.value} (em "para cada tile")', Icons.grid_on, () => {'v': 'do_tile', 'q': q.key}),
+            no('tile-em', 'o tile que está em x y', Icons.grid_on, () => copiarJson(_tileEm)),
             no('contar', 'quantos existem no mapa', Icons.numbers, () => {'v': 'contar', 'f': ''}),
           ]),
           ('Listas', [
@@ -664,6 +670,17 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'juntar' => [t('juntar'), dentro('a', Cabe.tudo), t('e'), dentro('b', Cabe.tudo)],
       'distancia' => [t('distância até'), obj()],
       'existe' => [obj(), t('existe')],
+      'ruido' => [t('ruído em'), dentro('x', Cabe.numero), dentro('y', Cabe.numero), t('manchas de'), dentro('s', Cabe.numero)],
+      'do_tile' => [const Icon(Icons.grid_on, size: 13), op('q', doTile)],
+      'tile_em' => [
+          t('tile do mapa'),
+          _ficha('$chave.m', _escolha('${v['m']}'.isEmpty ? 'mapa?' : '${v['m']}'), sub,
+              (c) => _editarNome(c, v.cast<String, dynamic>(), 'm', const Campo(Tipo.nome, fonte: 'mapa', rotulo: 'mapa'), (x) => parte('m', x))),
+          t('em x'),
+          dentro('x', Cabe.numero),
+          t('y'),
+          dentro('y', Cabe.numero),
+        ],
       'tela' => [const Icon(Icons.touch_app_outlined, size: 13), t('tela apertada')],
       'toque' => [t(v['q'] == 'y' ? 'y do toque' : 'x do toque')],
       'tecla' => [
@@ -760,7 +777,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           },
         );
       case Tipo.texto:
-        return _ficha(chave, Text('$v'), neutro, (x) => _escolher(x, const [], dica: 'Nota', inicial: '$v', aoEscrever: por, filtra: false));
+        return _ficha(chave, Text('$v'), neutro, (x) => _escolher(x, const [], dica: c.rotulo.isEmpty ? 'Nota' : c.rotulo, inicial: '$v', aoEscrever: por, filtra: false));
       case Tipo.marca:
         final on = v == true;
         return GestureDetector(
@@ -982,6 +999,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
             ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
+            ('ruido', 'ruído', _ruido),
+            for (final q in doTile.entries) ('do-tile-${q.key}', q.value, {'v': 'do_tile', 'q': q.key}),
+            ('tile-em', 'tile em x y', _tileEm),
             ('tamanho', 'itens na lista', {'v': 'lista_tam', 'n': ''}),
             ('arredondar', 'arredondar', {'v': 'fun', 'f': 'round', 'a': 0}),
             ('toque-x', 'x do toque', {'v': 'toque', 'q': 'x'}),

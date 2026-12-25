@@ -203,23 +203,23 @@ void main() {
 
     await t.pumpWidget(EditorApp(arquivoRecentes: cfg, caminhoBiblioteca: lib));
     await t.pump();
-    expect(find.text('Motor Editor'), findsOneWidget);
-    expect(find.text('+ Novo projeto'), findsOneWidget);
+    expect(find.text('Veyra'), findsOneWidget);
+    expect(find.text('Novo projeto'), findsOneWidget);
     expect(find.text('Abrir pasta…'), findsOneWidget);
     expect(find.text('Sair'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.text('Jogo B'), findsOneWidget);
-    expect(find.textContaining('não encontrado'), findsOneWidget);
+    expect(find.text('Pasta não encontrada'), findsOneWidget);
 
     await t.tap(find.text('Jogo B')); // escolhe e tira da lista
     await t.pump();
-    await t.tap(find.text('Tirar da lista'));
+    await t.tap(find.byIcon(Icons.playlist_remove));
     await t.pump();
     expect(find.text('Jogo B'), findsNothing);
 
     await t.tap(find.text('Jogo A'));
     await t.pump();
-    await t.tap(find.text('Editar'));
+    await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
     expect(find.text('HIERARQUIA'), findsOneWidget);
@@ -241,7 +241,7 @@ void main() {
     await t.tap(find.text('Descartar'));
     await t.pumpAndSettle();
     await t.pump();
-    expect(find.text('Motor Editor'), findsOneWidget);
+    expect(find.text('Projetos'), findsWidgets);
     expect(find.text('Jogo A'), findsOneWidget);
   });
 

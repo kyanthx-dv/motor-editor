@@ -248,9 +248,22 @@ Map<String, Map<String, dynamic>> cenasDoExemplo() {
   ];
   final desenho = caverna[1]['Sprite'] as Map;
   desenho['quadro'] = {'w': 20, 'h': 18};
+  // Só para a lista de objetos do editor ficar curta.
+  Map<String, dynamic> pastas(List<Map<String, dynamic>> l, Map<String, Set<String>> p) => {
+        'pastas': {
+          for (final e in p.entries) e.key: [for (final o in l) if (e.value.contains(o['nome'])) o['id']],
+        },
+      };
   return {
-    'principal': {'formato': 1, 'estado': _estado([74, 112, 72], [84, 124, 80], 'mapa', r), 'entidades': floresta},
-    'caverna': {'formato': 1, 'estado': _estado([46, 42, 58], [54, 50, 68], 'lobos', r)..['musica'] = 'tema', 'entidades': caverna},
+    'principal': {
+      'formato': 1,
+      'estado': _estado([74, 112, 72], [84, 124, 80], 'mapa', r)
+        ..['editor'] = pastas(floresta, const {'Moedas': {'moeda'}, 'Lobos': {'lobo'}, 'Natureza': {'pinheiro', 'pedra', 'flor'}}),
+      'entidades': floresta,
+    },
+    'caverna': {'formato': 1, 'estado': _estado([46, 42, 58], [54, 50, 68], 'lobos', r)
+        ..['musica'] = 'tema'
+        ..['editor'] = pastas(caverna, const {'Paredes': {'pedra'}, 'Tochas': {'tocha'}}), 'entidades': caverna},
   };
 }
 

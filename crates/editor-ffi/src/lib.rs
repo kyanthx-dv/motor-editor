@@ -840,6 +840,7 @@ pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> 
             if let Some(cena) = ed.cena.as_deref() {
                 recusa(proj.exportar_outras_cenas(&pasta, cena))?;
             }
+            recusa(proj.exportar_modelos(&pasta))?;
         }
         Ok(())
     })
@@ -1068,6 +1069,13 @@ fn projeto_atual(ed: &Editor) -> Result<&Projeto, (c_int, String)> {
         .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))
 }
 
+/// "x,y" no mundo.
+fn ponto(t: &str) -> Result<(f64, f64), (c_int, String)> {
+    t.split_once(',')
+        .and_then(|(x, y)| Some((x.trim().parse().ok()?, y.trim().parse().ok()?)))
+        .ok_or((EF_ARGUMENTO, "a posição precisa ser \"x,y\"".to_string()))
+}
+
 fn exige_salvo(ed: &Editor, forcar: c_int) -> Result<(), (c_int, String)> {
     if ed.doc.alterado() && forcar == 0 {
         return Err((
@@ -1197,6 +1205,11 @@ pub unsafe extern "C" fn ef_cena_renomear(
             .as_mut()
             .ok_or((EF_RECUSADO, "não há projeto aberto".to_string()))?;
         recusa(proj.renomear_cena(de, para))?;
+        // Quem ia para ela continua indo.
+        recusa(proj.acertar_quem_vai_para(de, para, ed.cena.as_deref().filter(|_| !aberta)))?;
+        if !aberta {
+            editar(ed, |d| d.trocar_cena(de, para))?;
+        }
         if aberta {
             carregar_cena(ed, para)?;
         }
@@ -1547,6 +1560,38 @@ pub unsafe extern "C" fn ef_avancado(
                 Some(editar(ed, |d| d.criar_mapa(v))?.to_string())
             }
             13 => Some(tela_do_jogo(ed).to_string()),
+            14 => Some(projeto_atual(ed)?.listar_modelos().join("\n")),
+            15 => {
+                let l = recusa(ed.doc.arvore(id))?;
+                recusa(projeto_atual(ed)?.gravar_modelo(a, Value::Array(l), b == "trocar"))?;
+                None
+            }
+            16 => {
+                let (x, y) = ponto(b)?;
+                let l = recusa(projeto_atual(ed)?.ler_modelo(a))?;
+                Some(editar(ed, |d| d.inserir(l, x, y, Some(a)))?.to_string())
+            }
+            17 => {
+                recusa(projeto_atual(ed)?.excluir_modelo(a))?;
+                None
+            }
+            18 => {
+                recusa(projeto_atual(ed)?.exportar_modelo(a, &PathBuf::from(b)))?;
+                None
+            }
+            19 => Some(recusa(
+                projeto_atual(ed)?.importar_modelo(&PathBuf::from(a)),
+            )?),
+            20 => Some(Value::Array(recusa(ed.doc.arvore(id))?).to_string()),
+            21 => {
+                let ((x, y), l) = (ponto(b)?, json(a)?);
+                Some(editar(ed, |d| d.inserir(l, x, y, None))?.to_string())
+            }
+            22 => {
+                let l = recusa(projeto_atual(ed)?.ler_modelo(a))?;
+                Some(editar(ed, |d| d.atualizar_copias(a, l))?.to_string())
+            }
+            23 => Some(ed.doc.copias_de(a).len().to_string()),
             _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
         };
         if let Some(t) = saida {

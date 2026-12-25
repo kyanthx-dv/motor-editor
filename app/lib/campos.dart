@@ -2,9 +2,10 @@
 // como estavam, e o botão de editar continua abrindo o JSON inteiro. Os nomes e limites são os do runtime.
 import 'package:flutter/material.dart';
 
+import 'cor.dart';
 import 'tema.dart';
 
-const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas'};
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas'};
 
 bool temFormulario(String nome) => _comFormulario.contains(nome);
 
@@ -50,7 +51,13 @@ class FormComponente extends StatelessWidget {
     required this.onMudar,
     this.habilitado = true,
     this.posicao = (0, 0),
+    this.nomes,
+    this.aoPrecisar,
   });
+
+  /// Nomes do jogo por fonte (`mapa`, `arma`…) e como criar uma variável que o componente usa.
+  final List<String> Function(String fonte)? nomes;
+  final void Function(String variavel)? aoPrecisar;
 
   /// Identifica objeto + componente nas chaves dos campos.
   final String chave, nome;
@@ -160,6 +167,14 @@ class FormComponente extends StatelessWidget {
       _numero('velocidade', 'velocidade', 80, max: 2000),
       _numero('ver', 'enxerga até', 0),
       _numero('parar_a', 'para a', 4),
+      if (m['eixo'] != 'x' && (nomes?.call('mapa') ?? const []).isNotEmpty)
+        _opcoes([('', 'Linha reta'), for (final n in nomes!('mapa')) (n, 'Contorna $n')], (v) => v == (m['mapa'] ?? ''), (v) => _por('mapa', v.isEmpty ? null : v)),
+      _opcoes([('x', 'Só para os lados (plataforma)')], (_) => m['eixo'] == 'x', (_) {
+        final n = _m;
+        n['eixo'] == 'x' ? n.remove('eixo') : n['eixo'] = 'x';
+        if (n['eixo'] == 'x') n.remove('mapa');
+        onMudar(n);
+      }),
       if (modo == 'patrulhar') ...[
         CampoTexto(
           key: ValueKey('campo-$chave-pontos'),
@@ -191,9 +206,62 @@ class FormComponente extends StatelessWidget {
     ];
   }
 
+  List<Widget> _escrito() {
+    final m = _m, borda = m['contorno'];
+    List<int>? cor(Object? c) => c is List && c.length == 3 ? [for (final x in c) (x as num).round()] : null;
+    return [
+      _texto('texto', 'texto', padrao: ''),
+      Text('{pontos} mostra a variável', style: mono(9.5, Cores.fraco)),
+      _numero('tamanho', 'tamanho', 16, min: 4, max: 200),
+      _numero('dy', 'sobe/desce', 0, min: -2000, max: 2000),
+      CampoCor(key: ValueKey('campo-$chave-cor'), rotulo: 'cor', valor: cor(m['cor']) ?? const [255, 255, 255], onValor: (c) => _por('cor', c)),
+      _opcoes([('contorno', 'Contorno: ${borda is Map ? 'sim' : 'não'}')], (_) => borda is Map,
+          (_) => _por('contorno', borda is Map ? null : {'grossura': 2, 'cor': [0, 0, 0]})),
+      if (borda is Map)
+        CampoCor(
+            key: ValueKey('campo-$chave-cor-contorno'),
+            rotulo: 'cor do contorno',
+            valor: cor(borda['cor']) ?? const [0, 0, 0],
+            onValor: (c) => _por('contorno', {...borda, 'cor': c})),
+    ];
+  }
+
+  List<Widget> _armas() {
+    final m = _m, tem = m['tem'] is List ? [...m['tem'] as List] : <Object?>[];
+    final todas = {...?nomes?.call('arma'), for (final t in tem) '$t'}.toList();
+    final mira = m['mira'];
+    final modo = mira is Map ? (mira.containsKey('ponto') ? 'ponto' : (mira.containsKey('mais_proximo') ? 'mais_proximo' : 'outra')) : 'anda';
+    return [
+      if (todas.isEmpty)
+        Text('Crie as armas no menu ☰ → Armas…', style: TextStyle(fontSize: 11.5, color: Cores.fraco))
+      else ...[
+        Text('tem estas armas', style: mono(9.5, Cores.fraco)),
+        _opcoes([for (final a in todas) (a, a)], tem.contains, (a) {
+          tem.contains(a) ? tem.remove(a) : tem.add(a);
+          final n = _m..['tem'] = tem;
+          if (!tem.contains(n['atual'])) n.remove('atual');
+          onMudar(n);
+        }),
+      ],
+      Text('mira', style: mono(9.5, Cores.fraco)),
+      _opcoes([('anda', 'Para onde anda'), ('ponto', 'Mouse ou toque'), ('mais_proximo', 'O mais perto')], (v) => v == modo, (v) {
+        if (v == 'ponto') ['mouse_x', 'mouse_y'].forEach(aoPrecisar ?? (_) {});
+        _por('mira', switch (v) {
+          'ponto' => {'ponto': {'x': 'mouse_x', 'y': 'mouse_y'}},
+          'mais_proximo' => {'mais_proximo': {'alcance': 240}},
+          _ => null,
+        });
+      }),
+      _opcoes([('botao', 'Ataca no botão'), ('automatico', 'Ataca sozinho')], (v) => v == (m['disparo'] ?? 'botao'),
+          (v) => _por('disparo', v == 'botao' ? null : v)),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final campos = switch (nome) {
+      'Texto' => _escrito(),
+      'Armas' => _armas(),
       'Body' => _corpo(),
       'IA' => _ia(),
       'Coletavel' => _coleta(),

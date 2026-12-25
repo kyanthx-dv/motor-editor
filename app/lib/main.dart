@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:ui' show AppExitResponse;
 
@@ -14,14 +15,16 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
-import 'blocos.dart' show particulasProntas, ehDeBlocos, gravarBlocos, novoBloco;
+import 'blocos.dart' show particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
 import 'campos.dart';
 import 'codigo.dart';
+import 'configuracoes.dart';
 import 'contorno.dart';
 import 'editor_blocos.dart';
 import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
+import 'forms_jogo.dart';
 import 'inspetor.dart';
 import 'interface.dart';
 import 'hitbox.dart';
@@ -29,6 +32,7 @@ import 'json_curto.dart';
 import 'mapa.dart';
 import 'pintar.dart';
 import 'paineis.dart';
+import 'paisagem.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
@@ -58,7 +62,7 @@ class EditorApp extends StatelessWidget {
   Widget build(BuildContext context) => ValueListenableBuilder<Paleta>(
         valueListenable: temaAtual,
         builder: (_, __, ___) => MaterialApp(
-          title: 'Motor Editor',
+          title: 'Veyra',
           debugShowCheckedModeBanner: false,
           theme: temaEditor(),
           builder: (_, child) => Escala(child: child!),
@@ -93,11 +97,22 @@ class _AppRaizState extends State<AppRaiz> {
     ed.recentesConfig(_recentes);
     carregarTema(arquivoTema(_recentes));
     carregarTemaBlocos('${File(_recentes).parent.path}${Platform.pathSeparator}blocos.json');
-    escalaEscolhida.value =
-        Arrumacao.ler('${File(_recentes).parent.path}${Platform.pathSeparator}layout.json').escala;
+    final a = Arrumacao.ler('${File(_recentes).parent.path}${Platform.pathSeparator}layout.json');
+    escalaEscolhida.value = a.escala;
+    animacoes.value = a.animar;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) trocarTema(temaAtual.value);
     });
+  }
+
+  /// O tamanho da interface mora na arrumação, junto do resto que o editor lembra.
+  void _lembrar(void Function(Arrumacao) f) {
+    final arq = '${File(_recentes).parent.path}${Platform.pathSeparator}layout.json';
+    final a = Arrumacao.ler(arq);
+    f(a);
+    a.gravar(arq);
+    escalaEscolhida.value = a.escala;
+    animacoes.value = a.animar;
   }
 
   void _voltar() {
@@ -110,13 +125,19 @@ class _AppRaizState extends State<AppRaiz> {
   }
 
   @override
-  Widget build(BuildContext context) => emEdicao
+  Widget build(BuildContext context) => Abertura(child: _tela());
+
+  Widget _tela() => emEdicao
       ? TelaEditor(key: ObjectKey(ed), editor: ed, aoFechar: _voltar, arquivoTema: arquivoTema(_recentes))
       : TelaInicial(
           key: ObjectKey(ed),
           editor: ed,
           aoAbrir: () => setState(() => emEdicao = true),
           aoSair: () => exit(0),
+          config: [
+            paginaAparencia(aoTema: (p) => trocarTema(p, arquivo: arquivoTema(_recentes)), aoEscala: (v) => _lembrar((a) => a.escala = v), aoAnimar: (v) => _lembrar((a) => a.animar = v)),
+            paginaBlocos,
+          ],
         );
 }
 
@@ -149,6 +170,8 @@ const _iconesComponente = <String, IconData>{
   'vida': Icons.favorite_outline,
   'Tiles': Icons.grid_on,
   'Prop': Icons.park_outlined,
+  'Texto': Icons.title,
+  'Armas': Icons.gavel,
 };
 
 /// Objetos prontos da janela "Criar objeto": nome, tamanho, cor e componentes (todos conferidos pelo runtime).
@@ -165,6 +188,16 @@ const _prontos = <String, ({String nome, int w, int h, List<int> cor, Map<String
     }
   ),
   'circulo': (nome: 'circulo', w: 40, h: 40, cor: [255, 255, 255], comps: {'Aparencia': '{"imagem": "motor/circulo.png"}'}),
+  'texto': (
+    nome: 'texto',
+    w: 120,
+    h: 28,
+    cor: [255, 255, 255],
+    comps: {
+      'Aparencia': '{"opacidade": 0}',
+      'Texto': '{"texto": "Olá!", "tamanho": 20, "contorno": {"grossura": 2, "cor": [0, 0, 0]}}',
+    }
+  ),
   'chao': (nome: 'chao', w: 400, h: 32, cor: [169, 129, 90], comps: {'Body': '{"w": 400, "h": 32, "massa": 0}'}),
   'inimigo': (
     nome: 'inimigo',
@@ -289,7 +322,8 @@ class _DialogoSprite extends StatelessWidget {
 }
 
 class _DialogoNome extends StatefulWidget {
-  const _DialogoNome({required this.titulo, required this.inicial});
+  const _DialogoNome({required this.titulo, required this.inicial, this.dica, this.nota});
+  final String? dica, nota;
   final String titulo;
   final String inicial;
   @override
@@ -320,11 +354,11 @@ class _DialogoNomeState extends State<_DialogoNome> {
               controller: _c,
               autofocus: true,
               style: mono(12, Cores.texto),
-              decoration: decoracaoCampo().copyWith(hintText: 'nome-da-cena'),
+              decoration: decoracaoCampo().copyWith(hintText: widget.dica ?? 'nome-da-cena'),
               onSubmitted: (_) => _ok(),
             ),
             const SizedBox(height: 6),
-            Text('Vira o arquivo cenas/<nome>.json', style: mono(10, Cores.fraco)),
+            Text(widget.nota ?? 'Vira o arquivo cenas/<nome>.json', style: mono(10, Cores.fraco)),
             const SizedBox(height: 14),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
@@ -422,10 +456,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Linhas da árvore (índice no quadro + profundidade), na ordem de exibição. Só apresentação: quem decide o
   /// Pai, os ciclos e a posição é o `editor-core`.
-  List<({int i, int nivel})> linhas = [];
+  List<({int i, int nivel, String? pasta})> linhas = [];
   /// Busca da hierarquia (`null` = fechada) e seções recolhidas do inspetor.
   String? busca;
   List<int> pais = [];
+  /// Fundo da cena, textos do mapa por objeto e as variáveis que aparecem neles.
+  Object? camadas;
+  final Map<int, Json> textos = {};
+  Json varsDoJogo = const {};
+
+  /// Pastas da lista de objetos (`estado.editor.pastas`): nome → objetos raiz.
+  final Map<String, Set<int>> pastas = {};
+  final Set<String> pastasAbertas = {};
+
   /// Ids recolhidos na árvore (só apresentação) e ids que têm filhos.
   final Set<int> recolhidos = {};
   final Set<int> comFilhos = {};
@@ -621,21 +664,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         raizes.add(i);
       }
     }
-    final r = <({int i, int nivel})>[];
+    final r = <({int i, int nivel, String? pasta})>[];
     comFilhos
       ..clear()
       ..addAll(filhos.keys);
     recolhidos.retainAll(comFilhos);
-    void visita(int i, int nivel) {
-      r.add((i: i, nivel: nivel));
+    void visita(int i, int nivel, String? pasta) {
+      r.add((i: i, nivel: nivel, pasta: pasta));
       if (recolhidos.contains(q!.id(i))) return;
       for (final f in filhos[q.id(i)] ?? const <int>[]) {
-        if (nivel < 64) visita(f, nivel + 1);
+        if (nivel < 64) visita(f, nivel + 1, pasta);
       }
     }
 
+    for (final p in pastas.entries) {
+      if (!pastasAbertas.contains(p.key)) continue;
+      for (final i in raizes) {
+        if (p.value.contains(q!.id(i))) visita(i, 1, p.key);
+      }
+    }
     for (final i in raizes) {
-      visita(i, 0);
+      if (_pastaDe(q!.id(i)) == null) visita(i, 0, null);
     }
     linhas = r;
   }
@@ -741,20 +790,122 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   void _lerCadeados() {
     travados.clear();
+    pastas.clear();
     if (previa) return;
     final e = _objetoJson(ed.estadoJson())['editor'];
+    final p = e is Map ? e['pastas'] : null;
+    if (p is Map) {
+      for (final x in p.entries) {
+        if (x.value is List) pastas['${x.key}'] = {...(x.value as List).whereType<int>()};
+      }
+    }
     final l = e is Map ? e['travados'] : null;
     if (l is List) travados.addAll(l.whereType<int>());
+  }
+
+  /// Guarda uma chave de `estado.editor` (o player ignora tudo o que está ali).
+  void _porNoEditor(String chave, Object? v) {
+    final e = _objetoJson(ed.estadoJson())['editor'];
+    final m = e is Map ? Json.from(e) : <String, dynamic>{};
+    v == null ? m.remove(chave) : m[chave] = v;
+    _tentar(() => ed.definirEstado('editor', m.isEmpty ? '' : jsonEncode(m)), nomesTambem: true);
+  }
+
+  // ---------- pastas da lista de objetos ----------
+
+  /// O objeto de cima de tudo (a pasta guarda só ele; os filhos vão junto).
+  int _raizDe(int id) {
+    var x = id;
+    for (var k = 0; k < 64; k++) {
+      final p = ed.pai(x);
+      if (p == 0) break;
+      x = p;
+    }
+    return x;
+  }
+
+  String? _pastaDe(int raiz) {
+    for (final p in pastas.entries) {
+      if (p.value.contains(raiz)) return p.key;
+    }
+    return null;
+  }
+
+  /// Põe os objetos na pasta ([pasta] nulo tira de onde estão). Pasta sem ninguém some.
+  void _porNaPasta(Iterable<int> ids, String? pasta) {
+    final vivos = {for (var i = 0; i < (quadro?.n ?? 0); i++) quadro!.id(i)};
+    final raizes = {for (final id in ids) _raizDe(id)};
+    final n = {for (final p in pastas.entries) p.key: (p.value.toSet()..removeAll(raizes)..retainAll(vivos))};
+    if (pasta != null) (n[pasta] ??= {}).addAll(raizes);
+    n.removeWhere((_, v) => v.isEmpty);
+    _porNoEditor('pastas', n.isEmpty ? null : {for (final p in n.entries) p.key: p.value.toList()});
+  }
+
+  Future<void> _menuPasta(int id, Offset pos) async {
+    final agora = _pastaDe(_raizDe(id));
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu.secao('Pôr na pasta'),
+      for (final p in pastas.keys) _ItemMenu('p:$p', p, ativo: p != agora, icone: Icons.folder_outlined),
+      const _ItemMenu('nova', 'Nova pasta…', icone: Icons.create_new_folder_outlined),
+      if (agora != null) const _ItemMenu('tirar', 'Tirar da pasta', icone: Icons.folder_off_outlined),
+    ]);
+    if (r == null || !mounted) return;
+    var nome = r.startsWith('p:') ? r.substring(2) : null;
+    if (r == 'nova') {
+      nome = (await _pedirNome('Nova pasta', '', dica: 'inimigos', nota: 'Só organiza a lista; o jogo não muda.'))?.trim();
+      if (nome == null || nome.isEmpty || !mounted) return;
+    }
+    _porNaPasta(_todos, nome);
+  }
+
+  Widget _linhaPasta(String nome, int quantos) {
+    final aberta = pastasAbertas.contains(nome);
+    return GestureDetector(
+      key: ValueKey('pasta-$nome'),
+      behavior: HitTestBehavior.opaque,
+      onTap: () => setState(() {
+        aberta ? pastasAbertas.remove(nome) : pastasAbertas.add(nome);
+        _montarArvore();
+      }),
+      onSecondaryTapDown: (d) async {
+        final r = await _menuContexto<String>(_local(d.globalPosition), [
+          _ItemMenu.secao(nome),
+          const _ItemMenu('tudo', 'Selecionar o que está dentro', icone: Icons.select_all),
+          const _ItemMenu('desfazer', 'Desfazer a pasta', icone: Icons.folder_off_outlined),
+        ]);
+        if (r == null || !mounted) return;
+        final ids = [...pastas[nome] ?? const <int>{}];
+        if (r == 'desfazer') return _porNaPasta(ids, null);
+        if (ids.isEmpty) return;
+        sel = ids.last;
+        extras
+          ..clear()
+          ..addAll(ids.take(ids.length - 1));
+        _atualizar();
+      },
+      child: DragTarget<int>(
+        onWillAcceptWithDetails: (_) => !previa,
+        onAcceptWithDetails: (d) => _porNaPasta([d.data], nome),
+        builder: (_, cand, __) => Container(
+          color: cand.isNotEmpty ? Cores.selecao : null,
+          padding: const EdgeInsets.only(left: 4, right: 10),
+          child: Row(children: [
+            SizedBox(width: 18, child: Icon(aberta ? Icons.expand_more : Icons.chevron_right, size: 16, color: Cores.texto)),
+            Icon(aberta ? Icons.folder_open : Icons.folder, size: 15, color: Cores.acento),
+            const SizedBox(width: 8),
+            Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+            Text('$quantos', style: mono(10, Cores.fraco)),
+          ]),
+        ),
+      ),
+    );
   }
 
   void _alternarCadeado(int id) {
     final vivos = {for (var i = 0; i < (quadro?.n ?? 0); i++) quadro!.id(i)};
     final novos = {...travados}..retainAll(vivos);
     if (!novos.remove(id)) novos.add(id);
-    final e = _objetoJson(ed.estadoJson())['editor'];
-    final m = e is Map ? Json.from(e) : <String, dynamic>{};
-    novos.isEmpty ? m.remove('travados') : m['travados'] = novos.toList();
-    _tentar(() => ed.definirEstado('editor', m.isEmpty ? '' : jsonEncode(m)), nomesTambem: true);
+    _porNoEditor('travados', novos.isEmpty ? null : novos.toList());
   }
 
   void _selecionarTudo() {
@@ -779,6 +930,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     aparencias.clear();
     contornos.clear();
     corpos.clear();
+    textos.clear();
+    camadas = null;
     porY = false;
     final q = quadro;
     if (q == null || previa || !ed.projetoAtivo) return;
@@ -802,6 +955,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     try {
       final estado = jsonDecode(ed.estadoJson());
       porY = estado is Map && (estado['ordenar_por_y'] ?? estado['tipo'] == 'rpg') == true;
+      camadas = estado is Map && estado['camadas_ativas'] != false ? estado['camadas'] : null;
+      varsDoJogo = estado is Map && estado['vars'] is Map ? Json.from(estado['vars'] as Map) : const {};
     } on FormatException {
       porY = false;
     }
@@ -823,6 +978,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     if (comps['Contorno'] is Json) contornos[id] = comps['Contorno'] as Json;
     if (comps['Body'] is Json) corpos[id] = comps['Body'] as Json;
+    if (comps['Texto'] is Json) textos[id] = comps['Texto'] as Json;
     final ap = comps['Aparencia'];
     if (ap is Json) {
       aparencias[id] = ap;
@@ -1252,7 +1408,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<Widget> _blocoComponentes(int s, bool habil) => [
         for (final e in _componentesDe(s).entries)
           // `Aparencia`, `Contorno` e `Script` têm a própria seção.
-          if (!const {'Aparencia', 'Contorno', 'Script'}.contains(e.key)) ...[
+          if (e.key == 'Modelo' && e.value is Map)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text('Cópia do modelo “${(e.value as Map)['nome']}”', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+            )
+          else if (!const {'Aparencia', 'Contorno', 'Script'}.contains(e.key)) ...[
             TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, acoes: [
               BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
               BotaoIcone(Icons.close,
@@ -1268,6 +1429,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 valor: e.value as Object,
                 habilitado: habil,
                 posicao: prop == null ? (0, 0) : (prop!.x, prop!.y),
+                nomes: _nomesParaBlocos,
+                aoPrecisar: _garantirVariavel,
                 onMudar: (v) => _tentar(() => ed.definirComponente(s, e.key, jsonEncode(v)), nomesTambem: true),
               )
             else
@@ -1764,6 +1927,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   List<String> _nomesParaBlocos(String fonte) {
     if (fonte == 'objeto') return [...nomes];
     try {
+      if (fonte == 'copiavel') return {if (ed.projetoAtivo) ...ed.modelos(), ...nomes}.toList();
+      if (fonte == 'mapa') return [for (var i = 0; i < (quadro?.n ?? 0) && i < nomes.length; i++) if (mapas.containsKey(quadro!.id(i))) nomes[i]];
+      if (fonte == 'arma') {
+        final a = _objetoJson(ed.estadoJson())['armas'];
+        return a is Map ? [for (final k in a.keys) '$k'] : const [];
+      }
+      if (fonte == 'imagem') return ed.assets();
+      if (fonte == 'script') return [for (final n in ed.scripts()) 'scripts/$n'];
       final estado = _objetoJson(ed.estadoJson());
       if (fonte == 'botao') return [...ModeloUi(estado).ids];
       List<String> chaves(Object? m) => m is Map ? [for (final k in m.keys) '$k'] : const [];
@@ -1834,7 +2005,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Expande os ancestrais de `id` para que a linha fique visível.
   void _revelar(int id) {
     final q = quadro;
-    if (q == null || recolhidos.isEmpty) return;
+    if (q == null || recolhidos.isEmpty && pastas.isEmpty) return;
     final pai = {for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
     var x = pai[id] ?? 0;
     var mudou = false;
@@ -1842,6 +2013,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       mudou = recolhidos.remove(x) || mudou;
       x = pai[x] ?? 0;
     }
+    final pasta = _pastaDe(_raizDe(id));
+    if (pasta != null) mudou = pastasAbertas.add(pasta) || mudou;
     if (mudou) _montarArvore();
   }
 
@@ -1887,7 +2060,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (previa) return;
     final i = _indiceDe(id);
     final atual = i >= 0 && i < nomes.length ? nomes[i] : '';
-    final novo = await _pedirNome('Renomear objeto', atual);
+    final novo = await _pedirNome('Renomear objeto', atual, dica: 'nome', nota: 'É por ele que os scripts acham o objeto.');
     if (novo == null || novo == atual || !mounted) return;
     _tentar(() => ed.nome(id, novo), nomesTambem: true);
   }
@@ -2001,6 +2174,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('novo', 'Adicionar filho…', icone: Icons.add),
       _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
       _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
+      _ItemMenu('copiar', 'Copiar', icone: Icons.content_copy, atalho: 'Ctrl+C'),
+      if (ed.projetoAtivo) const _ItemMenu('modelo', 'Guardar como modelo…', icone: Icons.widgets_outlined),
+      const _ItemMenu('pasta', 'Pôr numa pasta…', icone: Icons.folder_outlined),
       _ItemMenu('filho', 'Tornar filho de…', icone: Icons.subdirectory_arrow_right),
       _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
       _ItemMenu('del', 'Apagar…', icone: Icons.delete_outline, atalho: 'Del'),
@@ -2015,6 +2191,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         await _renomear(id);
       case 'dup':
         _duplicarSel();
+      case 'copiar':
+        _copiar();
+      case 'modelo':
+        await _guardarModelo(id);
+      case 'pasta':
+        await _menuPasta(id, pos + const Offset(12, 12));
       case 'del':
         _apagarSel();
       case 'raiz':
@@ -2118,6 +2300,29 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final projeto = ed.projetoAtivo;
     if (!projeto && arquivo == null) return _salvarComo();
     _tentar(() => ed.salvar(projeto ? null : arquivo), ok: 'Salvo (contrato válido).');
+    if (projeto && ed.cenaAtual == ed.projetoTexto(2)) await _gravarCapa('${ed.projetoTexto(1)}${Platform.pathSeparator}capa.png');
+  }
+
+  /// A imagem do jogo na tela inicial: a cena como está no editor, sem linhas nem seleção.
+  Future<void> _gravarCapa(String caminho) async {
+    if (quadro == null || quadro!.n == 0) return;
+    try {
+      const w = 480.0, h = 270.0;
+      final vista = VistaViewport()..enquadrar(const Size(w, h), telaW, telaH);
+      // A tela do jogo enche a capa, sem margem.
+      final k = math.max(w / telaW, h / telaH);
+      vista
+        ..zoom = k
+        ..pan = Offset((w - telaW * k) / 2, (h - telaH * k) / 2);
+      final gravador = ui.PictureRecorder();
+      _pintorDoMapa(vista, soMapa: true).paint(Canvas(gravador), const Size(w, h));
+      final img = await gravador.endRecording().toImage(w.round(), h.round());
+      final png = await img.toByteData(format: ui.ImageByteFormat.png);
+      img.dispose();
+      if (png != null) await File(caminho).writeAsBytes(png.buffer.asUint8List());
+    } on FileSystemException {
+      // sem capa, a tela inicial mostra a letra do projeto
+    }
   }
 
   Future<void> _salvarComo() async {
@@ -2153,9 +2358,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _enquadrar();
   }
 
-  Future<String?> _pedirNome(String titulo, String inicial) => showDialog<String>(
+  Future<String?> _pedirNome(String titulo, String inicial, {String? dica, String? nota}) => showDialog<String>(
         context: context,
-        builder: (_) => _DialogoNome(titulo: titulo, inicial: inicial),
+        builder: (_) => _DialogoNome(titulo: titulo, inicial: inicial, dica: dica, nota: nota),
       );
 
   Future<void> _cenaAbrir(String nome) async {
@@ -2192,6 +2397,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (aberta && !await _podeDescartar('renomear a cena “$de”')) return;
     try {
       ed.cenaRenomear(de, para, forcar: aberta && ed.alterado);
+      // Os scripts no disco já foram acertados; os que estão abertos também mudam aqui.
+      for (final a in abertos) {
+        final salvo = !a.alterado;
+        var t = a.controle.text;
+        for (final (antes, fim) in const [('ir_para("', '"'), ("ir_para('", "'"), ('"t":"cena","n":"', '"')]) {
+          t = t.replaceAll('$antes$de$fim', '$antes$para$fim');
+        }
+        if (t == a.controle.text) continue;
+        a.controle.text = t;
+        if (a.blocos != null) a.blocos = lerBlocos(t);
+        if (salvo) a.gravado = t;
+      }
       final k = cenasAbertas.indexOf(de);
       if (k >= 0) cenasAbertas[k] = para;
       if (aberta) {
@@ -2445,6 +2662,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (id != null) return _menuDe(id, _local(global));
     final r = await _menuContexto<String>(_local(global), [
       const _ItemMenu('criar', 'Criar objeto aqui…', icone: Icons.add),
+      _ItemMenu('colar', 'Colar aqui', ativo: _copiados.isNotEmpty, icone: Icons.content_paste, atalho: 'Ctrl+V'),
       _ItemMenu('tudo', 'Selecionar tudo', icone: Icons.select_all, atalho: 'Ctrl+A'),
       _ItemMenu('ver', 'Ver a tela toda', icone: Icons.center_focus_strong_outlined, atalho: 'Home'),
       _ItemMenu('desfazer', 'Desfazer', ativo: ed.podeDesfazer, icone: Icons.undo, atalho: 'Ctrl+Z'),
@@ -2455,6 +2673,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     switch (r) {
       case 'criar':
         await _criarObjeto(em: mundo);
+      case 'colar':
+        _colar(em: mundo);
       case 'tudo':
         _selecionarTudo();
       case 'ver':
@@ -2479,6 +2699,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           const Opcao('retangulo', 'Retângulo', 'Só a forma e a cor', 'Básico', Icons.crop_square),
           const Opcao('circulo', 'Círculo', 'Bola de qualquer cor e tamanho', 'Básico', Icons.circle_outlined),
           Opcao('sprite', 'Sprite', 'Imagem PNG do projeto', 'Básico', Icons.image_outlined, motivo: semProjeto),
+          const Opcao('texto', 'Texto', 'Placa, nome ou aviso escrito no mapa', 'Básico', Icons.title),
           const Opcao('jogador', 'Jogador', 'Anda pelas setas, WASD ou toque', 'Personagens', Icons.person,
               cor: Color(0xFF57B3F5)),
           const Opcao('inimigo', 'Inimigo', 'Persegue o jogador', 'Personagens', Icons.pest_control,
@@ -2489,12 +2710,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               cor: Color(0xFFFFD640)),
           const Opcao('sensor', 'Área sensora', 'Avisa quando algo entra, sem bloquear', 'Mundo', Icons.sensors,
               cor: Color(0xFF9678DC)),
+          for (final m in _modelos()) Opcao('modelo:$m', m, 'Modelo deste projeto', 'Meus modelos', Icons.widgets_outlined),
         ],
       ),
     );
     if (tipo == null || !mounted || previa) return;
     aba = null;
-    if (tipo == 'sprite') {
+    if (tipo.startsWith('modelo:')) {
+      _porModelo(tipo.substring(7), em: em);
+      final novo = sel;
+      if (pai != null && novo != null && novo != pai) _reparentar(novo, pai);
+    } else if (tipo == 'sprite') {
       await _adicionarSprite(em: em);
       final novo = sel;
       if (pai != null && novo != null && novo != pai) _reparentar(novo, pai);
@@ -2579,6 +2805,140 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _refazer() {
     if (previa || !ed.podeRefazer) return;
     _tentar(ed.refazer, nomesTambem: true);
+  }
+
+  // ---------- copiar, colar e modelos ----------
+
+  /// Objetos copiados, com os filhos. Continuam aqui ao trocar de cena.
+  final List<String> _copiados = [];
+
+  void _copiar() {
+    final alvo = _raizesSel();
+    if (previa || alvo.isEmpty) return;
+    _tentar(() {
+      final l = [for (final id in alvo) ed.arvore(id)];
+      _copiados
+        ..clear()
+        ..addAll(l);
+    }, ok: alvo.length == 1 ? 'Copiado. Ctrl+V cola, até em outra cena.' : '${alvo.length} objetos copiados.');
+  }
+
+  /// Cola com o primeiro objeto em [em]; os outros guardam a distância dele.
+  void _colar({Offset? em}) {
+    if (previa || _copiados.isEmpty) return;
+    (double, double) lugar(String a) {
+      final t = ((jsonDecode(a) as List).first as Map)['Transform'] as Map;
+      return ((t['x'] as num).toDouble(), (t['y'] as num).toDouble());
+    }
+
+    final (bx, by) = lugar(_copiados.first);
+    final c = em ?? Offset(bx + 16, by + 16);
+    final novos = <int>[];
+    _grupo(() {
+      for (final a in _copiados) {
+        final (x, y) = lugar(a);
+        novos.add(ed.inserir(a, (c.dx + x - bx).roundToDouble(), (c.dy + y - by).roundToDouble()));
+      }
+    }, nomesTambem: true);
+    if (novos.isEmpty) return;
+    sel = novos.last;
+    extras
+      ..clear()
+      ..addAll(novos.take(novos.length - 1));
+    _atualizar();
+  }
+
+  Future<void> _guardarModelo(int id) async {
+    final marca = _componentesDe(id)['Modelo'];
+    final antes = marca is Map ? '${marca['nome']}' : _nomeDe(id);
+    final nome = (await _pedirNome('Guardar como modelo', antes,
+            dica: 'arvore', nota: 'Põe no mapa quantas vezes quiser, ou cria nos blocos e no Lua por este nome.'))
+        ?.trim();
+    if (nome == null || nome.isEmpty || !mounted) return;
+    var trocar = false;
+    if (_modelos().contains(nome)) {
+      trocar = await showDialog<bool>(
+            context: context,
+            builder: (_) => _DialogoConfirmar(titulo: 'TROCAR O MODELO', texto: 'Já existe o modelo “$nome”. Trocar por este objeto?', rotuloOk: 'Trocar'),
+          ) ??
+          false;
+      if (!trocar || !mounted) return;
+    }
+    _tentar(() => ed.modeloGravar(id, nome, trocar: trocar), ok: 'Modelo guardado: $nome');
+    if (trocar && ed.modeloCopias(nome) > 0) await _atualizarCopias(nome);
+  }
+
+  List<String> _modelos() {
+    try {
+      return ed.projetoAtivo ? ed.modelos() : const [];
+    } on ErroEditor {
+      return const [];
+    }
+  }
+
+  Future<void> _atualizarCopias(String nome) async {
+    final n = ed.modeloCopias(nome);
+    if (n == 0) return _msg('Nenhuma cópia de “$nome” nesta cena.');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DialogoConfirmar(
+        titulo: 'ATUALIZAR AS CÓPIAS',
+        texto: 'Refazer ${n == 1 ? 'a cópia' : 'as $n cópias'} de “$nome” desta cena como o modelo é agora?\n'
+            'Cada uma fica com o nome e o lugar dela. O que você mudou só nelas volta a ser como o modelo.',
+        rotuloOk: 'Atualizar',
+      ),
+    );
+    if (ok != true || !mounted) return;
+    _tentar(() => ed.modeloAtualizar(nome), ok: 'Cópias atualizadas: $n (Ctrl+Z desfaz).', nomesTambem: true);
+  }
+
+  void _porModelo(String nome, {Offset? em}) {
+    if (previa) return;
+    final c = em ?? _mundo(Offset(_caixa.width / 2, _caixa.height / 2));
+    aba = null;
+    extras.clear();
+    _tentar(() => sel = ed.modeloPor(nome, c.dx.roundToDouble(), c.dy.roundToDouble()), nomesTambem: true);
+  }
+
+  Future<void> _menuModelo(String nome, Offset pos) async {
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu.secao(nome),
+      _ItemMenu('por', 'Pôr no mapa', ativo: !previa, icone: Icons.add),
+      _ItemMenu('atualizar', 'Atualizar as cópias desta cena…', ativo: !previa, icone: Icons.sync),
+      const _ItemMenu('exportar', 'Exportar para outro projeto…', icone: Icons.ios_share),
+      const _ItemMenu('excluir', 'Excluir…', icone: Icons.delete_outline),
+    ]);
+    if (r == null || !mounted) return;
+    switch (r) {
+      case 'por':
+        _porModelo(nome);
+      case 'atualizar':
+        await _atualizarCopias(nome);
+      case 'exportar':
+        final l = await getSaveLocation(suggestedName: '$nome.veyra', acceptedTypeGroups: _tiposModelo);
+        if (l != null) _tentar(() => ed.modeloExportar(nome, l.path), ok: 'Modelo exportado com as imagens, sons e scripts dele: ${l.path}');
+      case 'excluir':
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (_) => _DialogoConfirmar(
+            titulo: 'EXCLUIR MODELO',
+            texto: 'Excluir o modelo “$nome”?\nAs cópias que estão no mapa ficam. Blocos e scripts que criam “$nome” deixam de funcionar.',
+            rotuloOk: 'Excluir',
+          ),
+        );
+        if (ok == true && mounted) _tentar(() => ed.modeloExcluir(nome), ok: 'Modelo excluído: $nome');
+    }
+  }
+
+  static const _tiposModelo = [XTypeGroup(label: 'Modelo da Veyra', extensions: ['veyra'])];
+
+  Future<void> _importarModelo() async {
+    final f = await openFile(acceptedTypeGroups: _tiposModelo, confirmButtonText: 'Importar');
+    if (f == null || !mounted) return;
+    _tentar(() {
+      final nome = ed.modeloImportar(f.path);
+      _msg('Modelo importado: $nome');
+    }, nomesTambem: true);
   }
 
   void _duplicarSel() {
@@ -2996,15 +3356,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('salvar', 'Salvar', ativo: livre, icone: Icons.save_outlined, atalho: 'Ctrl+S'),
       if (!projeto) _ItemMenu('salvarComo', 'Salvar como…', ativo: livre, icone: Icons.save_as_outlined),
       _ItemMenu.secao('Jogo'),
-      _ItemMenu('jogo', 'Configurar jogo…', ativo: livre, icone: Icons.tune),
-      _ItemMenu('tela', 'Tela…', ativo: livre, icone: Icons.smartphone),
+      _ItemMenu('menus', 'Menus…', ativo: livre, icone: Icons.menu_open),
+      _ItemMenu('armas', 'Armas…', ativo: livre, icone: Icons.gavel),
+      _ItemMenu('tela', 'Tela e renderer…', ativo: livre, icone: Icons.smartphone),
+      _ItemMenu('jogo', 'Variáveis, regras e mais…', ativo: livre, icone: Icons.tune),
+      _ItemMenu('exportar', 'Exportar jogo…', ativo: livre && projeto, icone: Icons.ios_share),
       _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
-      _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado', icone: Icons.speed),
-      _ItemMenu.secao('Aparência'),
-      _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}', icone: Icons.palette_outlined),
-      const _ItemMenu('blocos', 'Aparência dos blocos…', icone: Icons.extension_outlined),
-      _ItemMenu('escala', 'Tamanho da interface…', icone: Icons.zoom_in),
-      _ItemMenu('barra', 'Barra de ferramentas…', icone: Icons.view_sidebar_outlined),
+      _ItemMenu.secao('Editor'),
+      const _ItemMenu('config', 'Configurações…', icone: Icons.settings_outlined),
       if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre, icone: Icons.logout),
     ]);
     if (acao == null || !mounted) return;
@@ -3021,40 +3380,145 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _abrirEstado();
       case 'tela':
         _abrirTelaControles();
-      case 'barra':
-        await _menuBarra(const Offset(6, 44));
+      case 'menus' || 'armas':
+        await _configurarJogo(acao);
+      case 'exportar':
+        await _exportarJogo();
       case 'validar':
         _tentar(ed.validar, ok: 'Contrato válido.');
-      case 'hud':
-        setState(() => hudPlay = !hudPlay);
-      case 'tema':
-        await _escolherTema();
-      case 'blocos':
-        await showDialog<void>(context: context, builder: (_) => const DialogoBlocos());
-      case 'escala':
-        await _escolherEscala();
+      case 'config':
+        await _configurar();
       case 'fechar':
         _fecharProjeto();
     }
   }
 
-  Future<void> _escolherEscala() async {
-    final v = await _menuContexto<double>(const Offset(6, 44), [
-      _ItemMenu.secao('Tamanho da interface'),
-      for (final e in escalas) _ItemMenu(e.$1, e.$2, icone: e.$1 == arr.escala ? Icons.check : null),
-    ]);
-    if (v == null || !mounted) return;
-    setState(() => arr.escala = v);
-    escalaEscolhida.value = v;
-    arr.gravar(_arquivoArrumacao);
-  }
+  /// Tudo o que é do editor (não do jogo) num lugar só.
+  Future<void> _configurar() => showDialog<void>(
+        context: context,
+        builder: (_) => DialogoConfiguracoes(paginas: [
+          paginaAparencia(
+            aoTema: (p) => trocarTema(p, arquivo: widget.arquivoTema),
+            aoEscala: (v) {
+              arr.escala = v;
+              escalaEscolhida.value = v;
+              arr.gravar(_arquivoArrumacao);
+            },
+            aoAnimar: (v) {
+              arr.animar = v;
+              animacoes.value = v;
+              arr.gravar(_arquivoArrumacao);
+            },
+          ),
+          paginaBlocos,
+          PaginaConfig('barra', 'Barra e Play', Icons.view_sidebar_outlined, (_) => StatefulBuilder(builder: (_, muda) {
+                Widget titulo(String t) =>
+                    Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(t, style: TextStyle(fontSize: 12.5, color: Cores.fraco)));
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  titulo('Onde fica a barra de ferramentas'),
+                  Wrap(spacing: 4, runSpacing: 4, children: [
+                    for (final l in lugaresDaBarra)
+                      Botao(l.$2, key: ValueKey('barra-${l.$1}'), ativo: arr.barra == l.$1, onPressed: () => muda(() => _moverBarra(l.$1))),
+                  ]),
+                  const SizedBox(height: 14),
+                  Botao(arr.nomes ? 'Nomes nos botões: sim' : 'Nomes nos botões: não',
+                      ativo: arr.nomes,
+                      onPressed: () => muda(() {
+                            setState(() => arr.nomes = !arr.nomes);
+                            arr.gravar(_arquivoArrumacao);
+                          })),
+                  const SizedBox(height: 22),
+                  titulo('Ao jogar'),
+                  Botao(hudPlay ? 'Mostrar os quadros por segundo: sim' : 'Mostrar os quadros por segundo: não',
+                      key: const ValueKey('hud-play'), ativo: hudPlay, onPressed: () => muda(() => setState(() => hudPlay = !hudPlay))),
+                ]);
+              })),
+        ]),
+      );
 
-  Future<void> _escolherTema() async {
-    final id = await _menuContexto<String>(const Offset(6, 44), [
-      for (final p in paletas) _ItemMenu(p.id, p.id == temaAtual.value.id ? '● ${p.nome}' : p.nome),
-    ]);
-    if (id == null || !mounted) return;
-    trocarTema(paletas.firstWhere((p) => p.id == id), arquivo: widget.arquivoTema);
+  /// Menus e armas da cena aberta, em campos.
+  Future<void> _configurarJogo(String inicial) => showDialog<void>(
+        context: context,
+        builder: (_) {
+          Json ler(String chave) {
+            try {
+              final v = _objetoJson(ed.estadoJson())[chave];
+              return v is Map ? Json.from(v) : {};
+            } on ErroEditor {
+              return {};
+            }
+          }
+
+          return DialogoConfiguracoes(titulo: 'Jogo', inicial: inicial, paginas: [
+            PaginaConfig('menus', 'Menus', Icons.menu_open, (_) {
+              final dono = ed.projetoAtivo ? ed.projetoTexto(2) : ed.cenaAtual;
+              if (ed.projetoAtivo && ed.cenaAtual != dono) {
+                return Text('Os menus valem para o jogo todo: abra a cena “$dono” para mudar.', style: const TextStyle(fontSize: 13));
+              }
+              return PainelMenus(ler: () => ler('menus'), aoMudar: (m) => _tentar(() => ed.definirEstado('menus', m.isEmpty ? '' : jsonEncode(m))));
+            }),
+            PaginaConfig('armas', 'Armas', Icons.gavel, (_) => PainelArmas(
+                  ler: () => ler('armas'),
+                  sons: _nomesParaBlocos('som'),
+                  aoMudar: (m) => _tentar(() {
+                    ed.definirEstado('armas', m.isEmpty ? '' : jsonEncode(armasParaOJogo(m)));
+                    // Sem isto a arma existe mas nenhuma tecla ataca.
+                    final a = ler('acoes');
+                    if (m.isNotEmpty && !a.containsKey('atacar')) {
+                      ed.definirEstado('acoes', jsonEncode({
+                        ...a,
+                        'atacar': {'teclas': ['J'], 'gamepad': ['x']},
+                        if (!a.containsKey('trocar_arma')) 'trocar_arma': {'teclas': ['Tab'], 'gamepad': ['b']},
+                      }));
+                    }
+                  }),
+                )),
+          ]);
+        },
+      );
+
+  /// O jogo pronto para mandar a alguém: um `.exe` só, ou a pasta.
+  Future<void> _exportarJogo() async {
+    if (previa || !_gravarScripts()) return;
+    final como = await showDialog<String>(
+      context: context,
+      builder: (_) => const DialogoEscolha(titulo: 'Exportar jogo', opcoes: [
+        Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined),
+        Opcao('pasta', 'Pasta do jogo', 'cena.json e assets, para abrir no player', 'Outros', Icons.folder_outlined),
+        Opcao('apk', 'Android (APK)', '', 'Celular', Icons.android, motivo: 'Ainda não: o APK precisa ser assinado fora do editor'),
+      ]),
+    );
+    if (como == null || !mounted) return;
+    if (como == 'pasta') {
+      final p = await escolherPasta('Exportar aqui');
+      if (p == null || !mounted) return;
+      final destino = '$p${Platform.pathSeparator}${ed.projetoTexto(0)}-jogo';
+      if (Directory(destino).existsSync()) return _msg('Já existe $destino: apague ou escolha outra pasta.', erro: true);
+      return _tentar(() => ed.exportar(destino), ok: 'Exportado em $destino');
+    }
+    final exe = _caminhoPlayer();
+    if (exe == null) return _msg('Player não encontrado: ponha player.exe ao lado do editor.', erro: true);
+    final fim = Platform.isWindows ? '.exe' : '';
+    final l = await getSaveLocation(suggestedName: '${ed.projetoTexto(0)}$fim', confirmButtonText: 'Exportar');
+    if (l == null || !mounted) return;
+    final saida = l.path.endsWith(fim) ? l.path : '${l.path}$fim';
+    Directory? base;
+    try {
+      base = await Directory.systemTemp.createTemp('veyra_exporta_');
+      final pasta = '${base.path}${Platform.pathSeparator}jogo';
+      ed.exportar(pasta);
+      final r = await Process.run(exe, ['--empacotar-exe', pasta, saida]);
+      if (!mounted) return;
+      r.exitCode == 0
+          ? _msg('Jogo exportado: $saida (${(File(saida).lengthSync() / 1048576).toStringAsFixed(1)} MB)')
+          : _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    } on IOException catch (e) {
+      _msg('Não deu para exportar: $e', erro: true);
+    } finally {
+      _limpar(base);
+    }
   }
 
   /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique abre; ações em ⋯ ou no botão direito.
@@ -3254,13 +3718,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final q = quadro;
     final n = (previa ? nomes.length : q?.n ?? 0).clamp(0, q?.n ?? 0);
     // na prévia a lista é plana (cópia congelada); no documento é a árvore
-    var lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0)] : linhas;
+    var lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0, pasta: null)] : linhas;
     final termo = busca?.trim().toLowerCase() ?? '';
     if (termo.isNotEmpty && q != null) {
       // procurando: lista plana com quem tem o termo no nome ou no id (inclusive os de ramos recolhidos)
       lista = [
         for (var i = 0; i < n; i++)
-          if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) || '${q.id(i)}' == termo) (i: i, nivel: 0)
+          if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) || '${q.id(i)}' == termo) (i: i, nivel: 0, pasta: null)
       ];
     }
     // Muitas árvores e pedras afogam a lista: ficam escondidas até pedir (a busca e a seleção sempre mostram).
@@ -3270,6 +3734,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       bool enfeite(int i) => decor.containsKey(q.id(i)) && !comFilhos.contains(q.id(i)) && !marca.contains(q.id(i));
       escondidos = lista.where((l) => enfeite(l.i)).length;
       if (!verDecoracao) lista = [for (final l in lista) if (!enfeite(l.i)) l];
+    }
+    // A pasta aparece uma vez, com o que ela tem logo abaixo se estiver aberta.
+    final itens = <Widget Function()>[];
+    if (termo.isEmpty && !previa && q != null) {
+      final vivos = {for (var i = 0; i < n; i++) q.id(i)};
+      for (final p in pastas.entries) {
+        itens.add(() => _linhaPasta(p.key, p.value.where(vivos.contains).length));
+        for (final l in lista) {
+          if (l.pasta == p.key) itens.add(() => _linha(q, l.i, l.nivel));
+        }
+      }
+    }
+    for (final l in lista) {
+      if (l.pasta == null) itens.add(() => _linha(q!, l.i, l.nivel));
     }
     return Container(
       color: Cores.painel,
@@ -3340,9 +3818,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       border: Border.all(color: cand.isNotEmpty ? Cores.acento : Colors.transparent),
                     ),
                     child: ListView.builder(
-                      itemCount: lista.length,
+                      itemCount: itens.length,
                       itemExtent: 28,
-                      itemBuilder: (_, k) => _linha(q!, lista[k].i, lista[k].nivel),
+                      itemBuilder: (_, k) => itens[k](),
                     ),
                   ),
                 ),
@@ -3370,6 +3848,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         corpos: soMapa ? const {} : corpos,
         verCorpos: verCorpos,
         porY: porY,
+        camadas: camadas,
+        textos: textos,
+        vars: varsDoJogo,
         rotulo: !soMapa,
         guia: _pintura && !soMapa ? _guiaPintura() : null,
       );
@@ -3384,6 +3865,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           bindings: {
             const SingleActivator(LogicalKeyboardKey.delete): _apagarSel,
             const SingleActivator(LogicalKeyboardKey.keyD, control: true): _duplicarSel,
+            const SingleActivator(LogicalKeyboardKey.keyC, control: true): _copiar,
+            const SingleActivator(LogicalKeyboardKey.keyV, control: true): () => _colar(em: cursor),
             const SingleActivator(LogicalKeyboardKey.keyZ, control: true): _desfazer,
             const SingleActivator(LogicalKeyboardKey.keyY, control: true): _refazer,
             const SingleActivator(LogicalKeyboardKey.escape): _esc,
@@ -3559,7 +4042,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             final v = _objetoJson(ed.estadoJson())['vars'];
             return v is Map ? [for (final k in v.keys) '$k'] : const <String>[];
           },
-          objetos: () => [...nomes],
+          objetos: () => _nomesParaBlocos('copiavel'),
           botoes: () => [...ModeloUi(_objetoJson(ed.estadoJson())).ids],
         );
 
@@ -3628,6 +4111,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       cenas: _painelCenas(),
       scripts: _listaScripts(),
       imagens: _listaImagens(),
+      modelos: _modelos(),
+      aoPorModelo: _porModelo,
+      aoMenuModelo: (n, p) => _menuModelo(n, _local(p)),
+      aoImportarModelo: _importarModelo,
       scriptAberto: aba,
       aoNovoScript: _novoScript,
       aoNovosBlocos: () => _novoScript(blocos: true),

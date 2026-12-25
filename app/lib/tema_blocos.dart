@@ -124,6 +124,29 @@ Decoration formaDaPilula(Cabe t, Color cor) => switch (t) {
 /// Configurações > Blocos: estilo e cores, com um bloco de amostra que muda na hora.
 class DialogoBlocos extends StatelessWidget {
   const DialogoBlocos({super.key});
+  @override
+  Widget build(BuildContext context) => Dialog(
+        backgroundColor: Cores.painel,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Cores.linha)),
+        child: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Aparência dos blocos', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              const PainelBlocos(),
+              const SizedBox(height: 8),
+              Align(alignment: Alignment.centerRight, child: Botao('Pronto', destaque: true, onPressed: () => Navigator.of(context).pop())),
+            ]),
+          ),
+        ),
+      );
+}
+
+/// Estilo e cores dos blocos e das pílulas.
+class PainelBlocos extends StatelessWidget {
+  const PainelBlocos({super.key});
 
   Widget _amostra(BuildContext c, String chave, String nome, Color cor, bool mudada, void Function(int?) por) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
@@ -181,60 +204,47 @@ class DialogoBlocos extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => Dialog(
-        backgroundColor: Cores.painel,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: BorderSide(color: Cores.linha)),
-        child: SizedBox(
-          width: 560,
-          child: ValueListenableBuilder<TemaBlocos>(
-            valueListenable: temaBlocos,
-            builder: (c, t, _) {
-              Map<String, int> trocar(Map<String, int> m, String k, int? v) => {...m}..remove(k)..addAll({if (v != null) k: v});
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  const Text('Aparência dos blocos', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 10),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    for (final e in EstiloBlocos.values)
-                      Botao(e.nome, key: ValueKey('estilo-${e.name}'), ativo: e == t.estilo, onPressed: () => trocarTemaBlocos(t.com(estilo: e))),
-                  ]),
+  Widget build(BuildContext context) => ValueListenableBuilder<TemaBlocos>(
+        valueListenable: temaBlocos,
+        builder: (c, t, _) {
+          Map<String, int> trocar(Map<String, int> m, String k, int? v) => {...m}..remove(k)..addAll({if (v != null) k: v});
+          return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final e in EstiloBlocos.values)
+                Botao(e.nome, key: ValueKey('estilo-${e.name}'), ativo: e == t.estilo, onPressed: () => trocarTemaBlocos(t.com(estilo: e))),
+            ]),
+            const SizedBox(height: 6),
+            Text(t.estilo.detalhe, style: TextStyle(fontSize: 12, color: Cores.fraco)),
+            const SizedBox(height: 10),
+            _previa(t),
+            const SizedBox(height: 14),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Categorias', style: TextStyle(fontSize: 12, color: Cores.fraco)),
                   const SizedBox(height: 6),
-                  Text(t.estilo.detalhe, style: TextStyle(fontSize: 12, color: Cores.fraco)),
-                  const SizedBox(height: 10),
-                  _previa(t),
-                  const SizedBox(height: 14),
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text('Categorias', style: TextStyle(fontSize: 12, color: Cores.fraco)),
-                        const SizedBox(height: 6),
-                        for (final k in categorias.keys)
-                          _amostra(c, 'cor-cat-$k', categorias[k]!.$1, t.cor(k), t.categoria.containsKey(k),
-                              (v) => trocarTemaBlocos(t.com(categoria: trocar(t.categoria, k, v)))),
-                      ]),
-                    ),
-                    const SizedBox(width: 18),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Text('Pílulas', style: TextStyle(fontSize: 12, color: Cores.fraco)),
-                        const SizedBox(height: 6),
-                        for (final k in coresDasPilulas.keys)
-                          _amostra(c, 'cor-pil-${k.name}', coresDasPilulas[k]!.$1, t.corPilula(k), t.pilula.containsKey(k.name),
-                              (v) => trocarTemaBlocos(t.com(pilula: trocar(t.pilula, k.name, v)))),
-                      ]),
-                    ),
-                  ]),
-                  const SizedBox(height: 12),
-                  Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                    Botao('Voltar ao padrão', key: const ValueKey('blocos-padrao'), onPressed: () => trocarTemaBlocos(const TemaBlocos())),
-                    const SizedBox(width: 8),
-                    Botao('Pronto', destaque: true, onPressed: () => Navigator.of(context).pop()),
-                  ]),
+                  for (final k in categorias.keys)
+                    _amostra(c, 'cor-cat-$k', categorias[k]!.$1, t.cor(k), t.categoria.containsKey(k),
+                        (v) => trocarTemaBlocos(t.com(categoria: trocar(t.categoria, k, v)))),
                 ]),
-              );
-            },
-          ),
-        ),
+              ),
+              const SizedBox(width: 18),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Pílulas', style: TextStyle(fontSize: 12, color: Cores.fraco)),
+                  const SizedBox(height: 6),
+                  for (final k in coresDasPilulas.keys)
+                    _amostra(c, 'cor-pil-${k.name}', coresDasPilulas[k]!.$1, t.corPilula(k), t.pilula.containsKey(k.name),
+                        (v) => trocarTemaBlocos(t.com(pilula: trocar(t.pilula, k.name, v)))),
+                ]),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Botao('Voltar ao padrão', key: const ValueKey('blocos-padrao'), onPressed: () => trocarTemaBlocos(const TemaBlocos())),
+            ),
+          ]);
+        },
       );
 }

@@ -9,6 +9,7 @@
 
 mod avancado;
 mod documento;
+mod modelos;
 mod projeto;
 mod sprite;
 mod varias_cenas;

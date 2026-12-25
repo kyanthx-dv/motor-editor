@@ -374,6 +374,25 @@ class EditorNativo {
   /// Cria um mapa de tiles (entidade sem retângulo) e devolve o id.
   int criarMapa(String tilesJson) => int.parse(avancado(12, a: tilesJson));
 
+  // ---------- modelos (`modelos/<nome>.json`) ----------
+
+  List<String> modelos() => [for (final n in avancado(14).split('\n')) if (n.isNotEmpty) n];
+  void modeloGravar(int id, String nome, {bool trocar = false}) => avancado(15, id: id, a: nome, b: trocar ? 'trocar' : '');
+
+  /// Põe o modelo no mapa e devolve o id.
+  int modeloPor(String nome, double x, double y) => int.parse(avancado(16, a: nome, b: '$x,$y'));
+  void modeloExcluir(String nome) => avancado(17, a: nome);
+  void modeloExportar(String nome, String destino) => avancado(18, a: nome, b: destino);
+  String modeloImportar(String arquivo) => avancado(19, a: arquivo);
+
+  /// Quantas cópias do modelo estão na cena aberta; `modeloAtualizar` refaz todas.
+  int modeloCopias(String nome) => int.parse(avancado(23, a: nome));
+  int modeloAtualizar(String nome) => int.parse(avancado(22, a: nome));
+
+  /// O objeto e os filhos como JSON, e o caminho de volta (copiar e colar, até entre cenas).
+  String arvore(int id) => avancado(20, id: id);
+  int inserir(String arvore, double x, double y) => int.parse(avancado(21, a: arvore, b: '$x,$y'));
+
   /// Componentes que o painel da entidade não edita campo a campo, como texto JSON.
   String componentesJson(int id) => avancado(0, id: id);
   void definirComponente(int id, String nome, String json) => avancado(1, id: id, a: nome, b: json);

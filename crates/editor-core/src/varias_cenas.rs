@@ -109,7 +109,73 @@ fn somar_nomes(estado: &mut Map<String, Value>, chave: &str, novos: Vec<String>,
     }
 }
 
+/// Troca o nome da cena em tudo o que vai até ela: scripts, blocos (`"t":"cena"`) e regras.
+pub(crate) fn trocar_no_script(t: &str, de: &str, para: &str) -> String {
+    ["ir_para(\"", "ir_para('", "\"t\":\"cena\",\"n\":\""]
+        .iter()
+        .fold(t.to_string(), |t, antes| {
+            let fim = if antes.ends_with('\'') { '\'' } else { '"' };
+            t.replace(&format!("{antes}{de}{fim}"), &format!("{antes}{para}{fim}"))
+        })
+}
+
+/// O mesmo nas regras de uma cena. Diz se mudou algo.
+pub(crate) fn trocar_nas_regras(v: &mut Value, de: &str, para: &str) -> bool {
+    let mut mudou = false;
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m.iter_mut() {
+                if k == "ir_para" {
+                    let alvo = if x.get("cena").is_some() {
+                        &mut x["cena"]
+                    } else {
+                        &mut *x
+                    };
+                    if alvo.as_str() == Some(de) {
+                        *alvo = json!(para);
+                        mudou = true;
+                    }
+                }
+                mudou |= trocar_nas_regras(x, de, para);
+            }
+        }
+        Value::Array(l) => {
+            for x in l {
+                mudou |= trocar_nas_regras(x, de, para);
+            }
+        }
+        _ => {}
+    }
+    mudou
+}
+
 impl Projeto {
+    /// Depois de renomear uma cena: acerta os scripts e as outras cenas (menos a `aberta`, que está na memória).
+    pub fn acertar_quem_vai_para(&self, de: &str, para: &str, aberta: Option<&str>) -> R<()> {
+        for n in self.listar_scripts()? {
+            let t = self.ler_script(&n)?;
+            let novo = trocar_no_script(&t, de, para);
+            if novo != t {
+                self.gravar_script(&n, &novo)?;
+            }
+        }
+        for n in self.listar_cenas()? {
+            if Some(n.as_str()) == aberta {
+                continue;
+            }
+            let p = self.caminho_cena(&n);
+            let lida = std::fs::read_to_string(&p).ok();
+            let Some(mut v) = lida.and_then(|t| serde_json::from_str::<Value>(&t).ok()) else {
+                continue; // estragada: quem abrir verá o erro
+            };
+            if trocar_nas_regras(&mut v, de, para) {
+                let t = serde_json::to_string_pretty(&v).map_err(|e| e.to_string())?;
+                crate::projeto::escrever_atomico(&p, &t)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Completa o pacote que já tem o `cena.json` (a cena `aberta`). Um jogo de uma cena só não muda.
     pub fn exportar_outras_cenas(&self, pasta: &Path, aberta: &str) -> R<()> {
         let arq = pasta.join("cena.json");
