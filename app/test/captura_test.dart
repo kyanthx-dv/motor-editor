@@ -72,10 +72,11 @@ void main() {
       await t.pumpAndSettle();
     }
     await foto('4-objeto-selecionado');
-    final inspetor = find.ancestor(of: find.text('POSIÇÃO'), matching: find.byType(Scrollable)).first;
+    // o centro do inspetor, medido antes de rolar (o título sai da lista quando some)
+    final inspetor = t.getCenter(find.ancestor(of: find.text('POSIÇÃO'), matching: find.byType(Scrollable)).first);
     final recurso = find.byKey(const ValueKey('adicionar-recurso'));
     for (var i = 0; i < 6 && recurso.hitTestable().evaluate().isEmpty; i++) {
-      await t.dragFrom(t.getCenter(inspetor), const Offset(0, -150));
+      await t.dragFrom(inspetor, const Offset(0, -150));
       await t.pumpAndSettle();
     }
     await t.tap(recurso);
