@@ -137,7 +137,7 @@ jobs:
           EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test
           CAPTURA=1 EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test test/captura_test.dart --update-goldens
           cp -r test/capturas "$RUNNER_TEMP/capturas"
-          for f in 1-inicial 9-pilulas 9e-exemplo; done
+          for f in 1-inicial 9g-mundo; do echo "IMG $f $(base64 -w0 test/capturas/$f.png)"; done
       - name: Publicar as imagens das telas
         uses: actions/upload-artifact@v4
         with:

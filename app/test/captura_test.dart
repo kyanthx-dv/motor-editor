@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/modelos_projeto.dart';
 import 'package:motor_editor_app/paisagem.dart';
 import 'package:motor_editor_app/tema.dart';
 import 'package:motor_editor_app/tema_blocos.dart';
@@ -293,6 +294,27 @@ void main() {
     temaBlocos.value = const TemaBlocos();
     await t.tapAt(const Offset(4, 4));
     await t.pumpAndSettle();
+    // Blocos do mapa e modelos
+    late final EditorNativo mundo;
+    await t.runAsync(() async {
+      mundo = EditorNativo.abrirBiblioteca(caminho: lib);
+      await criarDeModelo(mundo, tmp.path, 'Mundo', modelosDeProjeto.firstWhere((m) => m.id == 'mundo'));
+      mundo.modeloGravar(1, 'ilha');
+    });
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('mundo'), editor: mundo)),
+    ));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-mundo.luau')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('cat-mapa')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('cat-mapa')));
+    await t.pumpAndSettle();
+    await foto('9g-mundo');
     // Jogo de exemplo
     late final EditorNativo exemplo;
     await t.runAsync(() async {
