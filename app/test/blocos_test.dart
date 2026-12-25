@@ -49,6 +49,8 @@ List<Bloco> todos() => [
         b('mudar', {'a': 'x', 'o': {'o': 'nome', 'n': 'não existe'}, 'v': 1}),
         b('mudar', {'a': 'angulo', 'v': 90}),
         b('mudar', {'a': 'opaco', 'v': 50}),
+        b('camada', {'n': 'fundo'}),
+        b('camada', {'o': {'o': 'nome', 'n': 'alvo'}}),
         b('esperar', {'s': 0.05}),
         b('somar', {'a': 'opaco', 'v': -10}),
         b('somar', {'a': 'angulo', 'v': 5, 'o': {'o': 'nome', 'n': 'alvo'}}),

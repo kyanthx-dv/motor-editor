@@ -328,6 +328,29 @@ void main() {
       await fim(t);
     });
 
+    testWidgets('lista: fechar o grupo e esconder pelo olho', (t) async {
+      await abrir(t);
+      await criar(t, 'botao');
+      final filho = elementos()[0]['filhos'][0]['id'];
+      await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('ui-el-$filho')), findsOneWidget);
+      await t.tap(find.byKey(ValueKey('ui-olho-$filho')));
+      await t.pumpAndSettle();
+      expect(elementos()[0]['filhos'][0]['visivel'], isFalse);
+      expect(elementos()[0].containsKey('visivel'), isFalse, reason: 'só o filho');
+      await t.tap(find.byKey(ValueKey('ui-olho-$filho')));
+      await t.pumpAndSettle();
+      expect(elementos()[0]['filhos'][0].containsKey('visivel'), isFalse);
+      await t.tap(find.byKey(const ValueKey('ui-abrir-botao')));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('ui-el-$filho')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('ui-abrir-botao')));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('ui-el-$filho')), findsOneWidget);
+      await fim(t);
+    });
+
     testWidgets('texto filho do botão, negrito, cadeado e atalhos', (t) async {
       await abrir(t);
       await criar(t, 'botao');
