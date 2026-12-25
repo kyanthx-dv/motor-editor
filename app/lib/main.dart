@@ -29,7 +29,7 @@ import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
-import 'ui_modelo.dart' show Json, imagemPronta, numero;
+import 'ui_modelo.dart' show Json, ModeloUi, imagemPronta, numero;
 import 'vista.dart';
 import 'viewport.dart';
 
@@ -1622,6 +1622,26 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       mapa[nome] = 0;
       ed.definirEstado('vars', jsonEncode(mapa));
     });
+  }
+
+  /// Nomes (sem a pasta) dos scripts de `estado.scripts`.
+  List<String> _scriptsDaCena() {
+    try {
+      final l = _objetoJson(ed.estadoJson())['scripts'];
+      return l is List ? [for (final s in l) if (s is String && s.startsWith('scripts/')) s.substring(8)] : const [];
+    } on ErroEditor {
+      return const [];
+    }
+  }
+
+  void _ligarNaCena(String nome) {
+    final l = _scriptsDaCena();
+    final novo = l.contains(nome) ? [for (final s in l) if (s != nome) s] : [...l, nome];
+    if (novo.length > 16) {
+      _msg('No máximo 16 scripts por cena.', erro: true);
+      return;
+    }
+    _tentar(() => ed.definirEstado('scripts', novo.isEmpty ? '' : jsonEncode([for (final s in novo) 'scripts/$s'])));
   }
 
   Future<void> _novoScript() async {
@@ -3433,6 +3453,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       return v is Map ? [for (final k in v.keys) '$k'] : const <String>[];
                     },
                     objetos: () => [...nomes],
+                    botoes: () => [...ModeloUi(_objetoJson(ed.estadoJson())).ids],
                   ),
           ),
         ]),
@@ -3494,6 +3515,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       raiz: ed.projetoTexto(1),
       aoVerImagem: _verImagem,
       aoImportar: _importarArquivo,
+      daCena: _scriptsDaCena().toSet(),
+      aoLigarNaCena: previa ? null : _ligarNaCena,
     );
   }
 

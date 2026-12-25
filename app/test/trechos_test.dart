@@ -30,9 +30,35 @@ void main() {
     expect(t, modeloScriptRhai);
   });
 
+  test('evento novo entra fora das funções, com o cursor dentro', () {
+    const quando = 'quando("comecar", function(e)\nend)\n';
+    final (t, c) = inserirTrecho('function a_cada_passo(e, dt)\nend\n', 5, quando, true);
+    expect(t, 'function a_cada_passo(e, dt)\nend\n\nquando("comecar", function(e)\n  \nend)\n');
+    final (t2, _) = inserirTrecho(t, c, 'esperar(0.5)\n', true);
+    expect(t2, contains('quando("comecar", function(e)\n  esperar(0.5)\nend)'));
+    // depois do "end)" já não está dentro do evento
+    final (t3, _) = inserirTrecho(t2, t2.length, 'e.vx = 1\n', true);
+    expect(t3, contains('function a_cada_passo(e, dt)\n  e.vx = 1\nend'));
+  });
+
+  test('autocompletar eventos, variáveis e espera', () {
+    List<String> s(String t) => sugestoes(t, t.length, true, variaveis: ['pontos'], objetos: ['moeda'], botoes: ['atacar']).$2;
+    expect(s('qua'), ['quando']);
+    expect(s('esp'), containsAll(['esperar', 'esperar_ate']));
+    expect(s('jogo.po'), ['pontos']);
+    expect(s('e.va'), ['vars']);
+    expect(s('e.vars.vida = 1\ne.vars.v'), ['vida']);
+    expect(s('quando("bo'), ['botao']);
+    expect(s('quando("botao", "a'), ['atacar']);
+    expect(s('quando("botao", "atacar", "se'), ['segurou']);
+    expect(s('quando("tocar", "'), ['moeda']);
+    expect(s('e:avisar("abriu")\nquando("aviso", "a'), ['abriu']);
+    expect(sugestoes('qua', 3, false).$2, isEmpty);
+  });
+
   test('autocompletar', () {
     expect(sugestoes('e:so', 4, true).$2, contains('somar'));
-    expect(sugestoes('e.v', 3, true).$2, ['vx', 'vy']);
+    expect(sugestoes('e.v', 3, true).$2, ['vx', 'vy', 'vars']);
     expect(sugestoes('e.so', 4, false).$2, contains('somar'));
     expect(sugestoes('math.ran', 8, true).$2, ['random', 'randomSeed']);
     expect(sugestoes('fun', 3, true).$2, ['function']);

@@ -53,10 +53,12 @@ const modelosEstado = <(String, String, String)>[
 ];
 
 /// Modelo de um script novo.
-const modeloScript = '''-- Funções (todas opcionais):
---   ao_iniciar(e)            uma vez, quando o jogo começa
---   a_cada_passo(e, dt)      a cada passo da simulação
---   ao_colidir(e, outro)     quando bate em outra entidade
+const modeloScript = '''-- Eventos (fora das funções; podem usar esperar):
+--   quando("comecar", function(e) end)            uma vez
+--   quando("botao", "id", function(e) end)        botão da interface
+--   quando("tocar", function(e, outro) end)       ao encostar
+--   a_cada(1, function(e) end)                    a cada segundo
+-- O tempo todo (sem esperar):
 
 function a_cada_passo(e, dt)
 end
