@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'aparencia.dart';
+import 'contorno.dart';
+import 'hitbox.dart';
 import 'ffi.dart';
 import 'mapa.dart';
 import 'tema.dart';
@@ -26,6 +28,9 @@ class PintorViewport extends CustomPainter {
     this.mapas = const {},
     this.decor = const {},
     this.aparencias = const {},
+    this.contornos = const {},
+    this.corpos = const {},
+    this.verCorpos = false,
     this.porY = false,
     this.guia,
     this.rotulo = true,
@@ -51,6 +56,11 @@ class PintorViewport extends CustomPainter {
 
   /// Componente `Aparencia` por id de entidade: imagem, cor, giro e opacidade.
   final Map<int, Json> aparencias;
+  final Map<int, Json> contornos;
+
+  /// Física (`Body`) por id: a hitbox aparece em quem está selecionado ou, com [verCorpos], em todos.
+  final Map<int, Json> corpos;
+  final bool verCorpos;
 
   /// Pintura do mapa: área do mapa e célula sob o mouse.
   final (Rect, Rect?)? guia;
@@ -124,8 +134,10 @@ class PintorViewport extends CustomPainter {
         final r = _r(q.x(i), q.y(i), q.w(i), q.h(i));
         final sp = sprites[id] ?? decor[id];
         final img = sp == null ? null : imagens[sp.arquivo];
-        final ap = aparencias[id];
-        if (ap != null && ap['ligado'] != false) {
+        final c = contornoLigado(contornos[id]);
+        final ligadaAp = aparencias[id]?['ligado'] == false ? null : aparencias[id];
+        final ap = ligadaAp ?? (c == null ? null : const <String, dynamic>{});
+        if (ap != null) {
           final arquivo = sp?.arquivo ?? (ap['imagem'] as String?);
           final fonte = arquivo == null ? null : imagens[arquivo];
           desenharAparencia(canvas, r, ap,
@@ -134,7 +146,8 @@ class PintorViewport extends CustomPainter {
               base: sp != null && fonte != null ? null : [q.r(i), q.g(i), q.b(i)],
               flipX: sp?.flipX ?? false,
               flipY: sp?.flipY ?? false,
-              suave: imagemPronta(arquivo));
+              suave: imagemPronta(arquivo),
+              contorno: c == null ? null : {...c, 'grossura': numero(c['grossura'], 2) * vp.zoom});
           continue;
         }
         if (sp != null && img != null) {
@@ -193,6 +206,17 @@ class PintorViewport extends CustomPainter {
           ..strokeWidth = 1
           ..color = Cores.acento,
       );
+    }
+
+    if (q != null && !previa && guia == null) {
+      for (var i = 0; i < q.n; i++) {
+        final id = q.id(i);
+        final corpo = corpos[id];
+        if (corpo == null || !(verCorpos || id == sel || extras.contains(id))) continue;
+        final sp = sprites[id];
+        final centro = Offset(q.x(i) + q.w(i) * (sp?.origemX ?? 0.5), q.y(i) + q.h(i) * (sp?.origemY ?? 0.5));
+        desenharHitbox(canvas, corpo, vp.tela(centro), vp.zoom);
+      }
     }
 
     if (q != null && !previa && sel != null && guia == null) {

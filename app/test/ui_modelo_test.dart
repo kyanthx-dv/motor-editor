@@ -259,4 +259,24 @@ void main() {
     expect(encurtarTexto('abcdef', 5, medir), 'abcd…');
     expect(encurtarTexto('abc', 5, medir), 'abc');
   });
+
+  test('segurar passa as regras do botão para o evento certo e volta', () {
+    final m = ModeloUi({'controles': []});
+    m.criarInterface('loja');
+    m.atual = null;
+    final b = m.novo('botao');
+    m.inserir(b, const []);
+    m.definirAcao(b, const AcaoToque('abrir_interface', 'loja'));
+    m.definirQuando(b, 'segurar');
+    expect(b['segurar'], 1);
+    expect((m.regras.single as Json)['quando'], {'evento': 'ui', 'nome': 'botao', 'tipo': 'segurou'});
+    expect(m.acaoDe(b), const AcaoToque('abrir_interface', 'loja'));
+    m.definirAcao(b, const AcaoToque('fechar_interface', 'loja'));
+    expect((m.regras.single as Json)['quando']['tipo'], 'segurou');
+    m.definirQuando(b, 'repetir');
+    expect(b.containsKey('segurar'), false);
+    expect((m.regras.single as Json)['quando'], {'evento': 'ui', 'nome': 'botao'});
+    m.definirAcao(b, const AcaoToque('entrada', 'acao'));
+    expect(b.containsKey('repetir'), false);
+  });
 }

@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'contorno.dart';
 import 'cor.dart';
 import 'interface.dart';
 import 'tema.dart';
@@ -26,7 +27,7 @@ Color _cor(List<int> c, [double alfa = 1]) => Color.fromARGB((alfa.clamp(0, 1) *
 
 /// Desenha o objeto como o player: a imagem (ou o quadrado) pintada ou coberta, girada e com a opacidade dela.
 /// [base] é a cor do `Retangulo`; `null` se o objeto tem `Sprite` (a cor então multiplica o desenho).
-void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? recorte, List<int>? base, bool flipX = false, bool flipY = false, bool suave = false}) {
+void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? recorte, List<int>? base, bool flipX = false, bool flipY = false, bool suave = false, Json? contorno}) {
   final cobre = a['modo'] == 'cobrir';
   final propria = numero(a['arco_iris']) > 0 ? const [255, 0, 0] : corDaAparencia(a);
   final alfa = numero(a['alfa'], 1).clamp(0.0, 1.0);
@@ -37,6 +38,14 @@ void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? reco
   canvas.rotate(numero(a['rot']));
   canvas.scale(escala * (flipX ? -1 : 1), escala * (flipY ? -1 : 1));
   final d = Rect.fromCenter(center: Offset.zero, width: r.width, height: r.height);
+  // [contorno] já vem com a grossura em pixels da tela; a escala da aparência não o engrossa.
+  void silhueta(Canvas cv, ColorFilter cor) {
+    final q = Paint()..colorFilter = cor;
+    img == null ? cv.drawRect(d, q) : cv.drawImageRect(img, recorte ?? Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), d, q);
+  }
+
+  final traco = contorno == null ? null : {...contorno, 'grossura': numero(contorno['grossura']) / (escala <= 0 ? 1 : escala)};
+  if (traco != null && contornoAtras(traco)) desenharContorno(canvas, d, traco, alfa, silhueta);
   final p = Paint()
     ..isAntiAlias = numero(a['rot']) != 0
     ..filterQuality = suave ? FilterQuality.medium : FilterQuality.none;
@@ -63,6 +72,7 @@ void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? reco
             ..colorFilter = ColorFilter.mode(_cor(propria), BlendMode.srcIn));
     }
   }
+  if (traco != null && !contornoAtras(traco)) desenharContorno(canvas, d, traco, alfa, silhueta);
   canvas.restore();
 }
 

@@ -16,10 +16,12 @@ import 'aparencia.dart';
 import 'avancado.dart';
 import 'campos.dart';
 import 'codigo.dart';
+import 'contorno.dart';
 import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
+import 'hitbox.dart';
 import 'json_curto.dart';
 import 'mapa.dart';
 import 'pintar.dart';
@@ -27,7 +29,7 @@ import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
-import 'ui_modelo.dart' show Json, imagemPronta;
+import 'ui_modelo.dart' show Json, imagemPronta, numero;
 import 'vista.dart';
 import 'viewport.dart';
 
@@ -427,7 +429,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Map<int, InfoSprite> sprites = {};
   final Map<int, MapaTiles> mapas = {};
   final Map<int, InfoSprite> decor = {};
-  final Map<int, Json> aparencias = {};
+  final Map<int, Json> aparencias = {}, contornos = {}, corpos = {};
+  bool verCorpos = false;
   bool porY = false, verDecoracao = false;
 
   /// Pintura do mapa: id do mapa, `Tiles` em edição, item da paleta (0 = borracha), balde e a última célula do traço.
@@ -770,6 +773,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     mapas.clear();
     decor.clear();
     aparencias.clear();
+    contornos.clear();
+    corpos.clear();
     porY = false;
     final q = quadro;
     if (q == null || previa || !ed.projetoAtivo) return;
@@ -812,6 +817,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       mapas[id] = mapa;
       if (mapa.arquivo != null) _carregarImagem(raiz, mapa.arquivo!);
     }
+    if (comps['Contorno'] is Json) contornos[id] = comps['Contorno'] as Json;
+    if (comps['Body'] is Json) corpos[id] = comps['Body'] as Json;
     final ap = comps['Aparencia'];
     if (ap is Json) {
       aparencias[id] = ap;
@@ -1146,11 +1153,54 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Seção "Recursos" do inspetor: corpo físico, IA, script e outros componentes do objeto.
+  /// Muda o tamanho do desenho; a hitbox vai junto se era a do desenho.
+  void _mudarTamanho(int s, int w, int h) {
+    final p = ed.propriedades(s);
+    final corpo = corpos[s], ap = aparencias[s], temSprite = sprites.containsKey(s);
+    final segue = corpo != null && corpoIgualAoDesenho(corpo, p.w, p.h, aparencia: ap, temSprite: temSprite);
+    _grupo(() {
+      ed.tamanho(s, w, h);
+      if (segue) {
+        ed.definirComponente(s, 'Body', jsonEncode(corpoDoDesenho(corpo, w.toDouble(), h.toDouble(), aparencia: ap, temSprite: temSprite)));
+      }
+    }, nomesTambem: true);
+    _atualizar(nomesTambem: true);
+  }
+
+  /// Por baixo do formulário de Física: ver as hitboxes e copiar a forma do desenho.
+  Widget _acoesDaHitbox(int s, Json corpo, bool habil) {
+    final p = prop;
+    final igual = p == null || corpoIgualAoDesenho(corpo, p.w, p.h, aparencia: aparencias[s], temSprite: sprites.containsKey(s));
+    final girado = numero(aparencias[s]?['rot']) != 0;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Wrap(spacing: 6, runSpacing: 4, children: [
+        Botao('Ajustar ao desenho',
+            key: const ValueKey('hitbox-ajustar'),
+            onPressed: habil && !igual
+                ? () => _tentar(
+                    () => ed.definirComponente(
+                        s, 'Body', jsonEncode(corpoDoDesenho(corpo, p.w, p.h, aparencia: aparencias[s], temSprite: sprites.containsKey(s)))),
+                    nomesTambem: true)
+                : null),
+        Botao('Ver todas', key: const ValueKey('hitbox-todas'), ativo: verCorpos, onPressed: () => setState(() => verCorpos = !verCorpos)),
+      ]),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Text(
+          girado ? 'O giro é só do desenho: a hitbox continua reta.' : (igual ? 'A hitbox é a do desenho e muda de tamanho com ele.' : 'A hitbox é a linha colorida por cima do objeto.'),
+          style: TextStyle(fontSize: 11, color: Cores.fraco),
+        ),
+      ),
+    ]);
+  }
+
   List<Widget> _blocoAparencia(int s, Propriedades p, bool habil) {
     if (mapas.containsKey(s)) return const [];
-    final Object? atual;
+    final Object? atual, traco;
     try {
-      atual = _objetoJson(ed.componentesJson(s))['Aparencia'];
+      final comps = _objetoJson(ed.componentesJson(s));
+      atual = comps['Aparencia'];
+      traco = comps['Contorno'];
     } on ErroEditor {
       return const [];
     }
@@ -1174,6 +1224,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         pedirImagem: ed.projetoAtivo ? _pedirAsset : null,
         verCodigo: () => _editarComponente(s, 'Aparencia', atual ?? const <String, dynamic>{}),
       ),
+      const SizedBox(height: 4),
+      FormContorno(
+        key: ValueKey('form-contorno-$s'),
+        valor: traco is Json ? traco : null,
+        chave: 'mapa',
+        habilitado: habil,
+        onMudar: (c) => _tentar(() => ed.definirComponente(s, 'Contorno', jsonEncode(c)), nomesTambem: true),
+      ),
     ];
   }
 
@@ -1186,8 +1244,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     return [
       _secao('Componentes'),
-      // `Aparencia` tem a própria seção, mais acima.
-      for (final e in comps.entries.where((e) => e.key != 'Aparencia'))
+      // `Aparencia` e `Contorno` têm a própria seção, mais acima.
+      for (final e in comps.entries.where((e) => e.key != 'Aparencia' && e.key != 'Contorno'))
         Container(
           margin: const EdgeInsets.only(bottom: 4),
           padding: const EdgeInsets.fromLTRB(8, 4, 2, 4),
@@ -1245,9 +1303,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 onMudar: (v) => _tentar(() => ed.definirComponente(s, e.key, jsonEncode(v)), nomesTambem: true),
               ),
             ),
+          if (e.key == 'Body' && e.value is Json && !secoesFechadas.contains('rec:Body'))
+            Padding(padding: const EdgeInsets.only(right: 6, bottom: 4), child: _acoesDaHitbox(s, e.value as Json, habil)),
           ]),
         ),
-      if (comps.keys.every((k) => k == 'Aparencia')) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+      if (comps.keys.every((k) => k == 'Aparencia' || k == 'Contorno')) Text('Nenhum recurso ainda.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       const SizedBox(height: 4),
       BotaoIcone(Icons.add,
           key: const ValueKey('adicionar-recurso'),
@@ -1317,6 +1377,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             final arquivo = existentes.isEmpty ? 'meu_script.luau' : existentes.first;
             if (existentes.isEmpty) ed.criarScript(arquivo, modeloScript);
             json = jsonEncode({'arquivo': 'scripts/$arquivo'});
+          }
+          if (nome == 'Body') {
+            // Nasce com a forma do desenho: um círculo tem hitbox redonda.
+            final d = ed.propriedades(s);
+            json = jsonEncode(corpoDoDesenho({'massa': 1, 'amortecimento': 0}, d.w, d.h, aparencia: aparencias[s], temSprite: sprites.containsKey(s)));
           }
           ed.definirComponente(s, nome, json);
           if (nome == 'Script' || nome == 'Controller') {
@@ -3126,6 +3191,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         mapas: mapas,
         decor: decor,
         aparencias: aparencias,
+        contornos: contornos,
+        corpos: soMapa ? const {} : corpos,
+        verCorpos: verCorpos,
         porY: porY,
         rotulo: !soMapa,
         guia: _pintura && !soMapa ? _guiaPintura() : null,
@@ -3263,8 +3331,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ..._dobravel('Retângulo', [
         _secao('Retângulo'),
         _par(
-          CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, v.round(), p.h.round()))),
-          CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _tentar(() => ed.tamanho(s, p.w.round(), v.round()))),
+          CampoNum(key: ValueKey('w$s'), rotulo: 'w', valor: p.w, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _mudarTamanho(s, v.round(), p.h.round())),
+          CampoNum(key: ValueKey('h$s'), rotulo: 'h', valor: p.h, inteiro: true, min: 1, max: 1000, habilitado: habil, onValor: (v) => _mudarTamanho(s, p.w.round(), v.round())),
         ),
         ]),
         ..._dobravel('Sprite', _blocoSprite(s, habil)),

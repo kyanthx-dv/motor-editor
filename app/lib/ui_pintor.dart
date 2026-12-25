@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
+import 'contorno.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
 import 'vista.dart';
@@ -86,6 +87,29 @@ class DesenhoUi {
   RRect _forma(Rect r, double raio) =>
       RRect.fromRectAndRadius(r, Radius.circular(raio.clamp(0, math.max(0, math.min(r.width, r.height) / 2)).toDouble()));
 
+  /// Forma com a sombra e o contorno na ordem do player: sombra, contorno por fora, desenho, contorno por dentro.
+  void _comContorno(Json est, Rect r, double opac, {double? raio}) {
+    final c = contornoLigado(est['contorno']);
+    if (c == null) return forma(est, r, opac);
+    void silhueta(Canvas cv, ColorFilter cor) {
+      final im = ligada(est['imagem']) ? est['imagem'] : null;
+      if (im is Json) {
+        DesenhoUi(cv, vars, imagens)._imagem({...im, 'alfa': 1}, r, 1, filtro: cor);
+      } else {
+        cv.drawRRect(_forma(r, raio ?? numero(est['raio'])), Paint()..colorFilter = cor);
+      }
+    }
+
+    if (contornoAtras(c)) {
+      forma({'sombra': est['sombra'], 'imagem': est['imagem'], 'raio': est['raio'], 'so_sombra': true}, r, opac);
+      desenharContorno(canvas, r, c, opac, silhueta);
+      forma({...est, 'sombra': null}, r, opac);
+    } else {
+      forma(est, r, opac);
+      desenharContorno(canvas, r, c, opac, silhueta);
+    }
+  }
+
   void forma(Json est, Rect r, double opac) {
     if (r.width <= 0 || r.height <= 0) return;
     final raio = numero(est['raio']);
@@ -108,6 +132,7 @@ class DesenhoUi {
         }
       }
     }
+    if (est['so_sombra'] == true) return;
     if (im is Json) {
       _imagem(im, r, opac);
       return;
@@ -144,7 +169,7 @@ class DesenhoUi {
     }
   }
 
-  void _imagem(Json im, Rect r, double opac, {Color? silhueta}) {
+  void _imagem(Json im, Rect r, double opac, {Color? silhueta, ColorFilter? filtro}) {
     final img = imagens[im['arquivo']];
     if (img == null) {
       // ainda lendo ou não existe: um X no lugar
@@ -162,7 +187,9 @@ class DesenhoUi {
       ..filterQuality = imagemPronta(im['arquivo']) ? FilterQuality.medium : FilterQuality.none
       ..isAntiAlias = false
       ..color = Colors.white.withValues(alpha: (opac * numero(im['alfa'], 1)).clamp(0, 1).toDouble());
-    if (silhueta != null) {
+    if (filtro != null) {
+      p.colorFilter = filtro;
+    } else if (silhueta != null) {
       p.colorFilter = ColorFilter.mode(silhueta, BlendMode.srcIn);
     } else if (im['cor'] != null) {
       p.colorFilter = ColorFilter.mode(corDe(im['cor']), BlendMode.modulate);
@@ -229,11 +256,22 @@ class DesenhoUi {
     switch (e['tipo']) {
       case 'texto':
         forma(est, caixa, opac);
+        final c = contornoLigado(est['contorno']);
+        void letras(Canvas cv, ColorFilter cor) {
+          cv.saveLayer(caixa.inflate(numero(c?['grossura']) + 40), Paint()..colorFilter = cor);
+          DesenhoUi(cv, vars, imagens).texto(e, caixa, 1);
+          cv.restore();
+        }
+
+        // Só o externo existe na letra de pixels, como no player.
+        final atras = c != null && (contornoAtras(c) || e['fonte'] is! String);
+        if (c != null && atras) desenharContorno(canvas, caixa.inflate(40), {...c, 'lado': 'externo'}, opac, letras);
         texto(e, caixa, opac);
+        if (c != null && !atras) desenharContorno(canvas, caixa.inflate(40), c, opac, letras);
       case 'botao':
         _botao(e, caixa, d.el['opacidade'] == null && e['estilo'] == null ? opac * 0.45 : opac);
       case 'imagem':
-        forma({
+        _comContorno({
           ...est,
           'imagem': {
             'arquivo': e['arquivo'],
@@ -242,10 +280,10 @@ class DesenhoUi {
           }
         }, caixa, opac);
       case 'barra':
-        forma(est, caixa, opac);
+        _comContorno(est, caixa, opac);
         _barra(e, est, caixa, opac);
       case 'slider':
-        forma(est, caixa, opac);
+        _comContorno(est, caixa, opac);
         _slider(e, est, caixa, opac);
       case 'alternar':
         final ligado = vars[e['variavel']] == true;
@@ -259,7 +297,7 @@ class DesenhoUi {
         forma(est, caixa, opac);
         _lista(e, d, extra);
       default:
-        forma(est, caixa, opac);
+        _comContorno(est, caixa, opac);
     }
     canvas.restore();
   }
@@ -277,7 +315,7 @@ class DesenhoUi {
               'cor': [230, 230, 240]
             }
           };
-    forma(est, caixa, opac);
+    _comContorno(est, caixa, opac);
     final temTexto = '${e['texto'] ?? ''}'.isNotEmpty;
     if (e['icone'] is String) {
       final t = numero(e['icone_tamanho'], math.max(8, math.min(caixa.width, caixa.height) * 0.6));
@@ -320,8 +358,8 @@ class DesenhoUi {
   }
 
   void _joystick(Json e, Json est, Rect c, double opac) {
-    forma(est, c, opac);
     final d = math.min(c.width, c.height);
+    _comContorno(est, est['contorno'] == null ? c : Rect.fromCenter(center: c.center, width: d, height: d), opac, raio: d / 2);
     if (est['cor'] == null && est['borda'] == null && est['imagem'] == null) {
       forma({
         'cor': [150, 150, 160],

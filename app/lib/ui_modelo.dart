@@ -925,7 +925,7 @@ class ModeloUi {
     final r = regras[quais.first]! as Json;
     final q = r['quando'] as Json;
     final faz = _lista(r['fazer']);
-    final simples = !r.containsKey('se') && (q['tipo'] == null || q['tipo'] == 'clicou') && faz.length == 1;
+    final simples = !r.containsKey('se') && (q['tipo'] ?? 'clicou') == _tipoDoToque(el) && faz.length == 1;
     if (!simples || faz.first is! Json) return const AcaoToque('propria');
     final f = faz.first! as Json;
     if (f.length != 1) return const AcaoToque('propria');
@@ -933,6 +933,27 @@ class ModeloUi {
     if (k == 'pausar') return const AcaoToque('pausar');
     if (_acoesDeInterface.contains(k) && v is Json && v.length == 1 && v['nome'] is String) return AcaoToque(k, v['nome'] as String);
     return const AcaoToque('propria');
+  }
+
+  static const temposDoToque = ['segurar', 'repetir', 'espera', 'atraso', 'progresso'];
+
+  static String _tipoDoToque(Json el) => numero(el['segurar']) > 0 ? 'segurou' : 'clicou';
+
+  /// Muda quando o toque vale: `toque`, `segurar` ou `repetir`. As regras dele passam para o evento certo.
+  void definirQuando(Json el, String quando) {
+    final antes = _tipoDoToque(el);
+    el
+      ..remove('segurar')
+      ..remove('repetir');
+    if (quando == 'segurar') el['segurar'] = 1;
+    if (quando == 'repetir') el['repetir'] = 0.3;
+    final agora = _tipoDoToque(el);
+    if (antes == agora) return;
+    for (final i in _regrasDe(el)) {
+      final q = (regras[i]! as Json)['quando'] as Json;
+      if ((q['tipo'] ?? 'clicou') != antes) continue;
+      agora == 'clicou' ? q.remove('tipo') : q['tipo'] = agora;
+    }
   }
 
   /// Troca o que o toque faz. As regras próprias do dev só saem se ele escolher outra ação.
@@ -947,11 +968,13 @@ class ModeloUi {
     }
     el.remove('entrada');
     if (a.tipo == 'entrada') {
+      // Um controle do jogo vale enquanto o dedo está em cima: os tempos são dos botões que fazem algo uma vez.
+      temposDoToque.forEach(el.remove);
       el['entrada'] = a.valor;
       if (!const {'esquerda', 'direita', 'cima', 'baixo', 'acao'}.contains(a.valor)) garantirVars({'botao_${a.valor}': false});
     } else if (a.tipo != 'nada') {
       _regrasParaMudar().add(<String, dynamic>{
-        'quando': <String, dynamic>{'evento': 'ui', 'nome': el['id']},
+        'quando': <String, dynamic>{'evento': 'ui', 'nome': el['id'], if (_tipoDoToque(el) != 'clicou') 'tipo': _tipoDoToque(el)},
         'fazer': <Object?>[
           <String, dynamic>{a.tipo: a.tipo == 'pausar' ? <String, dynamic>{} : <String, dynamic>{'nome': a.valor}}
         ],

@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'avancado.dart';
+import 'contorno.dart';
 import 'cor.dart';
 import 'interface.dart';
 import 'json_curto.dart';
@@ -1348,9 +1349,45 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         if (!_entradas.any((x) => x.$1 == a.valor))
           _dica('No script: e:ler("botao_${a.valor}") é verdadeiro enquanto o dedo está em cima.'),
       ],
+      if (a.tipo != 'entrada') ..._blocoQuandoVale(e),
       if (a.deInterface) _escolha('Qual', a.valor, [for (final n in nomes) (n, n)], (v) => por(AcaoToque(a.tipo, v)), k: 'ui-qual'),
       if (a.tipo == 'propria') _dica('Este elemento tem regras feitas por você. Elas ficam em Configurar jogo, em "regras".'),
       if (nomes.isEmpty && a.tipo == 'nada') _dica('Crie outra interface à esquerda para um botão poder abri-la.'),
+    ];
+  }
+
+  /// Quando o toque vale: ao soltar, segurando ou a repetir; e a espera e o atraso.
+  List<Widget> _blocoQuandoVale(Json e) {
+    final quando = numero(e['segurar']) > 0 ? 'segurar' : (numero(e['repetir']) > 0 ? 'repetir' : 'toque');
+    if (e['tipo'] != 'botao' && e['clicavel'] != true) return const [];
+    Widget tempo(String chave, String rotulo) => CampoNum(
+          key: _k('toque-$chave'),
+          rotulo: rotulo,
+          largura: 88,
+          valor: numero(e[chave]),
+          min: 0,
+          max: 60,
+          onValor: (v) => _mudar(() => v <= 0 ? e.remove(chave) : e[chave] = redondo(v)),
+        );
+    return [
+      _escolha('Quando', quando, const [('toque', 'Num toque'), ('segurar', 'Segurando um tempo'), ('repetir', 'Repete enquanto segura')],
+          (v) => _mudar(() => _m.definirQuando(e, v)), k: 'ui-toque-quando'),
+      if (quando != 'toque')
+        CampoNum(
+          key: _k('toque-tempo'),
+          rotulo: quando == 'segurar' ? 'Segundos' : 'A cada (s)',
+          largura: 88,
+          valor: numero(e[quando]),
+          min: 0.05,
+          max: 60,
+          onValor: (v) => _mudar(() => e[quando] = redondo(v)),
+        ),
+      Tooltip(message: 'Depois de valer, fica este tempo sem responder', child: tempo('espera', 'Recarga (s)')),
+      Tooltip(message: 'Faz a ação este tempo depois do toque', child: tempo('atraso', 'Atraso (s)')),
+      if (quando == 'segurar' || numero(e['espera']) > 0) ...[
+        _variavel('Progresso', e['progresso'] as String?, 0, (v) => e['progresso'] = v),
+        if (e['progresso'] == null) _dica('Opcional: uma variável que vai de 0 a 1. Ponha-a numa barra para mostrar quanto falta.'),
+      ],
     ];
   }
 
@@ -1649,6 +1686,12 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         _par(_num(sb, 'x', 'Lado', 0, min: -200, max: 200, largura: 40), _num(sb, 'y', 'Baixo', 4, min: -200, max: 200, largura: 40)),
         CampoCor(key: _k('corsombra'), rotulo: 'Cor', valor: _corEm(sb), onValor: (c) => _mudar(() => sb['cor'] = c), vazio: 'preto'),
       ],
+      FormContorno(
+        key: _k('contorno'),
+        valor: est['contorno'] is Json ? est['contorno'] as Json : null,
+        chave: 'ui',
+        onMudar: (c) => _mudar(() => (e['tipo'] == 'botao' ? _estilo(e) : _sub(e, 'estilo'))['contorno'] = c),
+      ),
       _num(e, 'opacidade', 'Tudo %', e['tipo'] == 'botao' && e['estilo'] == null ? 0.45 : 1, min: 0, max: 100, largura: 88, fator: 100),
       if (e['tipo'] == 'botao') ...[
         _corDoEstado('Mouse em cima', e, 'hover'),
