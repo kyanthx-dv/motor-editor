@@ -278,6 +278,26 @@ String expandirTexto(String t, Map<String, dynamic> vars) => t.replaceAllMapped(
       return v is double && v == v.roundToDouble() ? '${v.toInt()}' : '$v';
     });
 
+final _numeroNoTexto = RegExp(r'\d+(?:\.\d+)?');
+
+/// O texto como aparece no jogo: variáveis trocadas e, com `abreviar`, 1540 como 1.5K.
+String textoPronto(Map<dynamic, dynamic> e, Map<String, dynamic> vars) {
+  final t = expandirTexto('${e['texto'] ?? ''}', vars);
+  if (e['abreviar'] != true) return t;
+  return t.replaceAllMapped(_numeroNoTexto, (m) {
+    var n = double.parse(m[0]!);
+    if (n < 1000) return m[0]!;
+    var letra = '';
+    for (final l in const ['K', 'M', 'B', 'T']) {
+      if (n < 1000) break;
+      n /= 1000;
+      letra = l;
+    }
+    final v = (n * 10 + 1e-9).floor() / 10;
+    return '${v == v.roundToDouble() ? v.toInt() : v}$letra';
+  });
+}
+
 /// Camadas da sombra, como `ui::camadas_da_sombra` do player: quanto cada uma cresce e a opacidade dela.
 List<(double, double)> camadasDaSombra(double suave, double alfa) {
   final s = suave.round();

@@ -12,6 +12,20 @@ Bloco cmp(Object a, String op, Object c) => {'v': 'cmp', 'op': op, 'a': a, 'b': 
 /// Um jogo que usa todos os blocos; o texto gerado roda no player nos testes do motor.
 List<Bloco> todos() => [
       b('comecar', {}, [
+        b('mudar', {'a': 'opaco', 'v': 40}),
+        b('ui_mudar', {'id': 'total', 'a': 'opaco', 'v': 30, 's': 0}),
+        b('ui_ver', {'f': 'esconder', 'id': 'total'}),
+        b('esperar', {'s': 0.05}),
+        b('somar', {'a': 'opaco', 'v': -10}),
+        b('esperar', {'s': 0.05}),
+        b('var_mudar', {'n': va('jogo', 'opaco'), 'v': {'v': 'attr', 'a': 'opaco', 'o': {'o': 'eu'}}}),
+        b('var_mudar', {'n': va('jogo', 'opaco_ui'), 'v': {'v': 'ui', 'a': 'opaco', 'n': 'total'}}),
+        b('var_mudar', {'n': va('jogo', 'curto'), 'v': {'v': 'abreviar', 'a': 1540}}),
+      ]),
+      b('criado', {'quem': 'bola'}, [b('var_somar', {'n': va('jogo', 'nasceu'), 'v': 1})]),
+      b('sumiu', {'quem': 'alvo'}, [b('var_somar', {'n': va('jogo', 'morreu'), 'v': 1})]),
+      b('clicado', {'quem': 'heroi'}, [b('mudar', {'a': 'tamanho', 'o': {'o': 'outro'}, 'v': 2})]),
+      b('comecar', {}, [
         b('nota', {'texto': 'fecha ]==] e "aspas"\nduas linhas'}),
         b('var_mudar', {'n': va('local', 'força total'), 'v': conta(2, '+', conta(3, '*', 4))}),
         b('var_mudar', {'n': va('objeto', 'n'), 'v': va('local', 'força total')}),
@@ -34,7 +48,11 @@ List<Bloco> todos() => [
         b('somar', {'a': 'x', 'o': {'o': 'nome', 'n': 'alvo'}, 'v': 7}),
         b('mudar', {'a': 'x', 'o': {'o': 'nome', 'n': 'não existe'}, 'v': 1}),
         b('mudar', {'a': 'angulo', 'v': 90}),
-        b('mudar', {'a': 'opacidade', 'v': 0.5}),
+        b('mudar', {'a': 'opaco', 'v': 50}),
+        b('esperar', {'s': 0.05}),
+        b('somar', {'a': 'opaco', 'v': -10}),
+        b('somar', {'a': 'angulo', 'v': 5, 'o': {'o': 'nome', 'n': 'alvo'}}),
+        b('mudar', {'a': 'tamanho', 'o': {'o': 'nome', 'n': 'alvo'}, 'v': conta({'v': 'attr', 'a': 'opaco', 'o': {'o': 'eu'}}, '/', 50)}),
         b('escrever', {'v': {'v': 'juntar', 'a': 'n: ', 'b': va('jogo', 'pontos')}, 'o': {'o': 'nome', 'n': 'alvo'}}),
         b('aos_poucos', {'v': 2, 's': 0.05, 'c': 'elastico'}),
         b('aos_poucos', {'v': 1, 's': 0.05, 'e': false}),
@@ -291,5 +309,27 @@ void main() {
     expect(g.texto, contains(':escrever('));
     final saida = Platform.environment['CONTADOR_SAIDA'];
     if (saida != null) File(saida).writeAsStringSync(g.texto);
+  });
+
+  test('opacidade antiga (0 a 1) vira %, e 50 continua 50', () {
+    String antigo(Object v) => '--[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"comecar","corpo":[{"t":"mudar","a":"opacidade","o":{"o":"eu"},"v":$v}]}]}]==]';
+    Bloco ler(Object v) => (lerBlocos(antigo(v))!.first['corpo'] as List).first as Bloco;
+    expect((ler(0.5)['a'], ler(0.5)['v'], ler(50)['v']), ('opaco', 50, 50));
+    expect(gerarLua([b('comecar', {}, [ler(50)])]).texto, contains('e:interpolar("Sprite.alfa", 0.5, 0)'));
+  });
+
+  test('remover um elemento da interface leva só os blocos dele', () {
+    final l = [
+      b('botao', {'id': 'mais', 'como': 'tocado'}, [b('texto_ui', {'id': 'total', 'v': 1}), b('fim')]),
+      b('comecar', {}, [
+        b('se', {'c': cmp({'v': 'ui', 'a': 'x', 'n': 'total'}, '>', 0)}, [b('ui_ver', {'id': 'total'})]),
+      ]),
+    ];
+    expect([for (final x in doElemento(l, 'total')) x['t']], ['texto_ui', 'ui_ver']);
+    expect(fraseCurta(doElemento(l, 'total').first), 'mudar o texto de total para 1');
+    soltarElemento(l, 'total');
+    expect('$l', isNot(contains('total')));
+    expect((l.first['corpo'] as List).single['t'], 'fim');
+    expect([for (final x in doElemento(l, 'mais')) x['t']], ['botao']);
   });
 }

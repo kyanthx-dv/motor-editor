@@ -60,7 +60,7 @@ List<String> _linhas(Json e, String t, double largura, double? altura) {
 
 /// Tamanho de um texto sem `w`/`h`, como `ui::dimensoes`.
 (double, double) medirTexto(Json e, Map<String, dynamic> vars) {
-  final t = expandirTexto('${e['texto'] ?? ''}', vars);
+  final t = textoPronto(e, vars);
   if (e['modo'] == 'quebrar' && e['w'] is num) {
     final w = numero(e['w']);
     return (w, _alturaDaLinha(e) * math.max(1, _linhas(e, t, w, null).length));
@@ -217,7 +217,7 @@ class DesenhoUi {
   }
 
   void texto(Json e, Rect r, double opac) {
-    final t = expandirTexto('${e['texto'] ?? ''}', vars);
+    final t = textoPronto(e, vars);
     if (t.isEmpty || opac <= 0) return;
     final linhas = _linhas(e, t, r.width, e['h'] is num ? numero(e['h']) : null);
     if (e['modo'] != 'quebrar') return _linha(e, linhas.first, r, opac);

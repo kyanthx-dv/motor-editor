@@ -194,6 +194,20 @@ void main() {
       await t.pumpAndSettle();
       expect(ed.lerScript(nome), allOf(contains('quando("botao", "botao"'), contains('quando("botao", "velho"'), contains('e:abrir_interface("loja")')));
 
+      // um script, dois elementos: o inspetor diz, e dá para tirar só um
+      expect(find.textContaining('interface: botao, velho'), findsOneWidget);
+      await tocar('ui-aba-@base');
+      await tocar('ui-el-velho');
+      expect(find.text('Este script também mexe em: botao'), findsOneWidget);
+      await tocar('ui-tirar-$nome');
+      await t.tap(find.text('Remover'));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('ui-tirar-$nome')), findsNothing);
+      await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('abrir-script-$nome')), findsOneWidget);
+      await tocar('abrir-script-$nome');
+
       // digitar no script não mexe na tela (H esconderia o elemento)
       await tocar('aba-arquivos');
       expect(find.byKey(ValueKey('script-$nome')), findsOneWidget);

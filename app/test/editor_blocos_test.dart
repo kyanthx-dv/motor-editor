@@ -312,6 +312,82 @@ void main() {
     expect(k('busca-bloco'), findsOneWidget);
   });
 
+  testWidgets('copiar e colar com o mouse em cima: bloco, pílula e recusa', (t) async {
+    await abrir(t, [
+      {
+        ...novoBloco('comecar'),
+        'corpo': <dynamic>[
+          {...novoBloco('esperar'), 's': {'v': 'sorteio', 'a': 1, 'b': 9}},
+          novoBloco('tremer'),
+          novoBloco('se'),
+        ]
+      },
+    ]);
+    final mouse = await t.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    Future<void> em(String c, {bool canto = false}) async {
+      await mouse.moveTo(canto ? t.getTopLeft(k(c)) + const Offset(4, 5) : t.getTopLeft(k(c)) + const Offset(6, 8));
+      await t.pump();
+    }
+
+    Future<void> ctrl(LogicalKeyboardKey tecla) async {
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(tecla);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pump();
+    }
+
+    await em('b0.corpo.0.s');
+    await ctrl(LogicalKeyboardKey.keyC);
+    await em('b0.corpo.1.f');
+    await ctrl(LogicalKeyboardKey.keyV);
+    expect(corpo()[1]['f'], {'v': 'sorteio', 'a': 1, 'b': 9});
+    expect(identical(corpo()[1]['f'], corpo()[0]['s']), isFalse);
+    // um número não entra num "sim ou não"
+    final antes = lua();
+    await em('b0.corpo.2.c');
+    await ctrl(LogicalKeyboardKey.keyV);
+    expect(lua(), antes);
+    await t.pump(const Duration(seconds: 1));
+    // Delete na pílula esvazia só ela
+    await em('b0.corpo.1.f');
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pump();
+    expect(corpo()[1]['f'], 0);
+    expect(corpo().length, 3);
+    // bloco: copiar um e colar embaixo de outro, sem clicar
+    await em('b0.corpo.0', canto: true);
+    await ctrl(LogicalKeyboardKey.keyC);
+    await em('b0.corpo.1', canto: true);
+    await ctrl(LogicalKeyboardKey.keyV);
+    expect(tipos(corpo()), ['esperar', 'tremer', 'esperar', 'se']);
+    await em('b0.corpo.0', canto: true);
+    await ctrl(LogicalKeyboardKey.keyX);
+    expect(tipos(corpo()), ['tremer', 'esperar', 'se']);
+    // vale para outro script
+    await abrir(t, [novoBloco('comecar')]);
+    await em('b0', canto: true);
+    await ctrl(LogicalKeyboardKey.keyV);
+    expect(tipos(corpo()), ['esperar']);
+  });
+
+  testWidgets('símbolos: comparação com sinal, e palavras para quem prefere', (t) async {
+    addTearDown(() => temaBlocos.value = const TemaBlocos());
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('se')]},
+    ]);
+    expect(find.descendant(of: k('b0.corpo.0.c.op'), matching: find.text('>')), findsOneWidget);
+    await tocar(t, 'b0.corpo.0.c.op');
+    expect(find.text('≥   maior ou igual a'), findsOneWidget);
+    await tocar(t, 'item-op->=');
+    expect(find.descendant(of: k('b0.corpo.0.c.op'), matching: find.text('≥')), findsOneWidget);
+    trocarTemaBlocos(const TemaBlocos(simbolos: false));
+    await t.pumpAndSettle();
+    expect(find.descendant(of: k('b0.corpo.0.c.op'), matching: find.text('maior ou igual a')), findsOneWidget);
+    expect(TemaBlocos.doJson(temaBlocos.value.json).simbolos, isFalse);
+  });
+
   testWidgets('script pronto entra inteiro e cores próprias valem e voltam', (t) async {
     addTearDown(() => temaBlocos.value = const TemaBlocos());
     await abrir(t, []);

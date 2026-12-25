@@ -20,7 +20,7 @@ enum Tipo {
   /// Nome escolhido entre os que existem no jogo (ou escrito).
   nome,
 
-  /// Objeto: este, o que encostou, um filho ou outro pelo nome.
+  /// Objeto: este, o do evento, um filho ou outro pelo nome.
   objeto,
   variavel,
   cor,
@@ -91,9 +91,9 @@ const atributos = <String, (String, String, bool)>{
   'vx': ('velocidade x', 'Velocity.vx', true),
   'vy': ('velocidade y', 'Velocity.vy', true),
   'vida': ('vida', 'vida.atual', true),
-  'tamanho': ('tamanho', 'Sprite.escala', false),
-  'opacidade': ('opacidade', 'Sprite.alfa', false),
-  'angulo': ('ângulo', 'Sprite.rot', false),
+  'tamanho': ('tamanho', 'Sprite.escala', true),
+  'opaco': ('opacidade %', 'Sprite.alfa', true),
+  'angulo': ('ângulo', 'Sprite.rot', true),
 };
 Map<String, String> _nomes(bool Function(String k) serve) =>
     {for (final e in atributos.entries) if (serve(e.key)) e.key: e.value.$1};
@@ -102,6 +102,17 @@ final _atrLer = _nomes((k) => atributos[k]!.$3);
 final _atrAos = _nomes((_) => true);
 const _quem = Campo(Tipo.nome, fonte: 'quem', padrao: '', rotulo: 'nome ou etiqueta');
 const _guarda = Campo(Tipo.guarda, padrao: {'onde': 'local', 'n': 'alvo'});
+
+/// O que se muda num elemento da interface: nome → (como aparece, campo do motor).
+const atributosUi = <String, (String, String)>{
+  'opaco': ('opacidade %', 'opacidade'),
+  'x': ('posição x', 'x'),
+  'y': ('posição y', 'y'),
+  'w': ('largura', 'w'),
+  'h': ('altura', 'h'),
+};
+final _atrUi = {for (final e in atributosUi.entries) e.key: e.value.$1};
+const _elemento = Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento');
 
 const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
 const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno'};
@@ -136,7 +147,11 @@ final Map<String, Definicao> definicoes = {
     'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'botão'),
     'como': Campo(Tipo.opcao, padrao: 'tocado', opcoes: {'tocado': 'tocado', 'segurou': 'segurado', 'apertou': 'apertado', 'soltou': 'solto'}),
   }, evento: true),
-  'clicado': const Definicao('quando', 'Quando clicar neste objeto', {}, evento: true),
+  'clicado': const Definicao('quando', 'Quando clicar em {quem}', {
+    'quem': Campo(Tipo.nome, fonte: 'quem', padrao: '', rotulo: 'este objeto'),
+  }, evento: true),
+  'criado': const Definicao('quando', 'Quando {quem} for criado', {'quem': _quem}, evento: true),
+  'sumiu': const Definicao('quando', 'Quando {quem} for destruído', {'quem': _quem}, evento: true),
   'tocar': const Definicao('quando', 'Quando encostar em {quem}', {
     'quem': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'qualquer um'),
   }, evento: true),
@@ -359,6 +374,16 @@ final Map<String, Definicao> definicoes = {
     'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento'),
     'v': Campo(Tipo.valor, padrao: 'Olá!'),
   }),
+  'ui_mudar': Definicao('jogo', 'mudar {a} do elemento {id} para {v} em {s} s', {
+    'a': Campo(Tipo.opcao, padrao: 'opaco', opcoes: _atrUi),
+    'id': _elemento,
+    'v': const Campo(Tipo.valor, padrao: 50),
+    's': const Campo(Tipo.valor, padrao: 0),
+  }),
+  'ui_ver': const Definicao('jogo', '{f} o elemento {id}', {
+    'f': Campo(Tipo.opcao, padrao: 'esconder', opcoes: {'mostrar': 'mostrar', 'esconder': 'esconder'}),
+    'id': _elemento,
+  }),
   'som': const Definicao('jogo', 'tocar o som {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}, extras: _volume),
   'avisar': const Definicao('jogo', 'enviar o aviso {n}', {'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso')}),
   'fim': const Definicao('jogo', 'terminar a partida', {}),
@@ -380,7 +405,7 @@ Cabe tipoDe(Object? v) {
   if (v.containsKey('o') && v['v'] == null) return Cabe.objeto;
   return switch (v['v']) {
     'lista' => Cabe.lista,
-    'juntar' => Cabe.texto,
+    'juntar' || 'abreviar' => Cabe.texto,
     'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' => Cabe.logico,
     'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
     'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
@@ -451,6 +476,12 @@ void _completar(Object? b) {
   for (final c in (definicoes[b['t']]?.campos ?? const <String, Campo>{}).entries) {
     if (!b.containsKey(c.key)) b[c.key] = copiarJson(c.value.padrao);
   }
+  // A opacidade ia de 0 a 1; agora é em %, como no inspetor. Quem já escrevia 50 queria 50%.
+  if (b['a'] == 'opacidade') {
+    final v = b['v'];
+    b['a'] = 'opaco';
+    b['v'] = v is num ? (v <= 1 && v >= -1 ? v * 100 : v) : {'v': 'conta', 'op': '*', 'a': v, 'b': 100};
+  }
   for (final k in const ['corpo', 'senao']) {
     if (b[k] is List) (b[k] as List).forEach(_completar);
   }
@@ -489,7 +520,7 @@ const _reservadas = {
   'repeat', 'return', 'then', 'true', 'until', 'while', 'continue',
   // nomes que o Lua gerado usa
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
-  'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'cada',
+  'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'ler_desenho', 'ler_ui', 'cada',
   'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
@@ -527,6 +558,8 @@ String localLua(String nome) {
 
 const operacoes = {'+': '+', '-': '−', '*': '×', '/': '÷', '%': 'resto de ÷'};
 const comparacoes = {'>': 'maior que', '<': 'menor que', '==': 'igual a', '~=': 'diferente de', '>=': 'maior ou igual a', '<=': 'menor ou igual a'};
+/// Como as comparações aparecem com os símbolos ligados.
+const simbolos = {'>': '>', '<': '<', '==': '=', '~=': '≠', '>=': '≥', '<=': '≤'};
 const funcoes = {'round': 'arredondar', 'floor': 'arredondar p/ baixo', 'abs': 'sem sinal', 'sqrt': 'raiz de'};
 
 class _Gerador {
@@ -552,7 +585,7 @@ class _Gerador {
     final n = '${m['n'] ?? ''}';
     switch (m['o']) {
       case 'outro':
-        if (!temOutro) problema('"o que encostou" só existe em "Quando encostar"');
+        if (!temOutro) problema('"objeto do evento" só existe em encostar, clicar em alguém, criado e destruído');
         return temOutro ? 'e:objeto(outro.id)' : 'e:objeto("")';
       case 'filho':
         if (n.isEmpty) problema('escolha o filho');
@@ -639,9 +672,20 @@ class _Gerador {
       case 'attr':
         final a = '${v['a']}';
         final o = lembrado(v['o']);
+        final desenho = _desenho[a];
+        if (desenho != null) {
+          final (campo, normal) = desenho;
+          final x = o == null ? 'e.$campo' : 'ler_desenho($o, "$campo", $normal)';
+          return a == 'opaco' ? par('$x * 100') : (a == 'angulo' ? 'math.deg($x)' : x);
+        }
         if (o == null) return a == 'vida' ? '(e:atributo("vida", "atual") or 0)' : 'e.$a';
         if (a == 'vx' || a == 'vy') return 'ler_vel($o, "$a")';
         return 'ler_${a == 'vida' ? 'vida' : (a == 'y' ? 'y' : 'x')}($o)';
+      case 'ui':
+        final a = '${v['a']}', x = 'ler_ui(e, ${nome(v.cast(), 'n', 'o elemento')}, "${atributosUi[a]!.$2}")';
+        return a == 'opaco' ? par('$x * 100') : x;
+      case 'abreviar':
+        return 'e:abreviar(${valor(v['a'])})';
       case 'param':
         if (!temValor) problema('"valor recebido" só existe dentro de "Meu bloco"');
         return temValor ? 'valor' : '0';
@@ -735,7 +779,7 @@ class _Gerador {
   }
 
   /// Valor que o jogo mostra como texto.
-  String texto(Object? v) => v is String || v is Map && v['v'] == 'juntar' ? valor(v) : 'tostring(${valor(v)})';
+  String texto(Object? v) => v is String || v is Map && const {'juntar', 'abreviar'}.contains(v['v']) ? valor(v) : 'tostring(${valor(v)})';
 
   String corLua(Object? c) {
     final h = int.tryParse('$c'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
@@ -778,8 +822,15 @@ class _Gerador {
   static bool _cria(Object? l) => (l as List? ?? const []).any(
       (b) => b is Map && (const {'copia', 'copia_de', 'criar', 'usar'}.contains(b['t']) || _cria(b['corpo']) || _cria(b['senao'])));
 
-  /// Ângulos aparecem em graus; o motor usa radianos.
-  String destino(Bloco b) => b['a'] == 'angulo' ? 'math.rad(${valor(b['v'])})' : valor(b['v']);
+  /// Atributos lidos do desenho: (campo no Lua, valor normal).
+  static const _desenho = {'tamanho': ('tamanho', 1), 'opaco': ('opacidade', 1), 'angulo': ('giro', 0)};
+
+  /// Ângulos aparecem em graus e opacidade em %; o motor usa radianos e 0 a 1.
+  String destino(Bloco b, {bool dentro = false}) => switch (b['a']) {
+        'angulo' => 'math.rad(${valor(b['v'])})',
+        'opaco' => b['v'] is num ? numeroLua((b['v'] as num) / 100) : '${valor(b['v'], dentro: true)} / 100',
+        _ => valor(b['v'], dentro: dentro),
+      };
 
   void bloco(Bloco b, int r) {
     atual = b;
@@ -800,9 +851,9 @@ class _Gerador {
           final antes = switch (a) {
             'vida' => '($o:atributo("vida", "atual") or 0)',
             'vx' || 'vy' => 'ler_vel($o, "$a")',
-            _ => '$o.$a',
+            _ => '$o.${_desenho[a]?.$1 ?? a}',
           };
-          p(r, '$o:interpolar($prop, ${soma ? '$antes + ${valor(b['v'], dentro: true)}' : destino(b)}, 0)');
+          p(r, '$o:interpolar($prop, ${soma ? '$antes + ${destino(b, dentro: true)}' : destino(b)}, 0)');
         });
       case 'aos_poucos':
         final op = [
@@ -1004,6 +1055,10 @@ class _Gerador {
         p(r, 'e:${b['f']}_interface(${nome(b, 'n', 'a interface')})');
       case 'texto_ui':
         p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", tostring(${v('v')}))');
+      case 'ui_mudar':
+        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "${atributosUi[b['a']]!.$2}", ${destino(b)}, ${v('s')})');
+      case 'ui_ver':
+        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "visivel", ${b['f'] == 'mostrar'})');
       case 'som':
         final n = nome(b, 'n', 'o som');
         p(r, b.containsKey('v') ? 'e:tocar($n, ${valor(b['v'], dentro: true)} / 100)' : 'e:emitir($n)');
@@ -1030,21 +1085,23 @@ class _Gerador {
     atual = b;
     locais.clear();
     lacos = listas = objetos = tiles = 0;
-    temOutro = b['t'] == 'tocar';
+    temOutro = const {'tocar', 'criado', 'sumiu'}.contains(b['t']) || b['t'] == 'clicado' && '${b['quem']}'.trim().isNotEmpty;
     temValor = b['t'] == 'definir';
     podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
     String q(String s) => 'quando($s, function(e)';
     final n = '${b['n'] ?? b['id'] ?? b['quem'] ?? b['k'] ?? ''}'.trim();
     String abre;
     switch (b['t']) {
-      case 'comecar' || 'clicado':
-        abre = q('"${b['t']}"');
+      case 'comecar':
+        abre = q('"comecar"');
       case 'quadro':
         abre = q('"passo"');
       case 'botao':
         abre = q('"botao", ${nome(b, 'id', 'o botão')}, "${b['como']}"');
-      case 'tocar':
-        abre = 'quando("tocar", ${n.isEmpty ? '' : '${textoLua(n)}, '}function(e, outro)';
+      case 'clicado' when n.isEmpty:
+        abre = q('"clicado"');
+      case 'tocar' || 'clicado' || 'criado' || 'sumiu':
+        abre = 'quando("${b['t']}", ${n.isEmpty ? '' : '${textoLua(n)}, '}function(e, outro)';
       case 'cada':
         var s = b['s'];
         if (s is! num || s <= 0) {
@@ -1098,6 +1155,8 @@ class _Gerador {
         'end',
     'distancia(e': 'local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end',
     'ler_vel(': 'local function ler_vel(o, k) return o and o:atributo("Velocity", k) or 0 end',
+    'ler_desenho(': 'local function ler_desenho(o, k, n) return o and o[k] or n end',
+    'ler_ui(e': 'local function ler_ui(e, id, k) return e:ler_ui(id, k) or 0 end',
     'andar_ate(e': 'local function andar_ate(e, o, v, perto)\n'
         '    local d = o and math.dist(e.x, e.y, o.x, o.y) or 0\n'
         '    e.vx = d > perto and (o.x - e.x) / d * v or 0\n'
@@ -1301,4 +1360,53 @@ void renomearVariavel(Object? x, String onde, String de, String para) {
       renomearVariavel(y, onde, de, para);
     }
   }
+}
+
+const _tiposDeUi = {'texto_ui', 'ui_mudar', 'ui_ver'};
+
+/// Blocos que falam do elemento [id] da interface: o que sai com "Remover deste elemento".
+List<Bloco> doElemento(List<dynamic> l, String id) => [
+      for (final b in l)
+        if (b['id'] == id && (b['t'] == 'botao' || _tiposDeUi.contains(b['t'])))
+          b as Bloco
+        else
+          for (final k in const ['corpo', 'senao'])
+            if (b[k] is List) ...doElemento(b[k] as List, id),
+    ];
+
+/// Tira do script tudo o que fala do elemento; onde ele era lido fica 0.
+void soltarElemento(List<dynamic> l, String id) {
+  final fora = doElemento(l, id);
+  void valores(Map<dynamic, dynamic> m) {
+    for (final e in m.entries.toList()) {
+      final v = e.value;
+      if (v is! Map) continue;
+      v['v'] == 'ui' && v['n'] == id ? m[e.key] = 0 : valores(v);
+    }
+  }
+
+  void ver(List<dynamic> l) {
+    l.removeWhere((b) => fora.any((f) => identical(f, b)));
+    for (final b in l) {
+      valores(b as Map);
+      for (final k in const ['corpo', 'senao']) {
+        if (b[k] is List) ver(b[k] as List);
+      }
+    }
+  }
+
+  ver(l);
+}
+
+/// O bloco numa linha de texto, para avisos.
+String fraseCurta(Bloco b) => definicoes[b['t']]!.frase.replaceAllMapped(RegExp(r'\{(\w+)\}'), (m) {
+      final v = b[m[1]], o = definicoes[b['t']]!.campos[m[1]]?.opcoes[v];
+      return o ?? (v is Map ? '…' : '$v');
+    });
+
+/// Este bloco precisa de "este objeto", que um script que só roda na cena não tem.
+bool precisaDeObjeto(Bloco b) {
+  bool eu(Object? v) => v is Map && (v['o'] == 'eu' || v['v'] == 'distancia' || v.values.any(eu));
+  if (const {'seguir', 'angulo', 'controle', 'parado'}.contains(b['t'])) return true;
+  return b.entries.any((e) => eu(e.value));
 }
