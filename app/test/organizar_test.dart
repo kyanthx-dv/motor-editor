@@ -69,15 +69,15 @@ void main() {
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     expect(estado()['editor']['pastas'], {'Gente': [1]});
-    expect(find.text('jogador'), findsNothing, reason: 'a pasta nasce fechada');
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsNothing, reason: 'a pasta nasce fechada');
     await tocar(t, 'pasta-Gente');
-    expect(find.text('jogador'), findsWidgets);
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsWidgets);
     await t.tap(find.byKey(const ValueKey('pasta-Gente')), buttons: kSecondaryButton);
     await t.pumpAndSettle();
     await t.tap(find.text('Desfazer a pasta'));
     await t.pumpAndSettle();
     expect(estado().containsKey('editor'), isFalse);
-    expect(find.text('jogador'), findsWidgets);
+    expect(find.widgetWithText(Draggable<int>, 'jogador'), findsWidgets);
   });
 
   testWidgets('modelo: guardar, pôr no mapa e atualizar as cópias', (t) async {
