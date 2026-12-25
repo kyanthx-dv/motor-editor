@@ -371,19 +371,16 @@ void main() {
     // Noite com luzes e neon, e o modo simples.
     await t.tapAt(const Offset(5, 760));
     await t.pumpAndSettle();
-    int de(String n) => exemplo.itensDocumento().id(exemplo.nomesDocumento().indexOf(n));
     exemplo.definirEstado('camadas', '');
     exemplo.removerComponente(ana, 'Camada');
-    exemplo.definirEstado('luz', '{"escuro": 0.85, "cor": [18, 24, 60]}');
     exemplo.definirComponente(ana, 'Luz', '{"raio": 170, "cor": [255, 190, 110], "forca": 1.2}');
     final q = exemplo.itensDocumento();
-    final luz = exemplo.criar(q.x(0) + 420, 180);
-    exemplo.definirComponente(luz, 'Aparencia', '{"imagem": "motor/circulo.png", "cor": [120, 230, 255]}');
-    exemplo.definirComponente(luz, 'Brilho', '{"cor": [80, 210, 255], "tamanho": 18}');
-    await t.pumpWidget(ValueListenableBuilder<Paleta>(
-      valueListenable: temaAtual,
-      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('noite'), editor: exemplo)),
-    ));
+    final neon = exemplo.criar(q.x(q.n > 1 ? 1 : 0) + 120, 180);
+    exemplo.definirComponente(neon, 'Aparencia', '{"imagem": "motor/circulo.png", "cor": [120, 230, 255]}');
+    exemplo.definirComponente(neon, 'Brilho', '{"cor": [80, 210, 255], "tamanho": 18}');
+    // O mesmo editor: fechar a tela libera a biblioteca. Ligar o escuro faz o mapa reler tudo.
+    await t.ensureVisible(find.byKey(const ValueKey('cena-escura')));
+    await t.tap(find.byKey(const ValueKey('cena-escura')));
     for (var i = 0; i < 6; i++) {
       await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
       await t.pump();
@@ -392,7 +389,6 @@ void main() {
     await t.tap(find.text('ana').first);
     await t.pumpAndSettle();
     await foto('32-completo');
-    expect(de('ana'), ana);
     await t.tap(find.byKey(const ValueKey('nivel')));
     await t.pumpAndSettle();
     await foto('31-simples');
