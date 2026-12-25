@@ -109,6 +109,8 @@ void main() {
     await foto('4c-arquivos');
     await t.tap(find.byKey(const ValueKey('script-novo')));
     await t.pumpAndSettle();
+    await t.tap(find.text('Em Lua').last);
+    await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'heroi');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
@@ -278,6 +280,11 @@ void main() {
     await t.tap(find.byKey(const ValueKey('tipo-logico')));
     await t.pumpAndSettle();
     await foto('9-pilulas');
+    await t.tap(find.byKey(const ValueKey('cat-variaveis')));
+    await t.pumpAndSettle();
+    await foto('9e-variaveis');
+    await t.tap(find.byKey(const ValueKey('tipo-logico')));
+    await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('pilula-tecla')));
     await t.pumpAndSettle();
     await foto('9b-pilula-escolhida');

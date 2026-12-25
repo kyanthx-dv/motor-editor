@@ -168,6 +168,15 @@ fn registrar_undo(ed: &mut Editor, antes: Value) {
     ed.redo.clear();
 }
 
+/// O arquivo mudou no disco: desfazer não pode voltar a apontar para o que não existe mais.
+fn no_historico(ed: &mut Editor, f: impl Fn(&mut Value) -> bool) {
+    ed.previa = None;
+    ed.acc = 0.0;
+    for v in ed.undo.iter_mut().chain(ed.redo.iter_mut()) {
+        f(v);
+    }
+}
+
 fn limpar_historico(ed: &mut Editor) {
     ed.undo.clear();
     ed.redo.clear();
@@ -1593,6 +1602,26 @@ pub unsafe extern "C" fn ef_avancado(
             }
             23 => Some(ed.doc.copias_de(a).len().to_string()),
             24 => Some(ed.doc.json().to_string()),
+            25 => Some(projeto_atual(ed)?.todos_os_assets().join("\n")),
+            26 => {
+                let mut l = recusa(projeto_atual(ed)?.quem_usa(a, ed.cena.as_deref()))?;
+                if ed.doc.cita_arquivo(a) {
+                    l.insert(0, "esta cena".into());
+                }
+                Some(l.join("\n"))
+            }
+            27 => {
+                let novo = recusa(projeto_atual(ed)?.renomear_arquivo(a, b, ed.cena.as_deref()))?;
+                recusa(ed.doc.trocar_arquivo(a, &novo))?;
+                no_historico(ed, |v| editor_core::trocar_arquivo(v, a, &novo));
+                Some(novo)
+            }
+            28 => {
+                recusa(projeto_atual(ed)?.excluir_arquivo(a, ed.cena.as_deref()))?;
+                recusa(ed.doc.soltar_arquivo(a))?;
+                no_historico(ed, |v| editor_core::soltar_arquivo(v, a));
+                None
+            }
             _ => return Err((EF_ARGUMENTO, "operação desconhecida".to_string())),
         };
         if let Some(t) = saida {

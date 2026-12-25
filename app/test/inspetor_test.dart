@@ -78,8 +78,10 @@ void main() {
     await tocar('programar-blocos');
     expect(comps()['Script'], {'arquivo': 'scripts/arvore.luau'});
     expect(find.byType(EditorBlocos), findsOneWidget);
+    expect(k('script-de-$id'), findsOneWidget);
     await tocar('tirar-script');
     expect(comps().containsKey('Script'), isFalse);
+    expect(k('script-de-$id'), findsNothing);
     await tocar('usar-script');
     await tocar('opcao-arvore.luau');
     expect(comps()['Script'], {'arquivo': 'scripts/arvore.luau'});

@@ -389,6 +389,19 @@ class EditorNativo {
   int modeloCopias(String nome) => int.parse(avancado(23, a: nome));
   int modeloAtualizar(String nome) => int.parse(avancado(22, a: nome));
 
+  // ---------- arquivos de `assets/` (caminhos como `sprites/a.png`) ----------
+
+  List<String> arquivos() => [for (final n in avancado(25).split('\n')) if (n.isNotEmpty) n];
+
+  /// "cena x", "script y"… que usam o arquivo.
+  List<String> quemUsa(String arquivo) => [for (final n in avancado(26, a: arquivo).split('\n')) if (n.isNotEmpty) n];
+
+  /// Troca o nome e acerta quem usa; devolve o caminho novo.
+  String arquivoRenomear(String arquivo, String nome) => avancado(27, a: arquivo, b: nome);
+
+  /// Vai para `.lixeira/` do projeto e sai de quem usava.
+  void arquivoExcluir(String arquivo) => avancado(28, a: arquivo);
+
   /// A cena aberta inteira, como está no editor (o player com `--ao-vivo` aplica o que mudou).
   String cenaJson() => avancado(24);
 

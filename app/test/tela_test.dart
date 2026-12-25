@@ -52,7 +52,7 @@ void main() {
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
 
-    expect(find.text('HIERARQUIA'), findsOneWidget);
+    expect(find.text('OBJETOS'), findsOneWidget);
     expect(find.text('INSPETOR'), findsOneWidget);
     expect(find.text('bloco_a'), findsOneWidget);
 
@@ -222,7 +222,7 @@ void main() {
     await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
-    expect(find.text('HIERARQUIA'), findsOneWidget);
+    expect(find.text('OBJETOS'), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.textContaining('principal'), findsWidgets);
     await t.tap(find.byKey(const ValueKey('menu')));
@@ -236,7 +236,7 @@ void main() {
     expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
-    expect(find.text('HIERARQUIA'), findsOneWidget);
+    expect(find.text('OBJETOS'), findsOneWidget);
     await escolher(t, 'menu', 'Fechar projeto');
     await t.tap(find.text('Descartar'));
     await t.pumpAndSettle();
@@ -258,12 +258,12 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
-    expect(find.text('CENAS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('secao-cenas')), findsOneWidget);
     expect(find.text('INICIAL'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('cena-nova')));
     await t.pump();
-    await t.enterText(find.byType(TextField), 'menu');
+    await t.enterText(find.byType(TextField).last, 'menu');
     await t.tap(find.text('OK'));
     await t.pump();
     await t.pump();
@@ -290,15 +290,15 @@ void main() {
     // a inicial não se exclui; depois de trocar a inicial, a outra pode ser excluída
     await t.tap(find.text('menu').first);
     await t.pumpAndSettle();
-    await escolher(t, 'cena-acoes', 'Tornar inicial');
+    await escolher(t, 'menu-cena-menu', 'Tornar inicial');
     expect(ed.projetoTexto(2), 'menu');
-    await escolher(t, 'cena-acoes', 'Excluir');
+    await escolher(t, 'menu-cena-menu', 'Excluir');
     expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: item desativado');
     await fecharMenu(t);
     await t.tap(find.text('principal').first);
     await t.pumpAndSettle();
-    await escolher(t, 'cena-acoes', 'Renomear');
-    await t.enterText(find.byType(TextField), 'fase-01');
+    await escolher(t, 'menu-cena-principal', 'Renomear');
+    await t.enterText(find.byType(TextField).last, 'fase-01');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     expect(ed.cenaAtual, 'fase-01');
@@ -576,8 +576,7 @@ void main() {
     await t.pump();
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
-    await t.tap(find.byKey(const ValueKey('script-novo-blocos')));
-    await t.pumpAndSettle();
+    await escolher(t, 'script-novo', 'Em blocos');
     await t.enterText(find.byType(TextField).last, 'porta');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
@@ -625,12 +624,11 @@ void main() {
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
     // script da cena: liga e desliga sem abrir o arquivo
-    await t.tap(find.byKey(const ValueKey('script-na-cena-nave.rhai')));
-    await t.pumpAndSettle();
+    await escolher(t, 'menu-script-nave.rhai', 'Rodar nesta cena, sem objeto');
+    expect(find.text('cena'), findsOneWidget);
     expect(ed.estadoJson(), contains('scripts/nave.rhai'));
     expect(find.byKey(const ValueKey('texto-script')), findsNothing);
-    await t.tap(find.byKey(const ValueKey('script-na-cena-nave.rhai')));
-    await t.pumpAndSettle();
+    await escolher(t, 'menu-script-nave.rhai', 'Parar de rodar nesta cena');
     expect(ed.estadoJson(), isNot(contains('scripts/nave.rhai')));
     await t.tap(find.byKey(const ValueKey('script-nave.rhai')));
     await t.pumpAndSettle();

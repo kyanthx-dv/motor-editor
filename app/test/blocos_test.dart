@@ -35,6 +35,7 @@ List<Bloco> todos() => [
         b('mudar', {'a': 'x', 'o': {'o': 'nome', 'n': 'não existe'}, 'v': 1}),
         b('mudar', {'a': 'angulo', 'v': 90}),
         b('mudar', {'a': 'opacidade', 'v': 0.5}),
+        b('escrever', {'v': {'v': 'juntar', 'a': 'n: ', 'b': va('jogo', 'pontos')}, 'o': {'o': 'nome', 'n': 'alvo'}}),
         b('aos_poucos', {'v': 2, 's': 0.05, 'c': 'elastico'}),
         b('aos_poucos', {'v': 1, 's': 0.05, 'e': false}),
         b('cor', {'c': '#EB5A5A', 's': 0.1}),
@@ -270,5 +271,25 @@ void main() {
     expect([for (final i in l) i['t']], ['parado', 'se']);
     expect(mover(raiz, se, se['corpo'] as List, 0), isFalse);
     expect(l.length, 2);
+  });
+
+  test('renomear variável troca só a daquele lugar', () {
+    final l = [
+      b('comecar', {}, [
+        b('var_somar', {'n': va('objeto', 'a'), 'v': va('local', 'a')}),
+        b('esperar', {'s': conta(va('objeto', 'a'), '+', 1)}),
+      ])
+    ];
+    renomearVariavel(l, 'objeto', 'a', 'cliques');
+    expect(usados(l, 'objeto'), {'cliques'});
+    expect(usados(l, 'local'), {'a'});
+  });
+
+  test('contador de cliques: um script só, sem nada na cena', () {
+    final g = gerarLua(prontos['contador']!.$2());
+    expect(g.problemas, isEmpty);
+    expect(g.texto, contains(':escrever('));
+    final saida = Platform.environment['CONTADOR_SAIDA'];
+    if (saida != null) File(saida).writeAsStringSync(g.texto);
   });
 }

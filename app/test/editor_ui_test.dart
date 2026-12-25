@@ -77,11 +77,11 @@ void main() {
     testWidgets('troca o editor inteiro e volta', (t) async {
       await abrir(t);
       expect(find.byType(EditorUi), findsOneWidget);
-      expect(find.text('HIERARQUIA'), findsNothing);
+      expect(find.text('OBJETOS'), findsNothing);
       await t.tap(find.byKey(const ValueKey('modo-mapa')));
       await t.pumpAndSettle();
       expect(find.byType(EditorUi), findsNothing);
-      expect(find.text('HIERARQUIA'), findsOneWidget);
+      expect(find.text('OBJETOS'), findsOneWidget);
       await fim(t);
     });
 
@@ -374,7 +374,12 @@ void main() {
       ed.definirPai(filho, pai);
       await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
       await t.pumpAndSettle();
+      await t.tap(find.byType(Draggable<int>).at(1));
+      await t.pumpAndSettle();
       expect(find.byKey(ValueKey('cadeado-$filho')), findsNothing, reason: 'só quem tem filhos');
+      expect(find.byKey(ValueKey('cadeado-$pai')), findsNothing, reason: 'só no escolhido');
+      await t.tap(find.byType(Draggable<int>).first);
+      await t.pumpAndSettle(const Duration(milliseconds: 400));
       await t.tap(find.byKey(ValueKey('cadeado-$pai')));
       await t.pumpAndSettle();
       expect(estado()['editor'], {

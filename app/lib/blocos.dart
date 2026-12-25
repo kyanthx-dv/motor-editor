@@ -122,7 +122,7 @@ const nomesBonitos = {'faisca': 'faísca', 'explosao': 'explosão', 'fumaca': 'f
 const _trocas = {'fade': 'escurecendo', 'circulo': 'círculo', 'cortina_esq': 'cortina ←', 'cortina_dir': 'cortina →', 'seco': 'sem efeito'};
 const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
 const _mapa = Campo(Tipo.nome, fonte: 'mapa', padrao: '', rotulo: 'mapa');
-const _formas = {'retangulo': 'quadrado', 'circulo': 'círculo', 'arredondado': 'quadrado redondo'};
+const _formas = {'retangulo': 'quadrado', 'circulo': 'círculo', 'arredondado': 'quadrado redondo', 'texto': 'texto'};
 const _corpos = {'solido': 'sólido', 'parado': 'sólido que não se mexe', 'sensor': 'que só sente'};
 /// O que a pílula "tile da vez" mostra.
 const doTile = {'coluna': 'coluna do tile', 'linha': 'linha do tile', 'x': 'x do tile', 'y': 'y do tile'};
@@ -187,6 +187,10 @@ final Map<String, Definicao> definicoes = {
     'vx': ('com velocidade x {}', Campo(Tipo.valor, padrao: 100)),
     'vy': ('com velocidade y {}', Campo(Tipo.valor, padrao: 0)),
     'g': ('e guardar em {}', _guarda),
+  }),
+  'escrever': const Definicao('objeto', 'escrever {v} em {o}', {
+    'v': Campo(Tipo.valor, padrao: 'Olá!'),
+    'o': Campo(Tipo.objeto, padrao: {'o': 'eu'}),
   }),
   'copia_de': const Definicao('objeto', 'criar outro igual a {o} em x {x} y {y}', {
     'o': Campo(Tipo.objeto, padrao: {'o': 'var', 'onde': 'local', 'n': 'alvo'}),
@@ -731,7 +735,7 @@ class _Gerador {
   }
 
   /// Valor que o jogo mostra como texto.
-  String texto(Object? v) => v is String ? textoLua(v) : 'tostring(${valor(v)})';
+  String texto(Object? v) => v is String || v is Map && v['v'] == 'juntar' ? valor(v) : 'tostring(${valor(v)})';
 
   String corLua(Object? c) {
     final h = int.tryParse('$c'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
@@ -781,6 +785,8 @@ class _Gerador {
     atual = b;
     String v(String c) => valor(b[c]);
     switch (b['t']) {
+      case 'escrever':
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:escrever(${texto(b['v'])})'));
       case 'mudar' || 'somar':
         final a = '${b['a']}', soma = b['t'] == 'somar';
         if (b['o'] is! Map || b['o']['o'] == 'eu') {
@@ -823,14 +829,15 @@ class _Gerador {
       case 'criar':
         p(r, 'e:criar{${[
           if (b.containsKey('nome')) 'nome = ${textoLua('${b['nome']}')}',
-          b.containsKey('img') ? 'imagem = ${nome(b, 'img', 'a imagem')}' : 'forma = "${b['f']}"',
-          'x = ${v('x')}, y = ${v('y')}, w = ${valor(b['w'] ?? 32)}, h = ${valor(b['h'] ?? 32)}',
+          if (b.containsKey('img')) 'imagem = ${nome(b, 'img', 'a imagem')}' else if (b['f'] != 'texto') 'forma = "${b['f']}"',
+          'x = ${v('x')}, y = ${v('y')}',
+          if (b['f'] != 'texto' || b.containsKey('img')) 'w = ${valor(b['w'] ?? 32)}, h = ${valor(b['h'] ?? 32)}',
           if (b.containsKey('c')) 'cor = ${corLua(b['c'])}',
           for (final k in const ['vx', 'vy', 'vida']) if (b.containsKey(k)) '$k = ${v(k)}',
           if (b.containsKey('et')) 'etiqueta = ${textoLua('${b['et']}')}',
           if (b.containsKey('co')) 'corpo = "${b['co']}"',
           if (b.containsKey('sc')) 'script = ${nome(b, 'sc', 'o script')}',
-          if (b.containsKey('txt')) 'texto = ${texto(b['txt'])}',
+          if (b.containsKey('txt')) 'texto = ${texto(b['txt'])}' else if (b['f'] == 'texto' && !b.containsKey('img')) 'texto = "Texto"',
         ].join(', ')}}');
         guardarNovo(b, r);
       case 'tile_por':
@@ -1244,6 +1251,18 @@ final Map<String, (String, List<Bloco> Function())> prontos = {
           ]),
         ]),
       ]),
+  'contador': ('Contador de cliques', () => [
+        _b('comecar', {}, [
+          _b('criar', {'f': 'texto', 'x': 400, 'y': 120, 'txt': 'Cliques: 0', 'g': {'onde': 'objeto', 'n': 'placar'}}),
+        ]),
+        _b('tela', {}, [
+          _b('var_somar', {'n': _var('objeto', 'cliques'), 'v': 1}),
+          _b('escrever', {
+            'v': {'v': 'juntar', 'a': 'Cliques: ', 'b': _var('objeto', 'cliques')},
+            'o': {'o': 'var', 'onde': 'objeto', 'n': 'placar'},
+          }),
+        ]),
+      ]),
   'construir': ('Pôr tiles onde tocar', () => [
         _b('tela', {}, [_b('tile_por')]),
       ]),
@@ -1269,3 +1288,17 @@ final Map<String, (String, List<Bloco> Function())> prontos = {
         ]),
       ]),
 };
+
+/// Troca o nome de uma variável em todos os blocos do script.
+void renomearVariavel(Object? x, String onde, String de, String para) {
+  if (x is List) {
+    for (final y in x) {
+      renomearVariavel(y, onde, de, para);
+    }
+  } else if (x is Map) {
+    if (x['v'] == 'var' && x['onde'] == onde && x['n'] == de) x['n'] = para;
+    for (final y in x.values) {
+      renomearVariavel(y, onde, de, para);
+    }
+  }
+}
