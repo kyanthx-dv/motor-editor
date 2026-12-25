@@ -135,11 +135,12 @@ const _metodos = [
   'dados_empurrar', 'dados_remover', 'dados_limpar', 'dados_definir', 'dados_apagar', 'dados_somar',
 ];
 /// Só em Luau.
-const _camposLua = [..._campos, 'vars'];
+const _camposLua = [..._campos, 'vars', 'toque_x', 'toque_y'];
 const _metodosLua = [
   ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar',
+  'perto', 'sorteado', 'todos', 'contar', 'guardar', 'guardado', 'ultima_copia', 'tecla', 'tela_apertada', 'tocar', 'musica', 'parar_musica',
 ];
-const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'acao', 'aviso', 'evento'];
+const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'tela', 'acao', 'aviso', 'evento'];
 const _tiposDeBotao = ['tocado', 'segurou', 'apertou', 'soltou', 'entrou', 'saiu'];
 const _math = [
   'random', 'randomSeed', 'noise', 'noiseSeed', 'clamp', 'lerp', 'dist', 'floor', 'ceil', 'round', 'abs', 'sqrt', 'min', 'max',
@@ -174,6 +175,19 @@ const ajudas = <String, (String, String)>{
   'camera_seguir': ('camera_seguir("objeto")', 'a câmera segue o objeto; sem nome, para'),
   'camera_zoom': ('camera_zoom(vezes, segundos)', 'aproxima ou afasta'),
   'animar': ('animar("animação")', 'toca uma animação do objeto'),
+  'perto': ('perto("nome ou etiqueta", distância)', 'o objeto mais perto, ou nil'),
+  'sorteado': ('sorteado("nome ou etiqueta")', 'um objeto qualquer, ou nil'),
+  'todos': ('todos("nome ou etiqueta")', 'lista com todos'),
+  'contar': ('contar("nome ou etiqueta")', 'quantos existem'),
+  'guardar': ('guardar("alvo", objeto)', 'variável de objeto do jogo inteiro'),
+  'guardado': ('guardado("alvo")', 'o objeto guardado, ou nil'),
+  'ultima_copia': ('ultima_copia()', 'a cópia do clonar, no passo seguinte'),
+  'tela': ('tela', 'toque ou clique fora da interface'),
+  'tela_apertada': ('tela_apertada()', 'o dedo ou o mouse está apertado agora'),
+  'toque_x': ('toque_x', 'onde está o dedo ou o mouse'),
+  'toque_y': ('toque_y', 'onde está o dedo ou o mouse'),
+  'musica': ('musica("som", volume)', 'toca em laço; volume de 0 a 1'),
+  'parar_musica': ('parar_musica()', 'silencia a música'),
   'jogo': ('jogo.variavel', 'variável do jogo: ler e mudar'),
   'vars': ('vars.nome', 'variável só deste objeto'),
   'avisar': ('avisar("nome", valor)', 'chega a quando("aviso", "nome", ...)'),

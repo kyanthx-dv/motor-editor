@@ -32,6 +32,7 @@ import 'paineis.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
 import 'tema.dart';
+import 'tema_blocos.dart';
 import 'ui_modelo.dart' show Json, ModeloUi, arrumarNome, imagemPronta, numero;
 import 'vista.dart';
 import 'viewport.dart';
@@ -91,6 +92,7 @@ class _AppRaizState extends State<AppRaiz> {
     ed = EditorNativo.abrirBiblioteca(caminho: widget.caminhoBiblioteca);
     ed.recentesConfig(_recentes);
     carregarTema(arquivoTema(_recentes));
+    carregarTemaBlocos('${File(_recentes).parent.path}${Platform.pathSeparator}blocos.json');
     escalaEscolhida.value =
         Arrumacao.ler('${File(_recentes).parent.path}${Platform.pathSeparator}layout.json').escala;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1621,7 +1623,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (f == null || !mounted) return;
     try {
       final rel = ed.importarArquivo(categoria, f.path);
-      _msg('Importado: $rel (use esse nome no jogo)');
+      if (categoria == 'sons') {
+        // Já entra na lista de sons do jogo, pronto para os blocos e o `emitir`.
+        final nome = rel.split('/').last.replaceFirst(RegExp(r'\.\w+$'), '');
+        _garantirNoEstado('sons', nome, rel);
+        _msg('Som importado: "$nome"');
+      } else {
+        _msg('Importado: $rel (use esse nome no jogo)');
+      }
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
@@ -1759,6 +1768,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (fonte == 'botao') return [...ModeloUi(estado).ids];
       List<String> chaves(Object? m) => m is Map ? [for (final k in m.keys) '$k'] : const [];
       switch (fonte) {
+        case 'etiqueta':
+          return {
+            for (var i = 0; i < (quadro?.n ?? 0); i++)
+              if (_objetoJson(ed.componentesJson(quadro!.id(i)))['Etiquetas'] case final List l) ...[for (final x in l) '$x'],
+          }.toList();
         case 'cena':
           return [for (final c in cenas) c.nome];
         case 'dialogo':
@@ -2988,6 +3002,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('hud', hudPlay ? 'HUD no Play: ligado' : 'HUD no Play: desligado', icone: Icons.speed),
       _ItemMenu.secao('Aparência'),
       _ItemMenu('tema', 'Tema: ${temaAtual.value.nome}', icone: Icons.palette_outlined),
+      const _ItemMenu('blocos', 'Aparência dos blocos…', icone: Icons.extension_outlined),
       _ItemMenu('escala', 'Tamanho da interface…', icone: Icons.zoom_in),
       _ItemMenu('barra', 'Barra de ferramentas…', icone: Icons.view_sidebar_outlined),
       if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre, icone: Icons.logout),
@@ -3014,6 +3029,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         setState(() => hudPlay = !hudPlay);
       case 'tema':
         await _escolherTema();
+      case 'blocos':
+        await showDialog<void>(context: context, builder: (_) => const DialogoBlocos());
       case 'escala':
         await _escolherEscala();
       case 'fechar':

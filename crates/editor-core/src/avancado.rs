@@ -16,7 +16,7 @@ const EXT_SCRIPT: [&str; 2] = ["luau", "rhai"];
 /// Categorias de arquivo de jogo e as extensões aceitas em cada uma.
 fn extensoes(categoria: &str) -> R<&'static [&'static str]> {
     match categoria {
-        "sons" => Ok(&["wav"]),
+        "sons" => Ok(&["wav", "ogg"]),
         "fontes" => Ok(&["ttf", "otf"]),
         "scripts" => Ok(&EXT_SCRIPT),
         _ => Err("categoria desconhecida (use sons, fontes ou scripts)".into()),

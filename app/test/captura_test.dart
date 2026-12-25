@@ -8,6 +8,8 @@ import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
 import 'package:motor_editor_app/tema.dart';
+import 'package:motor_editor_app/tema_blocos.dart';
+import 'package:motor_editor_app/tela_inicial.dart' show criarExemplo;
 
 Future<void> _fonte(String familia, List<String> arquivos) async {
   final l = FontLoader(familia);
@@ -234,5 +236,65 @@ void main() {
     await t.tap(find.byKey(const ValueKey('cat-camera')));
     await t.pumpAndSettle();
     await foto('8d-blocos-conversa');
+    // Pílulas, variável de objeto e os outros estilos
+    comBlocos.criarScript('lobo.luau', gravarBlocos([
+      b('quadro', {}, [
+        b('guardar', {'o': {'o': 'perto', 'f': 'jogador', 'd': 120}, 'g': {'onde': 'local', 'n': 'alvo'}}),
+        b('se', {'c': {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}}}, [
+          b('seguir', {'o': {'o': 'var', 'onde': 'local', 'n': 'alvo'}, 'v': 55, 'd': 6}),
+        ], [b('parado')]),
+      ]),
+      b('tela', {}, [
+        b('se', {'c': {'v': 'cmp', 'op': '<', 'a': {'v': 'contar', 'f': 'lobo'}, 'b': 5}}, [
+          b('particulas', {'n': 'fumaca', 'q': 22, 'c': '#8899AA'}),
+          b('ir', {'x': {'v': 'toque', 'q': 'x'}, 'y': {'v': 'sorteio', 'a': 110, 'b': 370}, 's': 0.7}),
+          b('lista_por', {'v': 'pele', 'n': 'mochila'}),
+        ]),
+      ]),
+    ]));
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('com-pilulas'), editor: comBlocos)),
+    ));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-lobo.luau')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('tipo-logico')));
+    await t.pumpAndSettle();
+    await foto('9-pilulas');
+    await t.tap(find.byKey(const ValueKey('pilula-tecla')));
+    await t.pumpAndSettle();
+    await foto('9b-pilula-escolhida');
+    await t.tap(find.byKey(const ValueKey('pilula-tecla')));
+    temaBlocos.value = const TemaBlocos(estilo: EstiloBlocos.colorido);
+    await t.pumpAndSettle();
+    await foto('9c-colorido');
+    temaBlocos.value = const TemaBlocos(estilo: EstiloBlocos.claro);
+    await t.tap(find.byKey(const ValueKey('blocos-menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Aparência dos blocos…'));
+    await t.pumpAndSettle();
+    await foto('9d-aparencia');
+    temaBlocos.value = const TemaBlocos();
+    await t.tapAt(const Offset(4, 4));
+    await t.pumpAndSettle();
+    // Jogo de exemplo
+    late final EditorNativo exemplo;
+    await t.runAsync(() async {
+      exemplo = EditorNativo.abrirBiblioteca(caminho: lib);
+      await criarExemplo(exemplo, tmp.path, 'Exemplo');
+      exemplo.validar();
+      exemplo.exportar('${tmp.path}/pacote-exemplo');
+    });
+    expect(File('${tmp.path}/pacote-exemplo/cenas/caverna.json').existsSync(), isTrue);
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('exemplo'), editor: exemplo)),
+    ));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await t.pumpAndSettle();
+    await foto('9e-exemplo');
   }, skip: !ligado);
 }

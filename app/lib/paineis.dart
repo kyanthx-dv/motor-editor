@@ -116,7 +116,7 @@ class PainelArquivos extends StatelessWidget {
               ),
             ),
           const TituloPainel('Sons e fontes'),
-          _linha('importar-som', Icons.music_note_outlined, 'Importar som (.wav)…', aoTocar: () => aoImportar('sons', ['wav'])),
+          _linha('importar-som', Icons.music_note_outlined, 'Importar som (.wav, .ogg)…', aoTocar: () => aoImportar('sons', ['wav', 'ogg'])),
           _linha('importar-fonte', Icons.text_fields, 'Importar fonte (.ttf)…',
               aoTocar: () => aoImportar('fontes', ['ttf', 'otf'])),
         ]),

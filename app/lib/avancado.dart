@@ -35,7 +35,7 @@ const modelosEstado = <(String, String, String)>[
     'textos na tela',
     '[{"id": "placar", "tipo": "texto", "texto": "Pontos: {pontos}", "x": 16, "y": 8, "cor": [255, 255, 255], "tamanho": 26}]'
   ),
-  ('sons', 'nome do som e arquivo .wav', '{}'),
+  ('sons', 'nome do som e arquivo .wav ou .ogg', '{}'),
   ('musica', 'som que toca em loop', '"musica"'),
   ('botao_acao', 'botão de ação no toque', 'true'),
   ('tela', 'horizontal ou vertical, modo de tela, resoluções e tela cheia', '{"modo": "caber", "orientacao": "horizontal", "resolucoes": [[800, 450], [1280, 720]]}'),

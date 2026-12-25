@@ -8,19 +8,21 @@ import 'codigo.dart';
 import 'cor.dart';
 import 'interface.dart';
 import 'tema.dart';
+import 'tema_blocos.dart';
 
-const _escuro = Color(0xFF14171D);
 const _teclas = ['espaco', 'enter', 'esquerda', 'direita', 'cima', 'baixo', 'W', 'A', 'S', 'D', 'E', 'F', 'Q', '1', '2', '3'];
-
-Color corDaCategoria(String c) => Color(categorias[c]!.$2);
-
-/// Tom do encaixe pelo nível: claro, médio, claro… Uma conta dentro de outra nunca some no fundo.
-Color tomDoNivel(Color cor, int nivel) => Color.lerp(cor, Colors.white, nivel.isEven ? 0.84 : 0.42)!;
 
 String numeroCurto(num n) => numeroLua(n).replaceFirst('.', ',');
 
 /// Número (aceita vírgula) ou o próprio texto.
 Object lerDigitado(String t) => num.tryParse(t.trim().replaceFirst(',', '.')) ?? t;
+
+/// Uma pílula sendo levada: o valor e, se saiu de um encaixe, como esvaziar o lugar de onde saiu.
+class _Pilula {
+  const _Pilula(this.valor, [this.sair]);
+  final Object valor;
+  final VoidCallback? sair;
+}
 
 class _Item {
   const _Item(this.id, this.texto, this.icone, this.acao);
@@ -62,6 +64,13 @@ class _EditorBlocosState extends State<EditorBlocos> {
   /// Onde o bloco arrastado vai cair: lista e posição.
   final ValueNotifier<(List<dynamic>, int)?> _cai = ValueNotifier(null);
   String _cat = 'quando', _busca = '';
+  Cabe _tipo = Cabe.numero;
+
+  /// Pílula no ar (arrastada) ou escolhida com um toque, à espera do encaixe.
+  final ValueNotifier<_Pilula?> _levando = ValueNotifier(null);
+  Object? _armada;
+  bool _mudando = false;
+  TemaBlocos get _tema => temaBlocos.value;
   Bloco? _sel;
   Map<Bloco, String> _problemas = const {};
 
@@ -70,6 +79,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
   @override
   void initState() {
     super.initState();
+    temaBlocos.addListener(_redesenhar);
     _problemas = gerarLua(_blocos).problemas;
     _sel = widget.script.selecionar;
     widget.script.selecionar = null;
@@ -83,8 +93,12 @@ class _EditorBlocosState extends State<EditorBlocos> {
     } else if (_blocos.any((b) => (b['corpo'] as List).isNotEmpty)) _cat = 'objeto';
   }
 
+  void _redesenhar() => setState(() {});
+
   @override
   void dispose() {
+    temaBlocos.removeListener(_redesenhar);
+    _levando.dispose();
     _rolagem.dispose();
     _foco.dispose();
     _cai.dispose();
@@ -94,11 +108,17 @@ class _EditorBlocosState extends State<EditorBlocos> {
   // ---------- mudanças ----------
 
   void _mudar(VoidCallback f) {
+    if (_mudando) return f();
     final s = widget.script;
     s.desfazer.add(s.controle.text);
     if (s.desfazer.length > 100) s.desfazer.removeAt(0);
     s.refazer.clear();
-    f();
+    _mudando = true;
+    try {
+      f();
+    } finally {
+      _mudando = false;
+    }
     _gravar();
   }
 
@@ -141,6 +161,93 @@ class _EditorBlocosState extends State<EditorBlocos> {
       _sel = n;
     });
   }
+
+  /// Põe um script pronto no fim da mesa.
+  void _juntarPronto(List<Bloco> l) {
+    _mudar(() {
+      _blocos.addAll(l);
+      _sel = l.first;
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _rolagem.hasClients) _rolagem.jumpTo(_rolagem.position.maxScrollExtent);
+    });
+  }
+
+  // ---------- pílulas ----------
+
+  bool _pode(_Pilula? p, Cabe cabe, Object? agora, Object? dono) =>
+      p != null && encaixa(tipoDe(p.valor), cabe) && !identical(p.valor, agora) && (p.sair == null || !contemValor(p.valor, dono));
+
+  void _encaixar(_Pilula p, void Function(Object?) por) => _mudar(() {
+        final v = p.sair == null ? copiarJson(p.valor) : p.valor;
+        p.sair?.call();
+        por(v is Map && v['v'] == 'lista' ? v['n'] : v);
+      });
+
+  void _armar(Object? v) {
+    _armada = v;
+    _levando.value = v == null ? null : _Pilula(v);
+    setState(() {});
+  }
+
+  /// Toque num encaixe com uma pílula escolhida: encaixa em vez de abrir a janelinha.
+  bool _usarArmada(Cabe cabe, Object? agora, Object? dono, void Function(Object?) por) {
+    if (_armada == null) return false;
+    final p = _Pilula(_armada!), pode = _pode(p, cabe, agora, dono);
+    _armar(null);
+    if (pode) _encaixar(p, por);
+    return true;
+  }
+
+  static const _vazio = {Cabe.numero: 0, Cabe.texto: '', Cabe.logico: true, Cabe.tudo: 0, Cabe.objeto: {'o': 'eu'}, Cabe.lista: ''};
+
+  /// Um lugar que recebe pílulas; o que está nele também pode ser arrastado para outro (ou para fora, que tira).
+  Widget _encaixe(Widget ficha, Cabe cabe, Object? agora, Object? dono, void Function(Object?) por, {Widget Function()? solta}) {
+    final alvo = DragTarget<_Pilula>(
+      onWillAcceptWithDetails: (d) => _pode(d.data, cabe, agora, dono),
+      onAcceptWithDetails: (d) => _encaixar(d.data, por),
+      builder: (_, cand, __) => ValueListenableBuilder<_Pilula?>(
+        valueListenable: _levando,
+        child: ficha,
+        builder: (_, p, f) {
+          final pode = _pode(p, cabe, agora, dono);
+          return Opacity(
+            opacity: p == null || pode || contemValor(agora, p.valor) || agora is Map ? 1 : 0.35,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(9),
+                border: Border.all(width: cand.isEmpty ? 2 : 3, color: pode ? Cores.acento : Colors.transparent),
+              ),
+              child: f,
+            ),
+          );
+        },
+      ),
+    );
+    if (agora is! Map || solta == null) return alvo;
+    return _levavel(_Pilula(agora, () => por(copiarJson(_vazio[cabe]))), alvo, solta);
+  }
+
+  Widget _levavel(_Pilula p, Widget filho, Widget Function() solta) => Draggable<_Pilula>(
+        data: p,
+        dragAnchorStrategy: pointerDragAnchorStrategy,
+        onDragStarted: () {
+          _armada = null;
+          _levando.value = p;
+        },
+        onDragUpdate: _rolarAoArrastar,
+        onDragEnd: (_) => _levando.value = null,
+        onDraggableCanceled: (_, __) {
+          if (p.sair != null) _mudar(p.sair!);
+        },
+        feedback: Transform.translate(
+          offset: const Offset(-14, -14),
+          child: Material(color: Colors.transparent, child: IgnorePointer(child: solta())),
+        ),
+        childWhenDragging: p.sair == null ? filho : Opacity(opacity: 0.35, child: filho),
+        child: filho,
+      );
 
   /// Clique na paleta: entra depois do escolhido, dentro dele ou no fim do último script.
   void _juntar(String tipo) {
@@ -256,7 +363,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
         for (final o in _ondeVar.entries) (o.value, _variaveis(o.key, por)),
       ]);
 
-  void _editarValor(BuildContext c, Object? agora, bool cond, void Function(Object?) por) {
+  void _editarValor(BuildContext c, Object? agora, Cabe cabe, void Function(Object?) por) {
+    final cond = cabe == Cabe.logico;
     final simples = agora is! Map;
     final Object guardado = agora ?? 0;
     // O que já estava no encaixe vira a primeira parte da conta nova.
@@ -270,6 +378,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
       no('verdadeiro', 'verdadeiro', Icons.check, () => true),
       no('falso', 'falso', Icons.close, () => false),
       no('lista-tem', 'a lista tem …', Icons.checklist, () => {'v': 'lista_tem', 'n': '', 'a': cond ? 'chave' : guardado}),
+      no('existe', 'o objeto … existe', Icons.visibility_outlined, () => {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': ''}}),
+      no('tecla', 'a tecla … está apertada', Icons.keyboard_outlined, () => {'v': 'tecla', 'k': 'espaco'}),
+      no('tela', 'a tela está apertada', Icons.touch_app_outlined, () => {'v': 'tela'}),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
     ];
     _escolher(
@@ -295,6 +406,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
+            no('contar', 'quantos existem no mapa', Icons.numbers, () => {'v': 'contar', 'f': ''}),
           ]),
           ('Listas', [
             no('lista-item', 'item … da lista', Icons.format_list_numbered, () => {'v': 'lista_item', 'n': '', 'i': 1}),
@@ -305,9 +417,11 @@ class _EditorBlocosState extends State<EditorBlocos> {
             no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
             no('controle-x', 'controle para os lados (−1 a 1)', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'x'}),
             no('controle-y', 'controle para cima e baixo', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'y'}),
+            no('toque-x', 'x do toque ou do mouse', Icons.touch_app_outlined, () => {'v': 'toque', 'q': 'x'}),
+            no('toque-y', 'y do toque ou do mouse', Icons.touch_app_outlined, () => {'v': 'toque', 'q': 'y'}),
             no('param', 'valor recebido (em Meu bloco)', Icons.input, () => {'v': 'param'}),
           ]),
-          ('Condição', logica),
+          if (cabe == Cabe.tudo) ('Condição', logica),
         ],
       ],
       dica: cond ? 'Procurar' : 'Número ou texto',
@@ -316,13 +430,43 @@ class _EditorBlocosState extends State<EditorBlocos> {
     );
   }
 
+  List<_Item> _guardados(void Function(Bloco) por) => [
+        for (final o in _ondeVar.keys)
+          for (final n in usados(_blocos, 'guarda:$o'))
+            _Item('guarda-$o-$n', n, _iconeVar(o), () => por({'o': 'var', 'onde': o, 'n': n})),
+        _Item('nova-guarda', 'Nova variável de objeto…', Icons.add, () async {
+          final r = await showDialog<Bloco>(context: context, builder: (_) => const _DialogoVariavel(objeto: true));
+          if (r != null && mounted) por({'o': 'var', 'onde': r['onde'], 'n': r['n']});
+        }),
+      ];
+
+  /// Nome ou etiqueta para procurar no mapa.
+  void _editarQuem(BuildContext c, Object? agora, void Function(Object?) por) => _escolher(
+        c,
+        [
+          ('', [_Item('quem-', 'qualquer objeto', Icons.all_inclusive, () => por(''))]),
+          ('Etiquetas', [for (final n in widget.nomes('etiqueta').toSet()) _Item('quem-$n', n, Icons.sell_outlined, () => por(n))]),
+          ('Objetos', [for (final n in widget.nomes('objeto').toSet()) _Item('quem-obj-$n', n, Icons.category_outlined, () => por(n))]),
+        ],
+        dica: 'Nome ou etiqueta',
+        inicial: '${agora ?? ''}',
+        aoEscrever: por,
+        filtra: false,
+      );
+
   void _editarObjeto(BuildContext c, void Function(Bloco) por) => _escolher(
         c,
         [
           ('', [
             _Item('obj-eu', 'este objeto', Icons.my_location, () => por({'o': 'eu'})),
             _Item('obj-outro', 'o que encostou', Icons.compress, () => por({'o': 'outro'})),
+            _Item('obj-cada', 'objeto da vez (em "para cada objeto")', Icons.loop, () => por({'o': 'cada'})),
           ]),
+          ('Procurar no mapa', [
+            _Item('obj-perto', 'o mais perto…', Icons.near_me_outlined, () => por({'o': 'perto', 'f': '', 'd': null})),
+            _Item('obj-sorteado', 'um qualquer…', Icons.casino_outlined, () => por({'o': 'sorteado', 'f': ''})),
+          ]),
+          ('Guardados', _guardados(por)),
           ('Da cena', [for (final n in widget.nomes('objeto').toSet()) _Item('obj-$n', n, Icons.category_outlined, () => por({'o': 'nome', 'n': n}))]),
           ('Filho deste objeto', [
             for (final n in widget.nomes('objeto').toSet())
@@ -351,6 +495,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       );
 
   void _editarNome(BuildContext c, Bloco b, String k, Campo campo, void Function(Object?) por) {
+    if (campo.fonte == 'quem') return _editarQuem(c, b[k], por);
     if (campo.fonte == 'lista') return _editarLista(c, b[k], por);
     final definindo = b['t'] == 'definir';
     final l = switch (campo.fonte) {
@@ -392,7 +537,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
   // ---------- desenho ----------
 
-  Widget _ficha(String chave, Widget filho, Color fundo, void Function(BuildContext) aoTocar, {EdgeInsets? margem}) => Builder(
+  Widget _ficha(String chave, Widget filho, Color fundo, void Function(BuildContext) aoTocar, {EdgeInsets? margem, Cabe? forma}) => Builder(
         builder: (c) => MouseRegion(
           cursor: SystemMouseCursors.click,
           child: GestureDetector(
@@ -401,12 +546,15 @@ class _EditorBlocosState extends State<EditorBlocos> {
             onTap: () => aoTocar(c),
             child: Container(
               constraints: const BoxConstraints(minHeight: 24, minWidth: 28),
-              padding: margem ?? const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(6)),
+              padding: margem ?? EdgeInsets.symmetric(horizontal: forma == null ? 8 : (forma == Cabe.logico ? 13 : 10), vertical: 3),
+              decoration: forma == null ? BoxDecoration(color: fundo, borderRadius: BorderRadius.circular(6)) : formaDaPilula(forma, fundo),
               child: Center(
                 widthFactor: 1,
                 heightFactor: 1,
-                child: DefaultTextStyle.merge(style: const TextStyle(color: _escuro, fontSize: 13), child: filho),
+                child: IconTheme.merge(
+                  data: IconThemeData(color: letraSobre(fundo)),
+                  child: DefaultTextStyle.merge(style: TextStyle(color: letraSobre(fundo), fontSize: 13, fontWeight: FontWeight.w600), child: filho),
+                ),
               ),
             ),
           ),
@@ -414,9 +562,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
       );
 
   Widget _escolha(String texto, {IconData? icone}) => Row(mainAxisSize: MainAxisSize.min, children: [
-        if (icone != null) ...[Icon(icone, size: 13, color: _escuro), const SizedBox(width: 4)],
+        if (icone != null) ...[Icon(icone, size: 13), const SizedBox(width: 4)],
         Flexible(child: Text(texto, overflow: TextOverflow.ellipsis)),
-        const Icon(Icons.arrow_drop_down, size: 16, color: _escuro),
+        const Icon(Icons.arrow_drop_down, size: 16),
       ]);
 
   Widget _opcoes(String chave, Object? agora, Map<String, String> l, Color fundo, void Function(String) por) => _ficha(
@@ -428,76 +576,173 @@ class _EditorBlocosState extends State<EditorBlocos> {
         ]),
       );
 
-  Widget _objeto(String chave, Object? v, Color fundo, void Function(Bloco) por) {
+  Widget _objeto(String chave, Object? v, int nivel, void Function(Object?) por, {Object? dono}) {
     final m = v is Map ? v : const {'o': 'eu'};
-    final n = '${m['n'] ?? ''}';
-    final texto = switch (m['o']) {
-      'outro' => 'o que encostou',
-      'filho' => 'filho $n',
-      'nome' => n.isEmpty ? 'objeto?' : n,
-      _ => 'este objeto',
+    final n = '${m['n'] ?? ''}', fundo = _tema.tom(Cabe.objeto, nivel);
+    void parte(String k, Object? x) => _mudar(() => m[k] = x);
+    void abrir(BuildContext c) {
+      if (!_usarArmada(Cabe.objeto, v, dono, por)) _editarObjeto(c, por);
+    }
+
+    final icone = switch (m['o']) {
+      'var' => _iconeVar(m['onde']),
+      'perto' => Icons.near_me_outlined,
+      'sorteado' => Icons.casino_outlined,
+      'cada' => Icons.loop,
+      _ => Icons.category_outlined,
     };
-    return _ficha(chave, _escolha(texto, icone: Icons.category_outlined), fundo, (c) => _editarObjeto(c, por));
+    Widget ficha;
+    if (m['o'] == 'perto' || m['o'] == 'sorteado') {
+      final f = '${m['f'] ?? ''}', d = m['d'];
+      final dentro = Color.lerp(fundo, letraSobre(fundo), 0.16)!;
+      ficha = _ficha(
+        chave,
+        Wrap(spacing: 5, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Icon(icone, size: 13),
+          Text(m['o'] == 'perto' ? 'o mais perto:' : 'um qualquer:'),
+          _ficha('$chave.f', _escolha(f.isEmpty ? 'qualquer objeto' : f), dentro, (c) => _editarQuem(c, f, (x) => parte('f', x))),
+          if (m['o'] == 'perto') ...[
+            const Text('até'),
+            if (d == null)
+              _encaixe(
+                  _ficha('$chave.d', const Text('sem limite'), dentro, (c) {
+                    if (!_usarArmada(Cabe.numero, d, m, (x) => parte('d', x))) parte('d', 200);
+                  }),
+                  Cabe.numero, d, m, (x) => parte('d', x))
+            else ...[
+              _valor('$chave.d', d, nivel + 1, Cabe.numero, (x) => parte('d', x), dono: m),
+              GestureDetector(key: ValueKey('$chave.sem-limite'), onTap: () => parte('d', null), child: const Icon(Icons.close, size: 13)),
+            ],
+          ],
+        ]),
+        fundo,
+        abrir,
+        forma: Cabe.objeto,
+      );
+    } else {
+      final texto = switch (m['o']) {
+        'outro' => 'o que encostou',
+        'filho' => 'filho $n',
+        'cada' => 'objeto da vez',
+        'nome' => n.isEmpty ? 'objeto?' : n,
+        'var' => n.isEmpty ? 'variável?' : n,
+        _ => 'este objeto',
+      };
+      ficha = _ficha(chave, _escolha(texto, icone: icone), fundo, abrir, forma: Cabe.objeto);
+    }
+    return _encaixe(ficha, Cabe.objeto, v, dono, por, solta: () => _objeto('solta', copiarJson(v), 0, (_) {}));
   }
 
   /// Um encaixe. Contas desenham os encaixes delas por dentro, um nível abaixo.
-  Widget _valor(String chave, Object? v, Color cor, int nivel, bool cond, void Function(Object?) por) {
-    final fundo = tomDoNivel(cor, nivel);
-    void abrir(BuildContext c) => _editarValor(c, v, cond, por);
+  Widget _valor(String chave, Object? v, int nivel, Cabe cabe, void Function(Object?) por, {Object? dono}) {
+    final tipo = tipoDe(v), fundo = _tema.tom(tipo, nivel);
+    void abrir(BuildContext c) {
+      if (!_usarArmada(cabe, v, dono, por)) _editarValor(c, v, cabe, por);
+    }
+
     if (v is! Map) {
       final t = v is num ? numeroCurto(v) : (v is bool ? (v ? 'verdadeiro' : 'falso') : '“$v”');
-      return _ficha(chave, Text(t), fundo, abrir);
+      return _encaixe(_ficha(chave, Text(t), fundo, abrir, forma: tipo), cabe, v, dono, por);
     }
     void parte(String k, Object? x) => _mudar(() => v[k] = x);
-    Widget dentro(String k, {bool cond = false}) => _valor('$chave.$k', v[k], cor, nivel + 1, cond, (x) => parte(k, x));
-    Widget op(String k, Map<String, String> l) => _opcoes('$chave.$k', v[k], l, tomDoNivel(cor, nivel + 1), (x) => parte(k, x));
+    Widget dentro(String k, Cabe c) => _valor('$chave.$k', v[k], nivel + 1, c, (x) => parte(k, x), dono: v);
+    final sub = Color.lerp(fundo, letraSobre(fundo), 0.16)!;
+    Widget op(String k, Map<String, String> l) => _opcoes('$chave.$k', v[k], l, sub, (x) => parte(k, x));
+    Widget obj() => _objeto('$chave.o', v['o'], nivel + 1, (x) => parte('o', x), dono: v);
     Widget t(String s) => Text(s);
-    Widget lista() => _ficha('$chave.n', _escolha('${v['n']}'.isEmpty ? 'lista?' : '${v['n']}', icone: Icons.format_list_bulleted),
-        tomDoNivel(cor, nivel + 1), (c) => _editarLista(c, v['n'], (x) => parte('n', x)));
+    Widget lista() => _listaNoEncaixe('$chave.n', v['n'], nivel + 1, v, (x) => parte('n', x));
     final partes = switch (v['v']) {
-      'var' => [Icon(_iconeVar(v['onde']), size: 13, color: _escuro), t('${v['n']}'.isEmpty ? 'variável?' : '${v['n']}')],
-      'attr' => [op('a', {for (final a in atributos.entries) if (a.value.$3) a.key: a.value.$1}), t('de'), _objeto('$chave.o', v['o'], tomDoNivel(cor, nivel + 1), (x) => parte('o', x))],
-      'param' => [const Icon(Icons.input, size: 13, color: _escuro), t('valor recebido')],
-      'conta' => [dentro('a'), op('op', operacoes), dentro('b')],
-      'cmp' => [dentro('a'), op('op', comparacoes), dentro('b')],
-      'e_ou' => [dentro('a', cond: true), op('op', const {'and': 'e', 'or': 'ou'}), dentro('b', cond: true)],
-      'nao' => [t('não'), dentro('a', cond: true)],
-      'fun' => [op('f', funcoes), dentro('a')],
-      'sorteio' => [t('sorteio de'), dentro('a'), t('a'), dentro('b')],
-      'juntar' => [t('juntar'), dentro('a'), t('e'), dentro('b')],
-      'distancia' => [t('distância até'), _objeto('$chave.o', v['o'], tomDoNivel(cor, nivel + 1), (x) => parte('o', x))],
-      'item' => [const Icon(Icons.loop, size: 13, color: _escuro), t('item atual')],
-      'lista_item' => [t('item'), dentro('i'), t('de'), lista()],
+      'var' => [Icon(_iconeVar(v['onde']), size: 13), t('${v['n']}'.isEmpty ? 'variável?' : '${v['n']}')],
+      'attr' => [op('a', {for (final a in atributos.entries) if (a.value.$3) a.key: a.value.$1}), t('de'), obj()],
+      'param' => [const Icon(Icons.input, size: 13), t('valor recebido')],
+      'conta' => [dentro('a', Cabe.numero), op('op', operacoes), dentro('b', Cabe.numero)],
+      'cmp' => [dentro('a', Cabe.tudo), op('op', comparacoes), dentro('b', Cabe.tudo)],
+      'e_ou' => [dentro('a', Cabe.logico), op('op', const {'and': 'e', 'or': 'ou'}), dentro('b', Cabe.logico)],
+      'nao' => [t('não'), dentro('a', Cabe.logico)],
+      'fun' => [op('f', funcoes), dentro('a', Cabe.numero)],
+      'sorteio' => [t('sorteio de'), dentro('a', Cabe.numero), t('a'), dentro('b', Cabe.numero)],
+      'juntar' => [t('juntar'), dentro('a', Cabe.tudo), t('e'), dentro('b', Cabe.tudo)],
+      'distancia' => [t('distância até'), obj()],
+      'existe' => [obj(), t('existe')],
+      'tela' => [const Icon(Icons.touch_app_outlined, size: 13), t('tela apertada')],
+      'toque' => [t(v['q'] == 'y' ? 'y do toque' : 'x do toque')],
+      'tecla' => [
+          t('tecla'),
+          _ficha('$chave.k', _escolha('${v['k']}'), sub, (c) => _escolher(
+                c,
+                [('', [for (final n in _teclas) _Item('tecla-$n', n, Icons.keyboard_outlined, () => parte('k', n))])],
+                dica: 'Nome da tecla',
+                inicial: '${v['k']}',
+                aoEscrever: (x) => parte('k', x.trim()),
+                filtra: false,
+              )),
+          t('apertada'),
+        ],
+      'contar' => [
+          t('quantos'),
+          _ficha('$chave.f', _escolha('${v['f']}'.isEmpty ? 'objetos' : '${v['f']}'), sub, (c) => _editarQuem(c, v['f'], (x) => parte('f', x))),
+          t('existem'),
+        ],
+      'item' => [const Icon(Icons.loop, size: 13), t('item atual')],
+      'lista_item' => [t('item'), dentro('i', Cabe.numero), t('de'), lista()],
       'lista_tam' => [t('quantos itens em'), lista()],
-      'lista_tem' => [lista(), t('tem'), dentro('a')],
+      'lista_tem' => [lista(), t('tem'), dentro('a', Cabe.tudo)],
       'controle' => [t(const {'x': 'controle ↔', 'y': 'controle ↕', 'acao': 'botão de ação'}['${v['q']}'] ?? '')],
       _ => [t('?')],
     };
-    return _ficha(
-      chave,
-      Wrap(spacing: 5, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: partes),
-      fundo,
-      abrir,
-      margem: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+    return _encaixe(
+      _ficha(
+        chave,
+        Wrap(spacing: 5, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: partes),
+        fundo,
+        abrir,
+        margem: EdgeInsets.symmetric(horizontal: tipo == Cabe.logico ? 13 : 8, vertical: 3),
+        forma: tipo,
+      ),
+      cabe,
+      v,
+      dono,
+      por,
+      solta: () => _valor('solta', copiarJson(v), 0, cabe, (_) {}),
     );
   }
 
-  Widget _campo(Bloco b, String k, Campo c, Color cor, String chave) {
-    final v = b[k], claro = tomDoNivel(cor, 0);
+  Widget _listaNoEncaixe(String chave, Object? n, int nivel, Object? dono, void Function(Object?) por) {
+    final v = '${n ?? ''}';
+    return _encaixe(
+      _ficha(chave, _escolha(v.isEmpty ? 'lista?' : v, icone: Icons.format_list_bulleted), _tema.tom(Cabe.lista, nivel), (c) {
+        if (!_usarArmada(Cabe.lista, n, dono, por)) _editarLista(c, n, por);
+      }, forma: Cabe.lista),
+      Cabe.lista,
+      n,
+      dono,
+      por,
+    );
+  }
+
+  Widget _campo(Bloco b, String k, Campo c, String cat, String chave) {
+    final v = b[k], neutro = _tema.neutro(cat), letra = _tema.letra(cat);
     void por(Object? x) => _mudar(() => b[k] = x);
     switch (c.tipo) {
       case Tipo.valor || Tipo.cond:
-        return _valor(chave, v, cor, 0, c.tipo == Tipo.cond, por);
+        return _valor(chave, v, 0, cabeEm(c)!, por);
       case Tipo.opcao:
-        return _opcoes(chave, v, c.opcoes, claro, por);
+        return _opcoes(chave, v, c.opcoes, neutro, por);
       case Tipo.objeto:
-        return _objeto(chave, v, claro, por);
+        return _objeto(chave, v, 0, por);
+      case Tipo.guarda:
+        final m = v as Map, n = '${m['n']}';
+        return _ficha(chave, _escolha(n.isEmpty ? 'variável?' : n, icone: _iconeVar(m['onde'])), _tema.tom(Cabe.objeto, 0),
+            (x) => _escolher(x, [('Variáveis de objeto', _guardados((g) => por({'onde': g['onde'], 'n': g['n']})))]), forma: Cabe.objeto);
       case Tipo.nome:
+        if (c.fonte == 'lista') return _listaNoEncaixe(chave, v, 0, b, por);
         final vazio = '$v'.isEmpty;
-        return _ficha(chave, _escolha(vazio ? (b['t'] == 'tocar' ? c.rotulo : '${c.rotulo}?') : '$v'), claro, (x) => _editarNome(x, b, k, c, por));
+        final falta = b['t'] == 'tocar' ? c.rotulo : (c.fonte == 'quem' ? 'qualquer um' : '${c.rotulo}?');
+        return _ficha(chave, _escolha(vazio ? falta : '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
       case Tipo.variavel:
         final n = '${(v as Map)['n']}';
-        return _ficha(chave, _escolha(n.isEmpty ? 'variável?' : n, icone: _iconeVar(v['onde'])), claro, (x) => _editarVariavel(x, por));
+        return _ficha(chave, _escolha(n.isEmpty ? 'variável?' : n, icone: _iconeVar(v['onde'])), _tema.tom(Cabe.variavel, 0), (x) => _editarVariavel(x, por),
+            forma: Cabe.variavel);
       case Tipo.cor:
         final rgb = corDoHex('$v') ?? const [255, 255, 255];
         return _ficha(
@@ -505,16 +750,17 @@ class _EditorBlocosState extends State<EditorBlocos> {
           Container(
             width: 30,
             height: 16,
-            decoration: BoxDecoration(color: Color.fromARGB(255, rgb[0], rgb[1], rgb[2]), borderRadius: BorderRadius.circular(4), border: Border.all(color: _escuro)),
+            decoration: BoxDecoration(
+                color: Color.fromARGB(255, rgb[0], rgb[1], rgb[2]), borderRadius: BorderRadius.circular(4), border: Border.all(color: letraSobre(neutro))),
           ),
-          claro,
+          neutro,
           (_) async {
             final n = await showDialog<List<int>>(context: context, builder: (_) => DialogoCor(inicial: rgb));
             if (n != null && mounted) por(hexDaCor(n));
           },
         );
       case Tipo.texto:
-        return _ficha(chave, Text('$v'), claro, (x) => _escolher(x, const [], dica: 'Nota', inicial: '$v', aoEscrever: por, filtra: false));
+        return _ficha(chave, Text('$v'), neutro, (x) => _escolher(x, const [], dica: 'Nota', inicial: '$v', aoEscrever: por, filtra: false));
       case Tipo.marca:
         final on = v == true;
         return GestureDetector(
@@ -522,27 +768,58 @@ class _EditorBlocosState extends State<EditorBlocos> {
           behavior: HitTestBehavior.opaque,
           onTap: () => por(!on),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(on ? Icons.check_box : Icons.check_box_outline_blank, size: 17, color: Colors.white),
+            Icon(on ? Icons.check_box : Icons.check_box_outline_blank, size: 17, color: letra),
             const SizedBox(width: 4),
-            Text(c.rotulo, style: const TextStyle(fontSize: 12.5, color: Colors.white)),
+            Text(c.rotulo, style: TextStyle(fontSize: 12.5, color: letra)),
           ]),
         );
     }
   }
 
   Widget _frase(Bloco b, String chave) {
-    final d = definicoes[b['t']]!, cor = corDaCategoria(d.categoria);
+    final d = definicoes[b['t']]!, letra = _tema.letra(d.categoria);
     final partes = <Widget>[];
-    d.frase.splitMapJoin(RegExp(r'\{(\w+)\}'), onMatch: (m) {
-      final k = m.group(1)!;
-      partes.add(_campo(b, k, d.campos[k]!, cor, '$chave.$k'));
-      return '';
-    }, onNonMatch: (t) {
-      if (t.trim().isNotEmpty) {
-        partes.add(Text(t.trim(), style: TextStyle(fontSize: 13.5, color: Colors.white, fontWeight: d.evento ? FontWeight.w700 : FontWeight.w500)));
-      }
-      return '';
-    });
+    void por(String frase, Campo? Function(String k) campo) => frase.splitMapJoin(RegExp(r'\{(\w+)\}'), onMatch: (m) {
+          final k = m.group(1)!;
+          partes.add(_campo(b, k, campo(k)!, d.categoria, '$chave.$k'));
+          return '';
+        }, onNonMatch: (t) {
+          if (t.trim().isNotEmpty) {
+            partes.add(Text(t.trim(), style: TextStyle(fontSize: 13.5, color: letra, fontWeight: d.evento ? FontWeight.w700 : FontWeight.w500)));
+          }
+          return '';
+        });
+    por(d.frase, (k) => d.campos[k]);
+    // Parâmetros do "+": só os que a pessoa pediu.
+    for (final x in d.extras.entries) {
+      if (!b.containsKey(x.key)) continue;
+      por(x.value.$1.replaceFirst('{}', '{${x.key}}'), (_) => x.value.$2);
+      partes.add(GestureDetector(
+        key: ValueKey('$chave.tirar-${x.key}'),
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _mudar(() => b.remove(x.key)),
+        child: Tooltip(message: 'Tirar', child: Icon(Icons.close, size: 14, color: letra.withValues(alpha: 0.7))),
+      ));
+    }
+    final faltam = [for (final x in d.extras.entries) if (!b.containsKey(x.key)) x];
+    if (faltam.isNotEmpty && chave != 'solto' && !chave.startsWith('paleta-')) {
+      partes.add(_ficha(
+        '$chave.mais',
+        const Icon(Icons.add, size: 15),
+        _tema.neutro(d.categoria),
+        (c) => _escolher(c, [
+          (
+            'Mais parâmetros',
+            [
+              for (final x in faltam)
+                _Item('mais-${x.key}', x.value.$2.tipo == Tipo.marca ? x.value.$2.rotulo : x.value.$1.replaceAll('{}', '…'), Icons.add,
+                    () => _mudar(() => b[x.key] = copiarJson(x.value.$2.padrao)))
+            ]
+          )
+        ]),
+        margem: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+      ));
+    }
     return Wrap(spacing: 6, runSpacing: 5, crossAxisAlignment: WrapCrossAlignment.center, children: partes);
   }
 
@@ -584,7 +861,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             child: Padding(
               key: ValueKey('vazio-$chave'),
               padding: const EdgeInsets.fromLTRB(8, 2, 40, 8),
-              child: Text('Arraste um bloco para cá', style: TextStyle(fontSize: 12, color: Cores.fraco)),
+              child: Text('Arraste um bloco para cá', style: TextStyle(fontSize: 12, color: _tema.textoMesa)),
             ),
           ),
       ]);
@@ -593,17 +870,25 @@ class _EditorBlocosState extends State<EditorBlocos> {
     final d = definicoes[b['t']]!;
     final erro = !solto && _problemas.containsKey(b);
     return Container(
-      constraints: const BoxConstraints(minHeight: 34),
-      padding: const EdgeInsets.fromLTRB(10, 5, 10, 5),
+      padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: corDaCategoria(d.categoria),
-        borderRadius: d.evento ? const BorderRadius.vertical(top: Radius.circular(14), bottom: Radius.circular(8)) : BorderRadius.circular(8),
-        border: Border.all(
-          width: 2,
-          color: erro ? Cores.erro : (!solto && identical(b, _sel) ? Colors.white : Colors.transparent),
+        // A borda de escolha fica por fora, para aparecer em qualquer estilo.
+        color: erro ? Cores.erro : (!solto && identical(b, _sel) ? Cores.acento : Colors.transparent),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Container(
+        padding: const EdgeInsets.only(left: 5),
+        decoration: BoxDecoration(color: _tema.cor(d.categoria), borderRadius: BorderRadius.circular(8)),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 34),
+          padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+          decoration: BoxDecoration(
+            color: _tema.fundo(d.categoria),
+            borderRadius: const BorderRadius.horizontal(left: Radius.circular(2), right: Radius.circular(8)),
+          ),
+          child: filho,
         ),
       ),
-      child: filho,
     );
   }
 
@@ -623,7 +908,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
   Widget _bloco(Bloco b, List<dynamic> pai, int i, String chave) {
     final d = definicoes[b['t']]!;
     final corpo = b['corpo'];
-    final cor = corDaCategoria(d.categoria);
+    final cor = _tema.cor(d.categoria);
     final erro = _problemas[b];
     final cabeca = GestureDetector(
       key: ValueKey(chave),
@@ -637,7 +922,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     Widget lado(Widget filho) => Container(
           margin: const EdgeInsets.only(left: 6),
           padding: const EdgeInsets.only(left: 8),
-          decoration: BoxDecoration(border: Border(left: BorderSide(color: cor, width: 6))),
+          decoration: BoxDecoration(border: Border(left: BorderSide(color: cor, width: _tema.estilo == EstiloBlocos.colorido ? 6 : 3))),
           child: filho,
         );
     Widget rodape(String texto, VoidCallback? acao, String k) => GestureDetector(
@@ -645,8 +930,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
           onTap: acao,
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(6)),
-            child: Text(texto, style: const TextStyle(fontSize: 12, color: Colors.white)),
+            decoration: BoxDecoration(color: _tema.fundo(d.categoria), borderRadius: BorderRadius.circular(6), border: Border.all(color: cor, width: 1.5)),
+            child: Text(texto, style: TextStyle(fontSize: 12, color: _tema.letra(d.categoria))),
           ),
         );
     final cabe = _alvo(
@@ -685,17 +970,208 @@ class _EditorBlocosState extends State<EditorBlocos> {
     return _arrastavel(b, tudo);
   }
 
+  // ---------- paleta ----------
+
+  /// As pílulas de um tipo: (id, nome, valor).
+  List<(String, String, Object)> _pilulas(Cabe t) => switch (t) {
+        Cabe.numero => [
+            ('numero', '10', 10),
+            for (final o in operacoes.entries.take(4)) ('conta${o.key}', '… ${o.value} …', {'v': 'conta', 'op': o.key, 'a': 1, 'b': 1}),
+            ('sorteio', 'sorteio', {'v': 'sorteio', 'a': 1, 'b': 10}),
+            for (final a in atributos.entries)
+              if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
+            ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
+            ('tamanho', 'itens na lista', {'v': 'lista_tam', 'n': ''}),
+            ('arredondar', 'arredondar', {'v': 'fun', 'f': 'round', 'a': 0}),
+            ('toque-x', 'x do toque', {'v': 'toque', 'q': 'x'}),
+            ('toque-y', 'y do toque', {'v': 'toque', 'q': 'y'}),
+            ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
+            ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
+          ],
+        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0})],
+        Cabe.logico => [
+            ('verdadeiro', 'verdadeiro', true),
+            ('falso', 'falso', false),
+            ('comparar', '… maior que …', {'v': 'cmp', 'op': '>', 'a': 0, 'b': 0}),
+            ('igual', '… igual a …', {'v': 'cmp', 'op': '==', 'a': 0, 'b': 0}),
+            ('e', '… e …', {'v': 'e_ou', 'op': 'and', 'a': true, 'b': true}),
+            ('ou', '… ou …', {'v': 'e_ou', 'op': 'or', 'a': true, 'b': true}),
+            ('nao', 'não …', {'v': 'nao', 'a': true}),
+            ('existe', '… existe', {'v': 'existe', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('tem', 'a lista tem …', {'v': 'lista_tem', 'n': '', 'a': 'chave'}),
+            ('tecla', 'tecla … apertada', {'v': 'tecla', 'k': 'espaco'}),
+            ('tela', 'tela apertada', {'v': 'tela'}),
+            ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
+          ],
+        Cabe.objeto => [
+            ('eu', 'este objeto', {'o': 'eu'}),
+            ('outro', 'o que encostou', {'o': 'outro'}),
+            ('perto', 'o mais perto', {'o': 'perto', 'f': '', 'd': null}),
+            ('sorteado', 'um qualquer', {'o': 'sorteado', 'f': ''}),
+            ('cada', 'objeto da vez', {'o': 'cada'}),
+            for (final o in _ondeVar.keys)
+              for (final n in usados(_blocos, 'guarda:$o')) ('guarda-$o-$n', n, {'o': 'var', 'onde': o, 'n': n}),
+            for (final n in widget.nomes('objeto').toSet().take(12)) ('objeto-$n', n, {'o': 'nome', 'n': n}),
+          ],
+        Cabe.variavel => [
+            for (final o in _ondeVar.keys)
+              for (final n in {if (o == 'jogo') ...widget.nomes('variavel'), ...usados(_blocos, o)}) ('var-$o-$n', n, {'v': 'var', 'onde': o, 'n': n}),
+            ('item', 'item atual', {'v': 'item'}),
+            ('item-n', 'item … da lista', {'v': 'lista_item', 'n': '', 'i': 1}),
+            ('param', 'valor recebido', {'v': 'param'}),
+          ],
+        _ => [
+            for (final n in {...widget.nomes('lista'), ...usados(_blocos, 'lista')}) ('lista-$n', n, {'v': 'lista', 'n': n}),
+          ],
+      };
+
+  Widget _pilulaDaPaleta(Cabe tipo, (String, String, Object) p) {
+    final cor = _tema.corPilula(tipo);
+    Widget corpo(bool viva) => Container(
+          constraints: const BoxConstraints(minHeight: 26),
+          padding: EdgeInsets.symmetric(horizontal: tipo == Cabe.logico ? 13 : 10, vertical: 4),
+          decoration: formaDaPilula(tipo, cor),
+          foregroundDecoration: viva ? BoxDecoration(borderRadius: BorderRadius.circular(9), border: Border.all(color: Cores.texto, width: 2)) : null,
+          child: Text(p.$2, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: letraSobre(cor))),
+        );
+    final escolhida = _armada != null && _armada.toString() == p.$3.toString();
+    return _levavel(
+      _Pilula(p.$3),
+      MouseRegion(
+        cursor: SystemMouseCursors.grab,
+        child: GestureDetector(key: ValueKey('pilula-${p.$1}'), onTap: () => _armar(escolhida ? null : p.$3), child: corpo(escolhida)),
+      ),
+      () => corpo(false),
+    );
+  }
+
+  Widget _painelPilulas(String busca) {
+    final achadas = [
+      if (busca.isEmpty)
+        for (final p in _pilulas(_tipo)) (_tipo, p)
+      else
+        for (final t in coresDasPilulas.keys)
+          for (final p in _pilulas(t))
+            if (p.$2.toLowerCase().contains(busca)) (t, p),
+    ];
+    if (busca.isNotEmpty && achadas.isEmpty) return const SizedBox();
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(8)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (busca.isEmpty) ...[
+          Wrap(spacing: 4, runSpacing: 4, children: [
+            for (final t in coresDasPilulas.entries)
+              GestureDetector(
+                key: ValueKey('tipo-${t.key.name}'),
+                behavior: HitTestBehavior.opaque,
+                onTap: () => setState(() => _tipo = t.key),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                  decoration: BoxDecoration(color: t.key == _tipo ? Cores.sobre : Colors.transparent, borderRadius: BorderRadius.circular(6)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 14, height: 10, decoration: formaDaPilula(t.key == Cabe.logico ? Cabe.texto : t.key, _tema.corPilula(t.key))),
+                    const SizedBox(width: 5),
+                    Text(t.value.$1, style: TextStyle(fontSize: 12, color: t.key == _tipo ? Cores.texto : Cores.fraco)),
+                  ]),
+                ),
+              ),
+          ]),
+          const SizedBox(height: 8),
+        ],
+        Wrap(spacing: 5, runSpacing: 5, children: [for (final (t, p) in achadas) _pilulaDaPaleta(t, p)]),
+        if (achadas.isEmpty)
+          Text('Nenhuma lista ainda. Ponha um bloco de Listas e escreva um nome.', style: TextStyle(fontSize: 12, color: Cores.fraco)),
+        if (_armada != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('Toque num encaixe aceso, ou arraste.', style: TextStyle(fontSize: 11.5, color: Cores.acento)),
+          ),
+      ]),
+    );
+  }
+
+  /// Os quatro blocos que este script mais usa.
+  List<String> _maisUsados() {
+    final n = <String, int>{};
+    void ver(List<dynamic> l) {
+      for (final b in l) {
+        final t = '${b['t']}';
+        if (!definicoes[t]!.evento) n[t] = (n[t] ?? 0) + 1;
+        for (final k in const ['corpo', 'senao']) {
+          if (b[k] is List) ver(b[k] as List);
+        }
+      }
+    }
+
+    ver(_blocos);
+    final l = n.keys.toList()..sort((a, b) => n[b]!.compareTo(n[a]!));
+    return {...l, 'se', 'esperar', 'mudar', 'falar'}.take(4).toList();
+  }
+
+  Widget _blocoDaPaleta(String tipo, {String chave = 'paleta'}) => Padding(
+        padding: const EdgeInsets.only(bottom: 5),
+        child: Align(
+          alignment: Alignment.centerLeft,
+          child: Builder(builder: (_) {
+            final b = novoBloco(tipo);
+            return _arrastavel(
+              b,
+              MouseRegion(
+                cursor: SystemMouseCursors.grab,
+                child: GestureDetector(
+                  key: ValueKey('$chave-$tipo'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _juntar(tipo),
+                  child: _caixa(b, IgnorePointer(child: _frase(b, 'paleta-$tipo')), solto: true),
+                ),
+              ),
+              novo: () => novoBloco(tipo),
+            );
+          }),
+        ),
+      );
+
+  Widget _secao(String id, String nome, Color? cor, List<Widget> Function() dentro, {IconData? icone}) {
+    final aberta = _cat == id;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      InkWell(
+        key: ValueKey('cat-$id'),
+        hoverColor: Cores.sobre,
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => setState(() => _cat = aberta ? '' : id),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 7),
+          child: Row(children: [
+            if (icone != null)
+              Icon(icone, size: 15, color: Cores.fraco)
+            else
+              Container(width: 5, height: 16, decoration: BoxDecoration(color: cor, borderRadius: BorderRadius.circular(2))),
+            const SizedBox(width: 9),
+            Expanded(child: Text(nome, style: TextStyle(fontSize: 13, fontWeight: aberta ? FontWeight.w700 : FontWeight.w500))),
+            Icon(aberta ? Icons.expand_less : Icons.expand_more, size: 17, color: Cores.fraco),
+          ]),
+        ),
+      ),
+      if (aberta) Padding(padding: const EdgeInsets.fromLTRB(4, 3, 0, 8), child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: dentro())),
+    ]);
+  }
+
   Widget _paleta() {
     final t = _busca.trim().toLowerCase();
-    bool serve(MapEntry<String, Definicao> e) => t.isEmpty
-        ? e.value.categoria == _cat
-        : '${e.value.frase.replaceAll(RegExp(r'\{\w+\}'), '')} ${categorias[e.value.categoria]!.$1}'.toLowerCase().contains(t);
-    final l = definicoes.entries.where(serve).toList();
+    bool serve(MapEntry<String, Definicao> e) => [
+          e.value.frase,
+          for (final x in e.value.extras.values) x.$1,
+          for (final c in e.value.campos.values) ...c.opcoes.values,
+          categorias[e.value.categoria]!.$1,
+        ].join(' ').replaceAll(RegExp(r'\{\w*\}'), '').toLowerCase().contains(t);
+    final achados = t.isEmpty ? const <String>[] : [for (final e in definicoes.entries) if (serve(e)) e.key];
     return DragTarget<Bloco>(
       onWillAcceptWithDetails: (d) => _naMesa(d.data),
       onAcceptWithDetails: (d) => _apagar(d.data),
       builder: (_, cand, __) => Container(
-        width: 270,
+        width: 290,
         decoration: BoxDecoration(color: Cores.painel, border: Border(right: BorderSide(color: Cores.linha))),
         child: Stack(children: [
           Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -705,63 +1181,47 @@ class _EditorBlocosState extends State<EditorBlocos> {
                 key: const ValueKey('busca-bloco'),
                 style: const TextStyle(fontSize: 13),
                 decoration: decoracaoCampo().copyWith(
-                  hintText: 'Procurar bloco',
+                  hintText: 'Procurar bloco ou pílula',
                   prefixIcon: Icon(Icons.search, size: 17, color: Cores.fraco),
                   prefixIconConstraints: const BoxConstraints(minWidth: 32),
                 ),
                 onChanged: (x) => setState(() => _busca = x),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Wrap(spacing: 4, runSpacing: 4, children: [
-                for (final c in categorias.entries)
-                  GestureDetector(
-                    key: ValueKey('cat-${c.key}'),
-                    onTap: () => setState(() {
-                      _cat = c.key;
-                      _busca = '';
-                    }),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: t.isEmpty && c.key == _cat ? Color(c.value.$2) : Cores.campo,
-                        borderRadius: BorderRadius.circular(6),
-                        border: Border.all(color: Color(c.value.$2), width: 1.5),
-                      ),
-                      child: Text(c.value.$1, style: TextStyle(fontSize: 12, color: t.isEmpty && c.key == _cat ? Colors.white : Cores.texto)),
-                    ),
-                  ),
-              ]),
-            ),
-            Divider(height: 1, color: Cores.linha),
             Expanded(
-              child: ListView(padding: const EdgeInsets.all(8), children: [
-                if (l.isEmpty) Text('Nenhum bloco com esse nome.', style: TextStyle(fontSize: 12, color: Cores.fraco)),
-                for (final e in l)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 7),
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: Builder(builder: (_) {
-                        final b = novoBloco(e.key);
-                        return _arrastavel(
-                          b,
-                          MouseRegion(
-                            cursor: SystemMouseCursors.grab,
-                            child: GestureDetector(
-                              key: ValueKey('paleta-${e.key}'),
-                              behavior: HitTestBehavior.opaque,
-                              onTap: () => _juntar(e.key),
-                              child: _caixa(b, IgnorePointer(child: _frase(b, 'paleta-${e.key}')), solto: true),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  _painelPilulas(t),
+                  const SizedBox(height: 8),
+                  if (t.isEmpty) ...[
+                    _secao('usados', 'Mais usados', null, () => [for (final x in _maisUsados()) _blocoDaPaleta(x, chave: 'usado')], icone: Icons.star_outline),
+                    _secao('prontos', 'Scripts prontos', null, icone: Icons.auto_awesome_mosaic_outlined, () => [
+                          for (final p in prontos.entries)
+                            InkWell(
+                              key: ValueKey('pronto-${p.key}'),
+                              hoverColor: Cores.sobre,
+                              borderRadius: BorderRadius.circular(6),
+                              onTap: () => _juntarPronto(p.value.$2()),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 7),
+                                child: Row(children: [
+                                  Icon(Icons.add, size: 15, color: Cores.fraco),
+                                  const SizedBox(width: 8),
+                                  Expanded(child: Text(p.value.$1, style: const TextStyle(fontSize: 12.5))),
+                                ]),
+                              ),
                             ),
-                          ),
-                          novo: () => novoBloco(e.key),
-                        );
-                      }),
-                    ),
-                  ),
-              ]),
+                        ]),
+                    for (final c in categorias.entries)
+                      _secao(c.key, c.value.$1, _tema.cor(c.key),
+                          () => [for (final e in definicoes.entries) if (e.value.categoria == c.key) _blocoDaPaleta(e.key)]),
+                  ] else ...[
+                    if (achados.isEmpty) Text('Nenhum bloco com esse nome.', style: TextStyle(fontSize: 12, color: Cores.fraco)),
+                    for (final x in achados) _blocoDaPaleta(x),
+                  ],
+                ]),
+              ),
             ),
           ]),
           if (cand.isNotEmpty)
@@ -807,8 +1267,13 @@ class _EditorBlocosState extends State<EditorBlocos> {
           color: Cores.painel,
           icon: Icon(Icons.more_horiz, size: 18, color: Cores.texto),
           padding: EdgeInsets.zero,
-          onSelected: (x) => x == 'ver' ? _verLua() : _exportar(),
+          onSelected: (x) => switch (x) {
+            'ver' => _verLua(),
+            'exportar' => _exportar(),
+            _ => showDialog<void>(context: context, builder: (_) => const DialogoBlocos()),
+          },
           itemBuilder: (_) => const [
+            PopupMenuItem(value: 'aparencia', height: 36, child: Text('Aparência dos blocos…', style: TextStyle(fontSize: 13))),
             PopupMenuItem(value: 'ver', height: 36, child: Text('Ver em Lua', style: TextStyle(fontSize: 13))),
             PopupMenuItem(value: 'exportar', height: 36, child: Text('Exportar para Lua…', style: TextStyle(fontSize: 13))),
           ],
@@ -870,7 +1335,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
         autofocus: true,
         onKeyEvent: _tecla,
         child: Material(
-          color: Cores.viewport,
+          color: _tema.mesa,
           child: Column(children: [
             _barra(),
             Expanded(
@@ -884,6 +1349,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
                       behavior: HitTestBehavior.opaque,
                       onTap: () {
                         _foco.requestFocus();
+                        if (_armada != null) _armar(null);
                         if (_sel != null) setState(() => _sel = null);
                       },
                       child: SizedBox.expand(
@@ -891,7 +1357,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
                           controller: _rolagem,
                           padding: const EdgeInsets.fromLTRB(18, 14, 18, 120),
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                            if (_blocos.isEmpty) Text('Comece por um bloco verde, em Quando.', style: TextStyle(fontSize: 13, color: Cores.fraco)),
+                            if (_blocos.isEmpty) Text('Comece por um bloco de Quando, ou por um script pronto.', style: TextStyle(fontSize: 13, color: _tema.textoMesa)),
                             for (var i = 0; i < _blocos.length; i++)
                               Padding(padding: const EdgeInsets.only(bottom: 16), child: _bloco(_blocos[i], _blocos, i, 'b$i')),
                           ]),
@@ -1027,7 +1493,10 @@ class _JanelinhaState extends State<_Janelinha> {
 }
 
 class _DialogoVariavel extends StatefulWidget {
-  const _DialogoVariavel();
+  const _DialogoVariavel({this.objeto = false});
+
+  /// Guarda um objeto do mapa, e não um número ou texto.
+  final bool objeto;
   @override
   State<_DialogoVariavel> createState() => _DialogoVariavelState();
 }
@@ -1035,6 +1504,11 @@ class _DialogoVariavel extends StatefulWidget {
 class _DialogoVariavelState extends State<_DialogoVariavel> {
   final TextEditingController _c = TextEditingController();
   String _onde = 'jogo';
+  static const _ajudaObjeto = {
+    'jogo': 'Todos os scripts veem o mesmo objeto. Esvazia ao trocar de cena.',
+    'objeto': 'Cada cópia guarda o seu. Ex.: o alvo de cada inimigo.',
+    'local': 'Só enquanto este evento roda. Ex.: a cópia que acabou de nascer.',
+  };
   static const _ajuda = {
     'jogo': 'Todos os scripts e a interface veem. Ex.: pontos.',
     'objeto': 'Cada cópia do objeto tem a sua. Ex.: vida do inimigo.',
@@ -1060,7 +1534,7 @@ class _DialogoVariavelState extends State<_DialogoVariavel> {
           width: 380,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const Text('Nova variável', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            Text(widget.objeto ? 'Nova variável de objeto' : 'Nova variável', style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
             const SizedBox(height: 10),
             TextField(
               key: const ValueKey('nome-variavel'),
@@ -1076,7 +1550,7 @@ class _DialogoVariavelState extends State<_DialogoVariavel> {
                 Botao(o.value, key: ValueKey('onde-${o.key}'), ativo: _onde == o.key, onPressed: () => setState(() => _onde = o.key)),
             ]),
             const SizedBox(height: 6),
-            Text(_ajuda[_onde]!, style: TextStyle(fontSize: 12, color: Cores.fraco)),
+            Text(widget.objeto ? _ajudaObjeto[_onde]! : _ajuda[_onde]!, style: TextStyle(fontSize: 12, color: Cores.fraco)),
             const SizedBox(height: 14),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
