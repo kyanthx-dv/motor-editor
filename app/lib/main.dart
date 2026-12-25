@@ -458,7 +458,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Pai, os ciclos e a posição é o `editor-core`.
   List<({int i, int nivel, String? pasta})> linhas = [];
   /// Busca da hierarquia (`null` = fechada) e seções recolhidas do inspetor.
-  String? busca;
+  String busca = '';
   List<int> pais = [];
   /// Fundo da cena, textos do mapa por objeto e as variáveis que aparecem neles.
   Object? camadas;
@@ -549,6 +549,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Ícone de cada objeto na hierarquia, pelo que ele tem.
   final Map<int, IconData> icones = {};
+
+  /// Script de cada objeto (nome do arquivo, sem a pasta).
+  final Map<int, String> scriptsDe = {};
 
   String? get _arquivoArrumacao => widget.arquivoTema == null
       ? null
@@ -694,6 +697,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   void _lerIcones() {
     icones.clear();
+    scriptsDe.clear();
     final q = quadro;
     if (q == null) return;
     for (var i = 0; i < q.n; i++) {
@@ -704,6 +708,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       } on ErroEditor {
         c = <String, dynamic>{};
       }
+      final script = _arquivoDoScript(c['Script']);
+      if (script != null) scriptsDe[id] = script;
       final etiquetas = c['Etiquetas'];
       final body = c['Body'];
       icones[id] = (etiquetas is List && etiquetas.contains('jogador'))
@@ -1446,18 +1452,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (!ed.projetoAtivo) return const [];
     final arq = _arquivoDoScript(_componentesDe(s)['Script']);
     final outros = [for (final n in _scriptsDoProjeto()) if (n != arq) n];
-    final trocar = BotaoIcone(Icons.swap_horiz,
-        key: const ValueKey('trocar-script'), dica: 'Usar outro script', onPressed: habil && outros.isNotEmpty ? () => _usarScript(s, outros) : null);
     return [
       _secao('Script', 'blocos lua código'),
       if (arq != null)
-        LinhaScript(nome: arq, aoAbrir: () => _abrirScript(arq), acoes: [
-          trocar,
-          BotaoIcone(Icons.close,
-              key: const ValueKey('tirar-script'),
-              dica: 'Tirar do objeto (o arquivo continua no projeto)',
-              onPressed: habil ? () => _tentar(() => ed.removerComponente(s, 'Script'), nomesTambem: true) : null),
-        ])
+        ...[
+          LinhaScript(nome: arq, aoAbrir: () => _abrirScript(arq)),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            Botao('Trocar…', key: const ValueKey('trocar-script'), dica: 'Usar outro script do projeto', onPressed: habil && outros.isNotEmpty ? () => _usarScript(s, outros) : null),
+            Botao('Remover do objeto', key: const ValueKey('tirar-script'), dica: 'O arquivo continua no projeto', onPressed: habil ? () => _tirarScript(s) : null),
+          ]),
+        ]
       else ...[
         BotoesProgramar(aoEscolher: habil ? (blocos) => _programarObjeto(s, nome, blocos) : null),
         if (outros.isNotEmpty)
@@ -1471,6 +1475,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ],
     ];
   }
+
+  void _tirarScript(int s) => _tentar(() => ed.removerComponente(s, 'Script'),
+      ok: 'Script removido do objeto. O arquivo continua no projeto.', nomesTambem: true);
 
   /// Liga o arquivo ao objeto (que precisa ter velocidade para o script poder movê-lo).
   void _porScript(int s, String arquivo) => _grupo(() {
@@ -1515,20 +1522,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   final Map<String, String> _textosLidos = {};
 
+  String _textoDoScript(String n) => _textosLidos.putIfAbsent('${ed.projetoTexto(1)}/$n', () {
+        try {
+          return ed.lerScript(n);
+        } on ErroEditor {
+          return '';
+        }
+      });
+
   /// Scripts desta cena que ouvem ou mudam o elemento [id].
   List<String> _scriptsDoElemento(String id) {
     final e = RegExp.escape(id);
     final usa = RegExp('(?:quando\\(\\s*["\']botao["\']\\s*,|mudar_ui\\()\\s*["\']$e["\']');
     return [
       for (final n in _scriptsDaCena())
-        if (usa.hasMatch(abertos.where((a) => a.nome == n).firstOrNull?.controle.text ??
-            _textosLidos.putIfAbsent('${ed.projetoTexto(1)}/$n', () {
-              try {
-                return ed.lerScript(n);
-              } on ErroEditor {
-                return '';
-              }
-            })))
+        if (usa.hasMatch(abertos.where((a) => a.nome == n).firstOrNull?.controle.text ?? _textoDoScript(n)))
           n
     ];
   }
@@ -1817,6 +1825,176 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     } on ErroEditor {
       return const [];
     }
+  }
+
+  List<String> _listaArquivos() {
+    try {
+      return ed.projetoAtivo ? ed.arquivos() : const [];
+    } on ErroEditor {
+      return const [];
+    }
+  }
+
+  /// Se o script foi feito em blocos (o painel é redesenhado o tempo todo: o texto fica guardado).
+  bool _deBlocos(String nome) {
+    if (!ehLua(nome)) return false;
+    final aberto = abertos.where((a) => a.nome == nome).firstOrNull;
+    return aberto != null ? aberto.blocos != null : ehDeBlocos(_textoDoScript(nome));
+  }
+
+  Future<void> _menuNovoScript(Offset pos) async {
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu('blocos', 'Em blocos', ativo: !previa, icone: Icons.extension_outlined),
+      _ItemMenu('lua', 'Em Lua', ativo: !previa, icone: Icons.code),
+      _ItemMenu('importar', 'Importar um arquivo…', ativo: !previa, icone: Icons.upload_file),
+    ]);
+    if (r == null || !mounted) return;
+    r == 'importar' ? await _importarArquivo('scripts', const ['luau', 'rhai']) : await _novoScript(blocos: r == 'blocos');
+  }
+
+  Future<void> _importarImagem() async {
+    final arq = await escolherPng();
+    if (arq != null && mounted) _tentar(() => ed.importarAsset(arq), ok: 'Imagem importada.');
+  }
+
+  /// O que dá para fazer com um arquivo de `assets/` ([a] = `sprites/nave.png`).
+  Future<void> _menuArquivo(String a, Offset pos) async {
+    final nome = a.split('/').last, script = a.startsWith('scripts/'), imagem = a.endsWith('.png');
+    final noObjeto = sel != null && !modoUI && !previa;
+    final naCena = script && _scriptsDaCena().contains(nome);
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu.secao(nome),
+      if (script) ...[
+        const _ItemMenu('abrir', 'Abrir', icone: Icons.open_in_new),
+        _ItemMenu('cena', naCena ? 'Parar de rodar nesta cena' : 'Rodar nesta cena, sem objeto', ativo: !previa, icone: Icons.movie_filter_outlined),
+        _ItemMenu('por', 'Pôr no objeto escolhido', ativo: noObjeto, icone: Icons.add_link),
+      ],
+      if (imagem) ...[
+        const _ItemMenu('ver', 'Ver', icone: Icons.zoom_in),
+        _ItemMenu('por', 'Pôr no objeto escolhido', ativo: noObjeto, icone: Icons.add_link),
+      ],
+      const _ItemMenu('uso', 'Onde é usado', icone: Icons.travel_explore),
+      _ItemMenu('nome', 'Renomear…', ativo: !previa, icone: Icons.edit_outlined),
+      _ItemMenu('apagar', 'Apagar…', ativo: !previa, icone: Icons.delete_outline),
+    ]);
+    if (r == null || !mounted) return;
+    switch (r) {
+      case 'abrir':
+        _abrirScript(nome);
+      case 'cena':
+        _ligarNaCena(nome);
+      case 'ver':
+        await _verImagem(a);
+      case 'por':
+        final s = sel;
+        if (s != null) script ? _porScript(s, nome) : _tentar(() => ed.spriteDefinir(s, a), nomesTambem: true);
+      case 'uso':
+        final l = _quemUsa(a);
+        if (l != null) _msg(l.isEmpty ? '$nome não é usado em lugar nenhum.' : '$nome é usado em: ${l.join(', ')}');
+      case 'nome':
+        await _renomearArquivo(a);
+      case 'apagar':
+        await _apagarArquivo(a);
+    }
+  }
+
+  List<String>? _quemUsa(String a) {
+    try {
+      return ed.quemUsa(a);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return null;
+    }
+  }
+
+  /// Renomear e apagar mexem em outras cenas e scripts no disco. Antes, grava o que está aberto; depois, relê os scripts e
+  /// grava a cena, para nada no disco apontar para um arquivo que sumiu.
+  Future<bool> _mexerEmArquivo(String a, String acao, String Function() f) async {
+    if (ed.alterado || abertos.any((x) => x.alterado)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => _DialogoConfirmar(titulo: 'SALVAR ANTES', texto: 'Para $acao, a cena e os scripts abertos precisam ser salvos.', rotuloOk: 'Salvar e continuar'),
+      );
+      if (ok != true || !mounted) return false;
+      if (!_gravarScripts()) return false;
+      await _salvarCena();
+      if (!mounted || ed.alterado) return false;
+    }
+    final String fim;
+    try {
+      fim = f();
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+      return false;
+    }
+    if (ed.alterado) await _salvarCena();
+    if (!mounted) return false;
+    final velhos = <ScriptAberto>[];
+    setState(() {
+      _textosLidos.clear();
+      for (var i = abertos.length - 1; i >= 0; i--) {
+        final x = abertos[i];
+        final era = 'scripts/${x.nome}' == a;
+        final nome = era ? fim.split('/').last : x.nome;
+        if (!era) {
+          // Só relê os que o núcleo mudou: os outros ficam com o desfazer deles.
+          try {
+            if (ed.lerScript(x.nome) == x.controle.text) continue;
+          } on ErroEditor {
+            continue;
+          }
+        }
+        velhos.add(x);
+        abertos.removeAt(i);
+        if (era && fim.isEmpty) {
+          if (aba == x.nome) aba = null;
+          continue;
+        }
+        if (aba == x.nome) aba = nome;
+        try {
+          abertos.insert(i, ScriptAberto(nome, ed.lerScript(nome)));
+        } on ErroEditor {
+          if (aba == nome) aba = null;
+        }
+      }
+    });
+    // os campos somem neste quadro; só depois os controladores podem ser liberados
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final x in velhos) {
+        x.controle.dispose();
+      }
+    });
+    _atualizar(nomesTambem: true);
+    return true;
+  }
+
+  Future<void> _renomearArquivo(String a) async {
+    final arquivo = a.split('/').last, ponto = arquivo.lastIndexOf('.');
+    final atual = arquivo.substring(0, ponto);
+    final novo = await _pedirNome('Renomear $arquivo', atual, dica: 'nome', nota: 'Quem usa este arquivo passa a usar o nome novo.');
+    if (novo == null || novo == atual || !mounted) return;
+    if (await _mexerEmArquivo(a, 'renomear $arquivo', () => ed.arquivoRenomear(a, novo))) _msg('Renomeado: $novo${arquivo.substring(ponto)}');
+  }
+
+  Future<void> _apagarArquivo(String a) async {
+    final l = _quemUsa(a);
+    if (l == null) return;
+    final nome = a.split('/').last;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DialogoConfirmar(
+        titulo: 'APAGAR ARQUIVO',
+        texto: '${l.isEmpty ? 'Nada usa “$nome”.' : '“$nome” é usado em: ${l.join(', ')}. Vai deixar de ser.'}\n'
+            'O arquivo vai para a pasta .lixeira do projeto.',
+        rotuloOk: 'Apagar',
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final feito = await _mexerEmArquivo(a, 'apagar $nome', () {
+      ed.arquivoExcluir(a);
+      return '';
+    });
+    if (feito) _msg('Apagado: $nome');
   }
 
   void _abrirScript(String nome) {
@@ -2172,7 +2350,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final script = _arquivoDoScript(_objetoJson(ed.componentesJson(id))['Script']);
     final r = await _menuContexto<String>(pos, [
       _ItemMenu.secao(_nomeDe(id)),
-      if (script != null) _ItemMenu('script', 'Abrir script', icone: Icons.code),
+      if (script != null) ...[
+        _ItemMenu('script', 'Abrir o script', icone: Icons.code),
+        const _ItemMenu('sem-script', 'Remover o script', icone: Icons.code_off),
+      ],
       _ItemMenu('novo', 'Adicionar filho…', icone: Icons.add),
       _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
       _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
@@ -2187,6 +2368,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     switch (r) {
       case 'script':
         _abrirScript(script!);
+      case 'sem-script':
+        _tirarScript(id);
       case 'novo':
         await _criarObjeto(pai: id);
       case 'nome':
@@ -3557,23 +3740,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Cenas do projeto: um arquivo por cena em `cenas/`. Clique escolhe, duplo clique abre; ações em ⋯ ou no botão direito.
-  Widget _painelCenas() => Column(mainAxisSize: MainAxisSize.min, children: [
-        TituloPainel(
-          'Cenas',
-          direita: Row(mainAxisSize: MainAxisSize.min, children: [
-            _icone('cena-nova', Icons.add, previa ? null : _cenaNova),
-            const SizedBox(width: 6),
-            Builder(
-              builder: (c) => _icone('cena-acoes', Icons.more_horiz, () {
-                final caixa = c.findRenderObject()! as RenderBox;
-                _menuCena(_local(caixa.localToGlobal(Offset(0, caixa.size.height))));
-              }),
-            ),
-          ]),
-        ),
-        for (final x in cenas) _linhaCena(x),
-      ]);
-
   Future<void> _irParaCena(String nome) async {
     if (aba != null) setState(() => aba = null);
     await _cenaAbrir(nome);
@@ -3601,7 +3767,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         child: Container(
           height: 28,
           color: s ? Cores.selecao : Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          padding: const EdgeInsets.only(left: 26, right: 4),
           child: Row(children: [
             Icon(Icons.movie_filter_outlined, size: 15, color: x.aberta ? Cores.acento : Cores.fraco),
             const SizedBox(width: 8),
@@ -3611,21 +3777,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   style: TextStyle(fontSize: 12.5, color: x.aberta ? Cores.acento : Cores.texto)),
             ),
             if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
+            Builder(
+              builder: (c) => BotaoIcone(Icons.more_horiz,
+                  key: ValueKey('menu-cena-${x.nome}'), dica: 'Mais', cor: Cores.fraco, onPressed: () => _menuCena(_embaixoDe(c))),
+            ),
           ]),
         ),
       ),
     );
   }
 
-  Widget _icone(String chave, IconData icone, VoidCallback? aoTocar) => GestureDetector(
-        key: ValueKey(chave),
-        behavior: HitTestBehavior.opaque,
-        onTap: aoTocar,
-        child: MouseRegion(
-          cursor: aoTocar == null ? SystemMouseCursors.basic : SystemMouseCursors.click,
-          child: Icon(icone, size: 15, color: aoTocar == null ? Cores.fraco : Cores.acento),
-        ),
-      );
+  Offset _embaixoDe(BuildContext c) {
+    final caixa = c.findRenderObject()! as RenderBox;
+    return _local(caixa.localToGlobal(Offset(0, caixa.size.height)));
+  }
 
   Future<void> _menuCena(Offset pos) async {
     final c = cenas.where((x) => x.nome == cenaSel).firstOrNull;
@@ -3675,8 +3840,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           )
         else
           const SizedBox(width: 18),
-        Icon(icones[id] ?? Icons.crop_square, size: 15, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i))),
-        const SizedBox(width: 8),
+        SizedBox(width: 18, height: 18, child: Center(child: _figura(q, i))),
+        const SizedBox(width: 7),
         Expanded(
           child: Text(nome,
               overflow: TextOverflow.ellipsis,
@@ -3684,7 +3849,22 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ),
         if (filhosDiretos > 0 && recolhidos.contains(id))
           Text('+$filhosDiretos', style: mono(10, Cores.fraco)),
-        if (!previa && (filhosDiretos > 0 || travados.contains(id)))
+        if (!previa && scriptsDe[id] != null)
+          Tooltip(
+            message: 'Abrir ${scriptsDe[id]}',
+            waitDuration: const Duration(milliseconds: 400),
+            // no toque, pelo mesmo motivo do cadeado
+            child: Listener(
+              key: ValueKey('script-de-$id'),
+              behavior: HitTestBehavior.opaque,
+              onPointerUp: (_) => _abrirScript(scriptsDe[id]!),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Icon(Icons.code, size: 15, color: s ? Cores.acento : Cores.fraco),
+              ),
+            ),
+          ),
+        if (!previa && (filhosDiretos > 0 && s || travados.contains(id)))
           Tooltip(
             message: travados.contains(id)
                 ? 'Trancado: só se escolhe por esta lista'
@@ -3749,17 +3929,37 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     );
   }
 
+  /// A imagem do objeto em pequeno; sem imagem, o ícone do que ele é, na cor dele.
+  Widget _figura(Quadro q, int i) {
+    final id = q.id(i), sp = sprites[id], img = sp == null ? null : imagens[sp.arquivo];
+    if (img == null) return Icon(icones[id] ?? Icons.crop_square, size: 15, color: Color.fromARGB(255, q.r(i), q.g(i), q.b(i)));
+    return CustomPaint(size: const Size(18, 18), painter: _PintorFigura(img, sp!.quadro));
+  }
+
+  Future<void> _menuObjetos(Offset pos) async {
+    final muitos = decor.length > 20;
+    final r = await _menuContexto<String>(pos, [
+      _ItemMenu('abrir', 'Abrir todos os grupos', ativo: comFilhos.isNotEmpty, icone: Icons.unfold_more),
+      _ItemMenu('fechar', 'Fechar todos os grupos', ativo: comFilhos.isNotEmpty, icone: Icons.unfold_less),
+      if (muitos) _ItemMenu('decoracao', verDecoracao ? 'Esconder a decoração' : 'Mostrar a decoração', icone: Icons.park_outlined),
+    ]);
+    if (r == null || !mounted) return;
+    r == 'decoracao' ? setState(() => verDecoracao = !verDecoracao) : _expandirTudo(r == 'abrir');
+  }
+
   Widget _hierarquia() {
     final q = quadro;
     final n = (previa ? nomes.length : q?.n ?? 0).clamp(0, q?.n ?? 0);
     // na prévia a lista é plana (cópia congelada); no documento é a árvore
     var lista = previa ? [for (var i = 0; i < n; i++) (i: i, nivel: 0, pasta: null)] : linhas;
-    final termo = busca?.trim().toLowerCase() ?? '';
+    final termo = busca.trim().toLowerCase();
     if (termo.isNotEmpty && q != null) {
-      // procurando: lista plana com quem tem o termo no nome ou no id (inclusive os de ramos recolhidos)
+      // procurando: lista plana com quem tem o termo no nome, no id ou no script (inclusive os de ramos recolhidos)
       lista = [
         for (var i = 0; i < n; i++)
-          if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) || '${q.id(i)}' == termo) (i: i, nivel: 0, pasta: null)
+          if ((i < nomes.length && nomes[i].toLowerCase().contains(termo)) ||
+              '${q.id(i)}' == termo ||
+              (scriptsDe[q.id(i)]?.toLowerCase().contains(termo) ?? false)) (i: i, nivel: 0, pasta: null)
       ];
     }
     // Muitas árvores e pedras afogam a lista: ficam escondidas até pedir (a busca e a seleção sempre mostram).
@@ -3788,41 +3988,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       color: Cores.painel,
       child: Column(children: [
         TituloPainel(
-          'Hierarquia',
+          'Objetos',
           direita: Row(mainAxisSize: MainAxisSize.min, children: [
-            if (comFilhos.isNotEmpty) ...[
-              _icone('expandir', Icons.unfold_more, previa ? null : () => _expandirTudo(true)),
-              const SizedBox(width: 6),
-              _icone('recolher', Icons.unfold_less, previa ? null : () => _expandirTudo(false)),
-              const SizedBox(width: 10),
-            ],
-            GestureDetector(
-              key: const ValueKey('buscar'),
-              behavior: HitTestBehavior.opaque,
-              onTap: () => setState(() => busca = busca == null ? '' : null),
-              child: Icon(busca == null ? Icons.search : Icons.close, size: 14, color: Cores.acento),
-            ),
-            const SizedBox(width: 10),
             Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: mono(10, Cores.fraco)),
+            const SizedBox(width: 6),
+            BotaoIcone(Icons.add, key: const ValueKey('objeto-novo'), dica: 'Criar objeto', onPressed: previa ? null : () => _criarObjeto()),
+            Builder(
+              builder: (c) => BotaoIcone(Icons.more_horiz,
+                  key: const ValueKey('objetos-mais'), dica: 'Mais', onPressed: previa ? null : () => _menuObjetos(_embaixoDe(c))),
+            ),
           ]),
         ),
-        if (busca != null)
-          Container(
-            height: 26,
-            color: Cores.campo,
-            padding: const EdgeInsets.symmetric(horizontal: 8),
-            alignment: Alignment.centerLeft,
-            child: CallbackShortcuts(
-              bindings: {const SingleActivator(LogicalKeyboardKey.escape): () => setState(() => busca = null)},
-              child: TextField(
-                key: const ValueKey('campo-busca'),
-                autofocus: true,
-                style: mono(11.5),
-                decoration: InputDecoration.collapsed(hintText: 'nome ou id…', hintStyle: mono(11, Cores.fraco)),
-                onChanged: (t) => setState(() => busca = t),
-              ),
-            ),
-          ),
+        CampoProcurar(chave: 'campo-busca', dica: 'Procurar por nome, id ou script', aoMudar: (t) => setState(() => busca = t)),
         if (escondidos > 0)
           GestureDetector(
             key: const ValueKey('ver-decoracao'),
@@ -3842,7 +4019,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: n == 0
               ? Padding(
                   padding: const EdgeInsets.all(10),
-                  child: Text('Cena vazia. Use o botão Objeto da barra.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+                  child: Text('Cena vazia. Crie o primeiro objeto no + aqui em cima.', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
                 )
               : DragTarget<int>(
                   // soltar numa área livre da lista tira do pai
@@ -4143,22 +4320,29 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       );
     }
     return PainelArquivos(
-      cenas: _painelCenas(),
+      cenas: (t) => [for (final x in cenas) if (x.nome.toLowerCase().contains(t)) _linhaCena(x)],
+      quantasCenas: cenas.length,
+      aoNovaCena: previa ? null : _cenaNova,
       scripts: _listaScripts(),
       imagens: _listaImagens(),
+      outros: _listaArquivos(),
       modelos: _modelos(),
       aoPorModelo: _porModelo,
       aoMenuModelo: (n, p) => _menuModelo(n, _local(p)),
-      aoImportarModelo: _importarModelo,
+      aoNovoModelo: _importarModelo,
       scriptAberto: aba,
-      aoNovoScript: _novoScript,
-      aoNovosBlocos: () => _novoScript(blocos: true),
+      deBlocos: _deBlocos,
+      daCena: _scriptsDaCena().toSet(),
+      aoNovoScript: (p) => _menuNovoScript(_local(p)),
       aoAbrirScript: _abrirScript,
       raiz: ed.projetoTexto(1),
       aoVerImagem: _verImagem,
-      aoImportar: _importarArquivo,
-      daCena: _scriptsDaCena().toSet(),
-      aoLigarNaCena: previa ? null : _ligarNaCena,
+      aoNovoArquivo: (t) => switch (t) {
+        TipoArquivo.imagem => _importarImagem(),
+        TipoArquivo.som => _importarArquivo('sons', const ['wav', 'ogg']),
+        TipoArquivo.fonte => _importarArquivo('fontes', const ['ttf', 'otf']),
+      },
+      aoMenu: (a, p) => _menuArquivo(a, _local(p)),
     );
   }
 
@@ -4242,4 +4426,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ),
     );
   }
+}
+
+/// Um quadro da imagem, inteiro e centrado, para as listas.
+class _PintorFigura extends CustomPainter {
+  const _PintorFigura(this.imagem, this.quadro);
+  final ui.Image imagem;
+  final (int, int)? quadro;
+  @override
+  void paint(Canvas c, Size s) {
+    final w = (quadro?.$1 ?? imagem.width).toDouble(), h = (quadro?.$2 ?? imagem.height).toDouble();
+    final k = math.min(s.width / w, s.height / h);
+    c.drawImageRect(imagem, Rect.fromLTWH(0, 0, w, h), Rect.fromCenter(center: s.center(Offset.zero), width: w * k, height: h * k),
+        Paint()..filterQuality = FilterQuality.low);
+  }
+
+  @override
+  bool shouldRepaint(_PintorFigura a) => a.imagem != imagem || a.quadro != quadro;
 }

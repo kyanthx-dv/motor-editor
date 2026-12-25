@@ -290,7 +290,7 @@ impl Projeto {
     // ---------- um arquivo só, para outro projeto ----------
 
     /// Todos os arquivos de `assets/`, como o jogo os escreve (`sprites/a.png`).
-    fn todos_os_assets(&self) -> Vec<String> {
+    pub fn todos_os_assets(&self) -> Vec<String> {
         fn ver(pasta: &Path, antes: &str, nivel: usize, l: &mut Vec<String>) {
             for e in std::fs::read_dir(pasta).into_iter().flatten().flatten() {
                 let Ok(n) = e.file_name().into_string() else {

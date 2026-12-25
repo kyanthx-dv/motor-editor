@@ -80,6 +80,46 @@ void main() {
     expect(find.widgetWithText(Draggable<int>, 'jogador'), findsWidgets);
   });
 
+  testWidgets('arquivos: procurar, renomear acertando quem usa e apagar', (t) async {
+    await abrir(t, 'cima');
+    ed.criarScript('nave.luau', 'e:trocar_sprite("sprites/pinheiro.png")');
+    await tocar(t, 'aba-arquivos');
+    await tocar(t, 'script-nave.luau');
+    await t.enterText(find.byKey(const ValueKey('busca-arquivo')), 'pinh');
+    await t.pumpAndSettle();
+    expect(find.byKey(const ValueKey('script-nave.luau')), findsNothing);
+    Future<void> menu(String chave, String item) async {
+      await t.tap(find.byKey(ValueKey(chave)), buttons: kSecondaryButton);
+      await t.pumpAndSettle();
+      await t.tap(find.text(item));
+      await t.pumpAndSettle();
+    }
+
+    await menu('imagem-sprites/pinheiro.png', 'Renomear…');
+    await t.enterText(find.byType(TextField).last, 'arvore');
+    await t.tap(find.text('OK'));
+    await t.pumpAndSettle();
+    if (find.text('Salvar e continuar').evaluate().isNotEmpty) {
+      await t.tap(find.text('Salvar e continuar'));
+      await t.pumpAndSettle();
+    }
+    expect(ed.arquivos(), allOf(contains('sprites/arvore.png'), isNot(contains('sprites/pinheiro.png'))));
+    expect(ed.cenaJson(), isNot(contains('pinheiro.png')));
+    expect(ed.lerScript('nave.luau'), contains('sprites/arvore.png'));
+    expect(ed.alterado, isFalse, reason: 'o disco e a cena combinam');
+    ed.validar();
+    // O script aberto fecha junto com o arquivo, que vai para a lixeira.
+    await t.enterText(find.byKey(const ValueKey('busca-arquivo')), 'nave');
+    await t.pumpAndSettle();
+    await menu('script-nave.luau', 'Apagar…');
+    await t.tap(find.text('Apagar'));
+    await t.pumpAndSettle();
+    expect(ed.scripts(), isNot(contains('nave.luau')));
+    expect(find.byKey(const ValueKey('fechar-aba-nave.luau')), findsNothing);
+    expect(File('${ed.projetoTexto(1)}/.lixeira/1-scripts-nave.luau').existsSync(), isTrue);
+    await t.pump(const Duration(seconds: 5));
+  });
+
   testWidgets('modelo: guardar, pôr no mapa e atualizar as cópias', (t) async {
     await abrir(t, 'cima');
     await menuDe(t, 'pinheiro', 'Guardar como modelo…');

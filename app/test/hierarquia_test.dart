@@ -18,17 +18,16 @@ void main() {
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
 
-    await t.tap(find.byKey(const ValueKey('buscar')));
-    await t.pump();
     await t.enterText(find.byKey(const ValueKey('campo-busca')), 'não existe isso');
     await t.pump();
     expect(find.text('bloco_a'), findsNothing);
     await t.enterText(find.byKey(const ValueKey('campo-busca')), 'BLOCO_A');
     await t.pump();
     expect(find.text('bloco_a'), findsOneWidget);
-    await t.tap(find.byKey(const ValueKey('buscar')));
+    final n = find.byType(Draggable<int>).evaluate().length;
+    await t.tap(find.byKey(const ValueKey('campo-busca-limpar')));
     await t.pump();
-    expect(find.byKey(const ValueKey('campo-busca')), findsNothing);
+    expect(find.byType(Draggable<int>).evaluate().length, greaterThan(n));
 
     await t.tap(find.text('bloco_a'));
     await t.pump();

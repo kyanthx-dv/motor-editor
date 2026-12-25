@@ -162,3 +162,45 @@ fn renomear_a_cena_acerta_scripts_blocos_e_regras() {
         .contains("gruta"));
     fs::remove_dir_all(pasta).unwrap();
 }
+
+#[test]
+fn renomear_e_apagar_arquivo_acertam_quem_usa() {
+    let (pasta, p) = projeto("arquivos");
+    asset(&p, "sprites/a.png", b"x");
+    asset(&p, "sprites/b.png", b"y");
+    p.criar_script("a.luau", "e:trocar_sprite(\"sprites/a.png\")")
+        .unwrap();
+    p.gravar_modelo("arvore", arvore(), false).unwrap();
+    let cena = r#"{"formato":1,"estado":{"scripts":["scripts/a.luau"]},"entidades":[{"id":1,"nome":"n","Script":{"arquivo":"scripts/a.luau"},"Sprite":{"arquivo":"sprites/a.png"}}]}"#;
+    fs::write(p.caminho_cena("outra"), cena).unwrap();
+    assert_eq!(
+        p.quem_usa("sprites/a.png", None).unwrap(),
+        ["cena outra", "modelo arvore", "script a.luau"]
+    );
+    assert!(
+        p.renomear_arquivo("sprites/a.png", "B", None).is_err(),
+        "já existe"
+    );
+    assert!(p.renomear_arquivo("sprites/a.png", "../x", None).is_err());
+    assert!(p.renomear_arquivo("sprites/nada.png", "x", None).is_err());
+    assert_eq!(
+        p.renomear_arquivo("sprites/a.png", "novo.png", None)
+            .unwrap(),
+        "sprites/novo.png"
+    );
+    assert_eq!(p.quem_usa("sprites/novo.png", None).unwrap().len(), 3);
+    assert!(p.quem_usa("sprites/a.png", None).unwrap().is_empty());
+
+    p.excluir_arquivo("scripts/a.luau", None).unwrap();
+    assert!(p.listar_scripts().unwrap().is_empty());
+    let t = fs::read_to_string(p.caminho_cena("outra")).unwrap();
+    assert!(
+        !t.contains("a.luau") && t.contains("sprites/novo.png"),
+        "{t}"
+    );
+    assert!(
+        p.raiz().join(".lixeira/1-scripts-a.luau").exists(),
+        "dá para buscar de volta"
+    );
+    fs::remove_dir_all(pasta).unwrap();
+}

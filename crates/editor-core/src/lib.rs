@@ -7,6 +7,7 @@
 //!   `estado`, campos futuros) volta idêntico ao salvar.
 //! - Sem interface ainda: a interface virá depois, em cima disto.
 
+mod arquivos;
 mod avancado;
 mod documento;
 mod modelos;
@@ -14,6 +15,7 @@ mod projeto;
 mod sprite;
 mod varias_cenas;
 
+pub use arquivos::{soltar as soltar_arquivo, trocar as trocar_arquivo};
 pub use avancado::{MAX_ARQUIVO_BYTES, MAX_SCRIPT_BYTES};
 pub use documento::{Documento, InfoSprite, ValidadorContrato, Vista};
 pub use projeto::{

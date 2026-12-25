@@ -1,5 +1,6 @@
 import 'dart:ui' show PointerDeviceKind;
 
+import 'package:flutter/gestures.dart' show kSecondaryButton;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -139,6 +140,7 @@ void main() {
     await tocar(t, 'b0.corpo.0.n');
     await tocar(t, 'item-nova-variavel');
     await t.enterText(k('nome-variavel'), 'madeira');
+    await tocar(t, 'onde-jogo');
     await tocar(t, 'criar-variavel');
     expect(criadas, ['madeira']);
     expect(lua(), contains('jogo.madeira = jogo.madeira + 1'));
@@ -202,6 +204,7 @@ void main() {
     await abrir(t, [
       {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('esperar'), novoBloco('se')]},
     ]);
+    await tocar(t, 'tipo-numero');
     await arrastar(t, 'pilula-sorteio', k('b0.corpo.0.s'));
     expect(lua(), contains('esperar(math.random(1, 10))'));
     // dentro da outra pílula
@@ -246,6 +249,67 @@ void main() {
     expect(lua(), contains('{quantidade = 30}'));
     await tocar(t, 'b0.corpo.0.tirar-q');
     expect(lua(), isNot(contains('quantidade')));
+  });
+
+  testWidgets('escrever um nome novo cria a variável ali mesmo; ela aparece na paleta e troca de nome', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('var_somar'), novoBloco('esperar')]},
+    ]);
+    await tocar(t, 'b0.corpo.0.n');
+    await t.enterText(k('campo-bloco'), 'cliques');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(lua(), contains('e.vars.cliques'));
+    expect(criadas, isEmpty, reason: 'é só deste script');
+    // num encaixe, o nome escrito também oferece criar
+    await tocar(t, 'b0.corpo.1.s');
+    await t.enterText(k('campo-bloco'), 'pausa');
+    await t.pumpAndSettle();
+    await tocar(t, 'item-criar-local');
+    expect(lua(), contains('local pausa = 0'));
+    await tocar(t, 'cat-variaveis');
+    expect(k('pilula-var-jogo-pontos'), findsOneWidget);
+    await t.tap(k('pilula-var-objeto-cliques'), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await tocar(t, 'item-var-renomear');
+    await t.enterText(k('campo-bloco'), 'toques');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(lua(), allOf(contains('e.vars.toques'), isNot(contains('cliques'))));
+    // criada na paleta, antes de qualquer bloco usar
+    await tocar(t, 'paleta-nova-variavel');
+    await t.enterText(k('nome-variavel'), 'vidas');
+    await tocar(t, 'criar-variavel');
+    expect(k('pilula-var-objeto-vidas'), findsOneWidget);
+  });
+
+  testWidgets('tirar o que está no encaixe: × do bloco escolhido e item da janelinha; botão direito no bloco', (t) async {
+    await abrir(t, [
+      {
+        ...novoBloco('comecar'),
+        'corpo': <dynamic>[
+          {...novoBloco('esperar'), 's': {'v': 'sorteio', 'a': 1, 'b': 9}},
+          {...novoBloco('destruir'), 'o': {'o': 'nome', 'n': 'moeda'}},
+        ]
+      },
+    ]);
+    expect(k('b0.corpo.0.s.tirar'), findsNothing);
+    await t.tapAt(t.getTopLeft(k('b0.corpo.0')) + const Offset(4, 5));
+    await t.pumpAndSettle();
+    await tocar(t, 'b0.corpo.0.s.tirar');
+    expect(lua(), contains('esperar(0)'));
+    await tocar(t, 'b0.corpo.1.o');
+    await tocar(t, 'item-tirar');
+    expect(corpo()[1]['o'], {'o': 'eu'});
+    await t.tapAt(t.getTopLeft(k('b0.corpo.0')) + const Offset(4, 5), buttons: kSecondaryButton);
+    await t.pumpAndSettle();
+    await tocar(t, 'item-bloco-apagar');
+    expect(tipos(corpo()), ['destruir']);
+    // a mesa inteira para os blocos
+    await tocar(t, 'blocos-paleta');
+    expect(k('busca-bloco'), findsNothing);
+    await tocar(t, 'blocos-paleta');
+    expect(k('busca-bloco'), findsOneWidget);
   });
 
   testWidgets('script pronto entra inteiro e cores próprias valem e voltam', (t) async {
