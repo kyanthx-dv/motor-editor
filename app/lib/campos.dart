@@ -114,7 +114,7 @@ class FormComponente extends StatelessWidget {
       );
 
   /// Um campo raro: no modo simples só aparece à vista se já foi mudado.
-  Widget _raro(List<String> chaves, Widget campo) => Avancado(campo, mudado: chaves.any((k) => _m[k] != null && _m[k] != false));
+  Widget _raro(List<String> chaves, Widget campo) => Avancado(campo, mudado: chaves.any((k) => _m[k] != null && _m[k] != false && _m[k] != 0));
 
   Widget _porcento(String k, String rotulo, double padrao, {double max = 100}) => CampoNum(
         key: ValueKey('campo-$chave-$k'),
@@ -184,7 +184,7 @@ class FormComponente extends StatelessWidget {
       _texto('alvo', 'alvo', padrao: 'jogador'),
       _numero('velocidade', 'velocidade', 80, max: 2000),
       _numero('ver', 'enxerga até', 0),
-      _raro(['parar_a'], _numero('parar_a', 'para a', 4)),
+      Avancado(mudado: (m['parar_a'] ?? 4) != 4, _numero('parar_a', 'para a', 4)),
       if (m['eixo'] != 'x' && (nomes?.call('mapa') ?? const []).isNotEmpty)
         _raro(['mapa'], _opcoes([('', 'Linha reta'), for (final n in nomes!('mapa')) (n, 'Contorna $n')], (v) => v == (m['mapa'] ?? ''), (v) => _por('mapa', v.isEmpty ? null : v))),
       _raro(['eixo'], _opcoes([('x', 'Só para os lados (plataforma)')], (_) => m['eixo'] == 'x', (_) {
