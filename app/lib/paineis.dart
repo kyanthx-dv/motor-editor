@@ -19,7 +19,13 @@ class PainelArquivos extends StatelessWidget {
     required this.aoVerImagem,
     required this.raiz,
     required this.aoImportar,
+    this.daCena = const {},
+    this.aoLigarNaCena,
   });
+
+  /// Scripts que rodam na própria cena, sem objeto.
+  final Set<String> daCena;
+  final void Function(String)? aoLigarNaCena;
 
   /// Bloco das cenas, pronto (com título e ações).
   final Widget cenas;
@@ -34,7 +40,7 @@ class PainelArquivos extends StatelessWidget {
   final String raiz;
   final void Function(String categoria, List<String> extensoes) aoImportar;
 
-  Widget _linha(String chave, IconData icone, String texto, {bool marcado = false, VoidCallback? aoTocar}) {
+  Widget _linha(String chave, IconData icone, String texto, {bool marcado = false, VoidCallback? aoTocar, Widget? direita}) {
     return InkWell(
       key: ValueKey(chave),
       hoverColor: Cores.sobre,
@@ -47,6 +53,7 @@ class PainelArquivos extends StatelessWidget {
           Icon(icone, size: 15, color: marcado ? Cores.acento : Cores.fraco),
           const SizedBox(width: 8),
           Expanded(child: Text(texto, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))),
+          if (direita != null) direita,
         ]),
       ),
     );
@@ -71,7 +78,23 @@ class PainelArquivos extends StatelessWidget {
           ),
           if (scripts.isEmpty) _vazio('Nenhum script. Use +.'),
           for (final s in scripts)
-            _linha('script-$s', Icons.code, s, marcado: s == scriptAberto, aoTocar: () => aoAbrirScript(s)),
+            _linha(
+              'script-$s',
+              Icons.code,
+              s,
+              marcado: s == scriptAberto,
+              aoTocar: () => aoAbrirScript(s),
+              direita: aoLigarNaCena == null
+                  ? null
+                  : BotaoIcone(
+                      daCena.contains(s) ? Icons.map : Icons.map_outlined,
+                      key: ValueKey('script-na-cena-$s'),
+                      dica: daCena.contains(s) ? 'Roda nesta cena, sem objeto. Clique para tirar' : 'Rodar nesta cena, sem precisar de objeto',
+                      ativo: daCena.contains(s),
+                      cor: daCena.contains(s) ? null : Cores.fraco,
+                      onPressed: () => aoLigarNaCena!(s),
+                    ),
+            ),
           const TituloPainel('Imagens'),
           if (imagens.isEmpty) _vazio('Importe PNGs ao definir o sprite de um objeto.'),
           for (final i in imagens)

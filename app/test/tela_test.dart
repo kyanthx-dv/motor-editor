@@ -587,6 +587,14 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
+    // script da cena: liga e desliga sem abrir o arquivo
+    await t.tap(find.byKey(const ValueKey('script-na-cena-nave.rhai')));
+    await t.pumpAndSettle();
+    expect(ed.estadoJson(), contains('scripts/nave.rhai'));
+    expect(find.byKey(const ValueKey('texto-script')), findsNothing);
+    await t.tap(find.byKey(const ValueKey('script-na-cena-nave.rhai')));
+    await t.pumpAndSettle();
+    expect(ed.estadoJson(), isNot(contains('scripts/nave.rhai')));
     await t.tap(find.byKey(const ValueKey('script-nave.rhai')));
     await t.pumpAndSettle();
     await t.enterText(find.byKey(const ValueKey('texto-script')), '// outra');

@@ -81,18 +81,27 @@ class ControleCodigo extends TextEditingController {
     return (novo, novo.length);
   }
 
+  if (lua && RegExp(r'^(quando|a_cada)\(').hasMatch(trecho)) {
+    // Evento novo: sempre fora das funções. O cursor fica na linha de dentro.
+    final novo = noFim(trecho);
+    final corpo = novo.indexOf('\n', novo.length - trecho.length) + 1;
+    return (novo.replaceRange(corpo, corpo, '  \n'), corpo + 2);
+  }
+
   final dentro = trecho.trimRight().split('\n').map((l) => '  $l\n').join();
   final inicio = cursor == 0 ? 0 : texto.lastIndexOf('\n', cursor - 1) + 1;
   var fim = texto.indexOf('\n', cursor);
   if (fim < 0) fim = texto.length;
   final linha = texto.substring(inicio, fim);
 
+  // um evento registrado (`quando(..., function(e)`) também é uma função
+  final abre = RegExp(lua ? r'^(function\b|(quando|a_cada)\s*\(.*\bfunction\b)' : r'^fn\b');
   var emFuncao = false;
   final antes = texto.substring(0, cursor == fim ? fim : inicio).split('\n');
   for (final l in antes) {
-    if (RegExp(r'^(function|fn)\b').hasMatch(l)) {
+    if (abre.hasMatch(l)) {
       final t = l.trimRight();
-      emFuncao = !(t.endsWith('}') || RegExp(r'\bend$').hasMatch(t));
+      emFuncao = !(t.endsWith('}') || RegExp(r'\bend\)?$').hasMatch(t));
     } else if (RegExp(r'^(end\b|\})').hasMatch(l)) {
       emFuncao = false;
     }
@@ -124,13 +133,18 @@ const _metodos = [
   'hit_stop', 'interpolar', 'trocar_sprite', 'colorir', 'cobrir', 'arco_iris', 'mudar_ui', 'ligar', 'desligar', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
   'dados_empurrar', 'dados_remover', 'dados_limpar', 'dados_definir', 'dados_apagar', 'dados_somar',
 ];
+/// Só em Luau.
+const _camposLua = [..._campos, 'vars'];
+const _metodosLua = [..._metodos, 'avisar'];
+const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'acao', 'aviso', 'evento'];
+const _tiposDeBotao = ['tocado', 'segurou', 'apertou', 'soltou', 'entrou', 'saiu'];
 const _math = [
   'random', 'randomSeed', 'noise', 'noiseSeed', 'clamp', 'lerp', 'dist', 'floor', 'ceil', 'round', 'abs', 'sqrt', 'min', 'max',
   'sin', 'cos', 'atan2', 'pi',
 ];
 const _palavrasLua = [
   'function', 'end', 'local', 'if', 'then', 'else', 'elseif', 'for', 'while', 'return', 'true', 'false', 'nil', 'and', 'not',
-  'math', 'dados', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
+  'math', 'dados', 'jogo', 'quando', 'a_cada', 'esperar', 'esperar_quadro', 'esperar_ate', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
 ];
 const _palavrasRhai = [
   'fn', 'let', 'if', 'else', 'for', 'while', 'return', 'true', 'false', 'math', 'dados', 'a_cada_passo', 'ao_iniciar',
@@ -139,6 +153,22 @@ const _palavrasRhai = [
 
 /// O que cada sugestão faz: como se escreve e uma frase.
 const ajudas = <String, (String, String)>{
+  'quando': ('quando("botao", "id", function(e) ... end)', 'roda quando algo acontece'),
+  'a_cada': ('a_cada(segundos, function(e) ... end)', 'roda de tempos em tempos'),
+  'esperar': ('esperar(segundos)', 'para aqui e continua depois; o jogo não para'),
+  'esperar_quadro': ('esperar_quadro()', 'até o próximo passo do jogo'),
+  'esperar_ate': ('esperar_ate(function() return ... end)', 'até a resposta ser verdadeira'),
+  'jogo': ('jogo.variavel', 'variável do jogo: ler e mudar'),
+  'vars': ('vars.nome', 'variável só deste objeto'),
+  'avisar': ('avisar("nome", valor)', 'chega a quando("aviso", "nome", ...)'),
+  'botao': ('botao', 'um botão da interface'),
+  'tocar': ('tocar', 'encostar em outro objeto'),
+  'clicado': ('clicado', 'clique ou toque neste objeto'),
+  'comecar': ('comecar', 'uma vez, no começo'),
+  'passo': ('passo', 'o tempo todo; não pode esperar'),
+  'tecla': ('tecla', 'uma tecla do teclado'),
+  'aviso': ('aviso', 'mandado por e:avisar'),
+  'evento': ('evento', 'de um componente, como vida.morreu'),
   'x': ('x', 'posição horizontal'),
   'y': ('y', 'posição vertical'),
   'vx': ('vx', 'velocidade horizontal'),
@@ -209,7 +239,7 @@ const ajudas = <String, (String, String)>{
 /// Autocompletar: onde começa a palavra que está sendo escrita no cursor e o que pode completá-la.
 /// `pedido` (Ctrl+Espaço): sugere mesmo sem nada escrito.
 (int, List<String>) sugestoes(String texto, int cursor, bool lua,
-    {bool pedido = false, List<String> variaveis = const [], List<String> objetos = const []}) {
+    {bool pedido = false, List<String> variaveis = const [], List<String> objetos = const [], List<String> botoes = const []}) {
   if (cursor < 0 || cursor > texto.length) return (0, const []);
   final antes = texto.substring(0, cursor);
   final linha = antes.substring(antes.lastIndexOf('\n') + 1);
@@ -226,6 +256,16 @@ const ajudas = <String, (String, String)>{
         ...variaveis,
         ...RegExp('$deVariavel"([^"\\n]+)"').allMatches(texto).map((m) => m.group(1)!),
       }.toList();
+    } else if (lua && RegExp(r'\bquando\(\s*$').hasMatch(antesDasAspas)) {
+      nomes = _eventos;
+    } else if (lua && RegExp(r'\bquando\(\s*"botao"\s*,\s*$').hasMatch(antesDasAspas)) {
+      nomes = botoes;
+    } else if (lua && RegExp(r'\bquando\(\s*"botao"\s*,\s*"[^"]*"\s*,\s*$').hasMatch(antesDasAspas)) {
+      nomes = _tiposDeBotao;
+    } else if (lua && RegExp(r'\bquando\(\s*"tocar"\s*,\s*$').hasMatch(antesDasAspas)) {
+      nomes = objetos.toSet().toList();
+    } else if (lua && RegExp(r'\b(?:avisar\(|quando\(\s*"aviso"\s*,)\s*$').hasMatch(antesDasAspas)) {
+      nomes = RegExp(r'\b(?:avisar\(|quando\(\s*"aviso"\s*,)\s*"([^"\n]+)"').allMatches(texto).map((m) => m.group(1)!).toSet().toList();
     } else if (RegExp(r'\b(?:clonar|atributo_de|chamar)\(\s*$').hasMatch(antesDasAspas)) {
       nomes = objetos.toSet().toList();
     } else {
@@ -235,13 +275,17 @@ const ajudas = <String, (String, String)>{
   }
   final palavra = RegExp(r'[A-Za-z_]\w*$').firstMatch(antes)?.group(0) ?? '';
   final inicio = cursor - palavra.length;
-  final dono = RegExp(r'(?<![\w.])(e|math)([.:])$').firstMatch(antes.substring(0, inicio));
+  final dono = RegExp(lua ? r'(?<![\w.])(e|math|jogo|e\.vars)([.:])$' : r'(?<![\w.])(e|math)([.:])$').firstMatch(antes.substring(0, inicio));
   List<String> todas;
   if (dono != null) {
     if (dono.group(1) == 'math') {
       todas = dono.group(2) == '.' ? _math : const [];
+    } else if (dono.group(1) == 'jogo') {
+      todas = dono.group(2) == '.' ? variaveis : const [];
+    } else if (dono.group(1) == 'e.vars') {
+      todas = RegExp(r'\be\.vars\.(\w+)').allMatches(texto.replaceRange(inicio, cursor, ' ')).map((m) => m.group(1)!).toSet().toList();
     } else if (lua) {
-      todas = dono.group(2) == ':' ? _metodos : _campos;
+      todas = dono.group(2) == ':' ? _metodosLua : _camposLua;
     } else {
       todas = dono.group(2) == '.' ? [..._campos, ..._metodos] : const [];
     }
@@ -354,13 +398,18 @@ const trechos = <(String, String, String)>[
 
 /// Os mesmos trechos em Luau.
 const trechosLua = <(String, String, String)>[
-  ('Ao começar', 'roda uma vez', 'function ao_iniciar(e)\nend\n'),
+  ('Quando começar', 'roda uma vez', 'quando("comecar", function(e)\nend)\n'),
+  ('Quando tocar um botão', 'troque pelo id do botão da interface', 'quando("botao", "botao", function(e)\nend)\n'),
+  ('Quando clicar no objeto', 'clique ou toque', 'quando("clicado", function(e)\nend)\n'),
+  ('Quando encostar', 'em outro objeto; precisa de Física', 'quando("tocar", function(e, outro)\nend)\n'),
+  ('A cada segundo', 'troque o 1 pelo tempo', 'a_cada(1, function(e)\nend)\n'),
   ('Todo passo', 'roda o tempo todo; dt em segundos', 'function a_cada_passo(e, dt)\nend\n'),
-  ('Ao bater', 'ao encostar; o objeto precisa de Física', 'function ao_colidir(e, outro)\nend\n'),
   ('Andar', 'segue as setas ou o joystick', 'e.vx = e.entrada_x * 150\ne.vy = e.entrada_y * 150\n'),
   ('Botão de ação', 'só quando o botão está apertado', 'if e.acao then\nend\n'),
+  ('Esperar', 'meio segundo; não serve em "Todo passo"', 'esperar(0.5)\n'),
   ('Somar numa variável', 'pontos, moedas, madeira', 'e:somar("pontos", 1)\n'),
   ('Ler uma variável', 'para usar numa condição', 'if (e:ler("pontos") or 0) >= 10 then\nend\n'),
+  ('Avisar outros scripts', 'eles usam quando("aviso", ...)', 'e:avisar("abriu")\n'),
   ('Tocar som', 'nome cadastrado nos sons do jogo', 'e:emitir("moeda")\n'),
   ('Piscar', 'por meio segundo', 'e:piscar(0.5)\n'),
   ('Sumir', 'remove o objeto', 'e:destruir()\n'),
@@ -376,9 +425,13 @@ class EditorScript extends StatefulWidget {
       required this.aoMudar,
       this.aoUsarVariavel,
       this.variaveis,
-      this.objetos});
+      this.objetos,
+      this.botoes});
   final List<String> Function()? variaveis;
   final List<String> Function()? objetos;
+
+  /// Ids da interface, para `quando("botao", ...)`.
+  final List<String> Function()? botoes;
   final ScriptAberto script;
   final VoidCallback aoSalvar;
   final VoidCallback aoMudar;
@@ -428,7 +481,7 @@ class _EditorScriptState extends State<EditorScript> {
   }
 
   List<String> _sugerirEm(int cursor, {bool pedido = false}) => sugestoes(_c.text, cursor, _c.lua,
-          pedido: pedido, variaveis: widget.variaveis?.call() ?? const [], objetos: widget.objetos?.call() ?? const [])
+          pedido: pedido, variaveis: widget.variaveis?.call() ?? const [], objetos: widget.objetos?.call() ?? const [], botoes: widget.botoes?.call() ?? const [])
       .$2;
 
   /// O cursor está entre aspas: as sugestões são nomes, não funções.
