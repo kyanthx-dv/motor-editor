@@ -2947,10 +2947,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             message: travados.contains(id)
                 ? 'Trancado: só se escolhe por esta lista'
                 : 'Trancar: o clique no mapa passa por ele e pelos filhos',
-            child: GestureDetector(
+            // já no toque: a linha espera pelo duplo clique e um toque normal chegaria atrasado
+            child: Listener(
               key: ValueKey('cadeado-$id'),
               behavior: HitTestBehavior.opaque,
-              onTap: () => _alternarCadeado(id),
+              onPointerDown: (e) {
+                if (e.buttons & kPrimaryButton != 0) _alternarCadeado(id);
+              },
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
                 child: Icon(travados.contains(id) ? Icons.lock : Icons.lock_open,

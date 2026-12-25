@@ -1270,9 +1270,9 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           padding: const EdgeInsets.only(bottom: 4),
           child: Row(children: [
             SizedBox(width: 88, child: Text('Estilo', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
-            Botao('Negrito', key: const ValueKey('ui-negrito'), ativo: est.$1, onPressed: () => _letra(negrito: true)),
+            BotaoIcone(Icons.format_bold, key: const ValueKey('ui-negrito'), dica: 'Negrito (Ctrl+B)', ativo: est.$1, onPressed: () => _letra(negrito: true)),
             const SizedBox(width: 6),
-            Botao('Itálico', key: const ValueKey('ui-italico'), ativo: est.$2, onPressed: () => _letra(italico: true)),
+            BotaoIcone(Icons.format_italic, key: const ValueKey('ui-italico'), dica: 'Itálico (Ctrl+I)', ativo: est.$2, onPressed: () => _letra(italico: true)),
           ]),
         ),
       if (f is String)
