@@ -1,5 +1,7 @@
 // Editor de programação visual: paleta à esquerda, scripts à direita. O que cada bloco é e o Lua que ele vira estão em
 // `blocos.dart`; aqui só se desenha, arrasta e edita.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -16,6 +18,69 @@ String numeroCurto(num n) => numeroLua(n).replaceFirst('.', ',');
 
 /// Número (aceita vírgula) ou o próprio texto.
 Object lerDigitado(String t) => num.tryParse(t.trim().replaceFirst(',', '.')) ?? t;
+
+/// Símbolo de cada bloco; os outros usam o da categoria.
+const _simboloBloco = <String, IconData>{
+  'comecar': Icons.flag, 'botao': Icons.smart_button, 'clicado': Icons.ads_click, 'criado': Icons.auto_awesome, 'sumiu': Icons.blur_off,
+  'tocar': Icons.compress, 'cada': Icons.timer_outlined, 'tecla': Icons.keyboard_outlined, 'tela': Icons.touch_app, 'aviso': Icons.campaign_outlined,
+  'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
+  'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'destruir': Icons.delete_outline,
+  'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined,
+  'ir': Icons.moving, 'seguir': Icons.near_me_outlined, 'angulo': Icons.explore_outlined, 'controle': Icons.gamepad_outlined, 'parado': Icons.pan_tool_outlined,
+  'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
+  'sair': Icons.logout, 'parar': Icons.stop_circle_outlined, 'esperar': Icons.hourglass_empty, 'esperar_ate': Icons.hourglass_empty,
+  'lenta': Icons.slow_motion_video, 'var_mudar': Icons.edit_outlined, 'var_somar': Icons.exposure, 'para_cada': Icons.loop, 'para_tile': Icons.loop,
+  'cena': Icons.movie_filter_outlined, 'recomecar': Icons.replay, 'pausar': Icons.pause, 'interface': Icons.web_asset, 'musica': Icons.music_note,
+  'sem_musica': Icons.music_off, 'som': Icons.volume_up_outlined, 'avisar': Icons.campaign_outlined, 'fim': Icons.sports_score, 'texto_ui': Icons.title,
+  'ui_mudar': Icons.tune, 'ui_ver': Icons.visibility_outlined, 'nota': Icons.sticky_note_2_outlined,
+};
+const _simboloCategoria = <String, IconData>{
+  'listas': Icons.format_list_bulleted, 'conversa': Icons.chat_bubble_outline, 'mapa': Icons.grid_on, 'camera': Icons.videocam_outlined, 'meus': Icons.extension_outlined,
+};
+
+/// Um encaixe da mesa, para copiar e colar com o mouse em cima.
+typedef _Lugar = ({Cabe cabe, Object? agora, Object? dono, void Function(Object?) por});
+
+/// Avisa quando o mouse está em cima; ao sumir da tela, também sai.
+class _Sobre extends StatefulWidget {
+  const _Sobre({required this.chave, required this.sobre, required this.child});
+  final String chave;
+  final Set<String> sobre;
+  final Widget child;
+  @override
+  State<_Sobre> createState() => _SobreState();
+}
+
+class _SobreState extends State<_Sobre> {
+  bool _em = false;
+
+  @override
+  void didUpdateWidget(_Sobre antes) {
+    super.didUpdateWidget(antes);
+    if (!_em || antes.chave == widget.chave) return;
+    antes.sobre.remove(antes.chave);
+    widget.sobre.add(widget.chave);
+  }
+
+  @override
+  void dispose() {
+    if (_em) widget.sobre.remove(widget.chave);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        onEnter: (_) {
+          _em = true;
+          widget.sobre.add(widget.chave);
+        },
+        onExit: (_) {
+          _em = false;
+          widget.sobre.remove(widget.chave);
+        },
+        child: widget.child,
+      );
+}
 
 /// Uma pílula sendo levada: o valor e, se saiu de um encaixe, como esvaziar o lugar de onde saiu.
 class _Pilula {
@@ -41,7 +106,11 @@ class EditorBlocos extends StatefulWidget {
     required this.nomes,
     required this.aoCriarVariavel,
     this.aoCriarLista,
+    this.semObjeto = false,
   });
+
+  /// O script só roda na cena: "este objeto" não existe.
+  final bool semObjeto;
   final ScriptAberto script;
   final VoidCallback aoMudar, aoSalvar;
 
@@ -73,6 +142,18 @@ class _EditorBlocosState extends State<EditorBlocos> {
   // Continua escondida ao trocar de script.
   static bool _semPaleta = false;
 
+  /// O que foi copiado (um bloco ou o valor de uma pílula); vale de um script para outro.
+  static Object? _copiado;
+
+  /// Chaves do que está debaixo do mouse, e o que há em cada chave da mesa.
+  final Set<String> _sobre = {};
+  final Map<String, _Lugar> _lugares = {};
+  final Map<String, Bloco> _cabecas = {};
+
+  /// Encaixe que recusou o que se colou: pisca em vermelho.
+  String? _recusou;
+  Timer? _apaga;
+
   /// Desenhando o bloco escolhido: as pílulas dele ganham o ×.
   bool _comTirar = false;
 
@@ -90,7 +171,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
   void initState() {
     super.initState();
     temaBlocos.addListener(_redesenhar);
-    _problemas = gerarLua(_blocos).problemas;
+    _problemas = _conferir();
     _sel = widget.script.selecionar;
     widget.script.selecionar = null;
     if (_sel != null && _blocos.isNotEmpty && identical(_sel, _blocos.last)) {
@@ -106,8 +187,33 @@ class _EditorBlocosState extends State<EditorBlocos> {
   void _redesenhar() => setState(() {});
 
   @override
+  void didUpdateWidget(EditorBlocos antes) {
+    super.didUpdateWidget(antes);
+    if (antes.semObjeto != widget.semObjeto) _problemas = _conferir();
+  }
+
+  Map<Bloco, String> _conferir() {
+    final p = gerarLua(_blocos).problemas;
+    if (!widget.semObjeto) return p;
+    void ver(List<dynamic> l) {
+      for (final b in l) {
+        if (precisaDeObjeto(b as Bloco)) p.putIfAbsent(b, () => 'este script roda na cena e não tem "este objeto": escolha qual, ou ponha o script num objeto');
+        for (final k in const ['corpo', 'senao']) {
+          if (b[k] is List) ver(b[k] as List);
+        }
+      }
+    }
+
+    for (final e in _blocos) {
+      ver(e['corpo'] as List);
+    }
+    return p;
+  }
+
+  @override
   void dispose() {
     temaBlocos.removeListener(_redesenhar);
+    _apaga?.cancel();
     _levando.dispose();
     _rolagem.dispose();
     _procura.dispose();
@@ -135,7 +241,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
   void _gravar() {
     widget.script.controle.text = gravarBlocos(_blocos);
-    setState(() => _problemas = gerarLua(_blocos).problemas);
+    setState(() => _problemas = _conferir());
     widget.aoMudar();
   }
 
@@ -169,6 +275,66 @@ class _EditorBlocosState extends State<EditorBlocos> {
     _mudar(() {
       final n = copiarJson(b) as Bloco;
       l.$1.insert(l.$2 + 1, n);
+      _sel = n;
+    });
+  }
+
+  // ---------- copiar e colar ----------
+
+  /// A chave mais funda debaixo do mouse: a pílula de dentro, e não a de fora.
+  String? _embaixoDoMouse(Map<String, Object?> onde) {
+    String? r;
+    for (final k in _sobre) {
+      if (onde.containsKey(k) && (r == null || k.length > r.length)) r = k;
+    }
+    return r;
+  }
+
+  /// O bloco debaixo do mouse ou, sem nenhum, o escolhido.
+  Bloco? get _blocoAtual => _cabecas[_embaixoDoMouse(_cabecas)] ?? _sel;
+
+  void _copiar({bool cortar = false}) {
+    final k = _embaixoDoMouse(_lugares), l = _lugares[k], b = _blocoAtual;
+    if (l != null) {
+      _copiado = copiarJson(l.agora);
+      if (cortar) _esvaziar(l);
+    } else if (b != null) {
+      _copiado = copiarJson(b);
+      if (cortar) _apagar(b);
+    }
+  }
+
+  void _esvaziar(_Lugar l) => _mudar(() => l.por(copiarJson(_vazio[l.cabe])));
+
+  void _colar() {
+    final c = _copiado;
+    if (c == null) return;
+    if (c is Map && c['t'] != null) return _colarBloco(copiarJson(c) as Bloco);
+    final k = _embaixoDoMouse(_lugares), l = _lugares[k];
+    if (l == null) return _armar(copiarJson(c));
+    // Uma lista anda como texto simples; um texto não vira lista.
+    final serve = l.cabe == Cabe.lista ? c is String && l.agora is String : encaixa(tipoDe(c), l.cabe);
+    if (serve) return _mudar(() => l.por(copiarJson(c)));
+    _apaga?.cancel();
+    setState(() => _recusou = k);
+    _apaga = Timer(const Duration(milliseconds: 450), () {
+      if (mounted) setState(() => _recusou = null);
+    });
+  }
+
+  void _colarBloco(Bloco n) {
+    final s = _blocoAtual, onde = s == null ? null : achar(_blocos, s);
+    _mudar(() {
+      if (definicoes[n['t']]!.evento) {
+        final i = _blocos.indexWhere((e) => s != null && (identical(e, s) || contem(e, onde?.$1 ?? const [])));
+        _blocos.insert(i < 0 ? _blocos.length : i + 1, n);
+      } else if (onde == null) {
+        _noUltimo(n);
+      } else if (definicoes[s!['t']]!.evento) {
+        (s['corpo'] as List).insert(0, n);
+      } else {
+        onde.$1.insert(onde.$2 + 1, n);
+      }
       _sel = n;
     });
   }
@@ -213,7 +379,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
   static const _vazio = {Cabe.numero: 0, Cabe.texto: '', Cabe.logico: true, Cabe.tudo: 0, Cabe.objeto: {'o': 'eu'}, Cabe.lista: ''};
 
   /// Um lugar que recebe pílulas; o que está nele também pode ser arrastado para outro (ou para fora, que tira).
-  Widget _encaixe(Widget ficha, Cabe cabe, Object? agora, Object? dono, void Function(Object?) por, {Widget Function()? solta}) {
+  Widget _encaixe(Widget ficha, Cabe cabe, Object? agora, Object? dono, void Function(Object?) por, {Widget Function()? solta, String chave = ''}) {
+    final naMesa = chave.startsWith('b');
+    if (naMesa) _lugares[chave] = (cabe: cabe, agora: agora, dono: dono, por: por);
     final alvo = DragTarget<_Pilula>(
       onWillAcceptWithDetails: (d) => _pode(d.data, cabe, agora, dono),
       onAcceptWithDetails: (d) => _encaixar(d.data, por),
@@ -228,7 +396,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(9),
-                border: Border.all(width: cand.isEmpty ? 2 : 3, color: pode ? Cores.acento : Colors.transparent),
+                border: Border.all(
+                    width: cand.isEmpty ? 2 : 3, color: naMesa && chave == _recusou ? Cores.erro : (pode ? Cores.acento : Colors.transparent)),
               ),
               child: f,
             ),
@@ -236,8 +405,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
         },
       ),
     );
-    if (agora is! Map || solta == null) return alvo;
-    return _levavel(_Pilula(agora, () => por(copiarJson(_vazio[cabe]))), alvo, solta);
+    final tudo = agora is! Map || solta == null ? alvo : _levavel(_Pilula(agora, () => por(copiarJson(_vazio[cabe]))), alvo, solta);
+    return naMesa ? _Sobre(chave: chave, sobre: _sobre, child: tudo) : tudo;
   }
 
   Widget _levavel(_Pilula p, Widget filho, Widget Function() solta) => Draggable<_Pilula>(
@@ -315,17 +484,28 @@ class _EditorBlocosState extends State<EditorBlocos> {
   KeyEventResult _tecla(FocusNode n, KeyEvent e) {
     if (e is KeyUpEvent) return KeyEventResult.ignored;
     final ctrl = HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed;
-    final k = e.logicalKey, s = _sel;
+    final k = e.logicalKey, s = _blocoAtual;
     if (ctrl && k == LogicalKeyboardKey.keyZ) {
       HardwareKeyboard.instance.isShiftPressed ? _refazer() : _desfazer();
     } else if (ctrl && k == LogicalKeyboardKey.keyY) {
       _refazer();
     } else if (ctrl && k == LogicalKeyboardKey.keyS) {
       widget.aoSalvar();
+    } else if (ctrl && k == LogicalKeyboardKey.keyC) {
+      _copiar();
+    } else if (ctrl && k == LogicalKeyboardKey.keyX) {
+      _copiar(cortar: true);
+    } else if (ctrl && k == LogicalKeyboardKey.keyV) {
+      _colar();
     } else if (ctrl && k == LogicalKeyboardKey.keyD && s != null) {
       _duplicar(s);
-    } else if ((k == LogicalKeyboardKey.delete || k == LogicalKeyboardKey.backspace) && s != null) {
-      _apagar(s);
+    } else if (k == LogicalKeyboardKey.delete || k == LogicalKeyboardKey.backspace) {
+      final l = _lugares[_embaixoDoMouse(_lugares)];
+      if (l != null && l.agora is Map && '${(l.agora as Map)['o']}' != 'eu') {
+        _esvaziar(l);
+      } else if (_sel ?? s case final b?) {
+        _apagar(b);
+      }
     } else {
       return KeyEventResult.ignored;
     }
@@ -364,7 +544,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       const {'objeto': Icons.category_outlined, 'local': Icons.push_pin_outlined}[onde] ?? Icons.public;
   static const _ruido = {'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'linha'}, 's': 14};
   static const _tileEm = {'v': 'tile_em', 'm': '', 'x': {'v': 'attr', 'a': 'x', 'o': {'o': 'eu'}}, 'y': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}};
-  static const _ondeVar = {'objeto': 'Deste script', 'jogo': 'Do jogo inteiro', 'local': 'Temporárias, só neste evento'};
+  static const _ondeVar = {'objeto': 'Deste script', 'jogo': 'Do jogo inteiro', 'local': 'Locais, só neste evento'};
 
   Future<void> _novaVariavel(void Function(Bloco) por) async {
     final r = await showDialog<Bloco>(context: context, builder: (_) => const _DialogoVariavel());
@@ -384,7 +564,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     final n = t.trim();
     if (n.isEmpty || lerDigitado(n) is num || _ondeVar.keys.any((o) => _nomesVar(o).contains(n))) return const [];
     return [
-      for (final (o, texto) in const [('objeto', 'neste script'), ('jogo', 'no jogo inteiro'), ('local', 'só neste evento')])
+      for (final (o, texto) in const [('objeto', 'neste script'), ('jogo', 'no jogo inteiro'), ('local', 'local, só neste evento')])
         _Item('criar-$o', 'Criar “$n” $texto', Icons.add, () => por(_criarVar(o, n))),
     ];
   }
@@ -429,7 +609,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     _Item no(String id, String texto, IconData i, Object? Function() f) => _Item(id, texto, i, () => por(f()));
     Bloco cmp() => {'v': 'cmp', 'op': '>', 'a': cond ? 0 : guardado, 'b': 0};
     final logica = [
-      no('comparar', '… maior que …', Icons.compare_arrows, cmp),
+      no('comparar', _tema.simbolos ? '… > …  (maior que, igual a…)' : '… maior que …', Icons.compare_arrows, cmp),
       no('e', '… e …', Icons.join_inner, () => {'v': 'e_ou', 'op': 'and', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
       no('ou', '… ou …', Icons.join_full, () => {'v': 'e_ou', 'op': 'or', 'a': cond ? guardado : cmp(), 'b': copiarJson(cmp())}),
       no('nao', 'não …', Icons.block, () => {'v': 'nao', 'a': cond ? guardado : true}),
@@ -466,6 +646,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             for (final a in atributos.entries)
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
+            no('ui', 'opacidade ou posição de um elemento da interface', Icons.web_asset, () => {'v': 'ui', 'a': 'opaco', 'n': ''}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
             no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(_ruido)),
             for (final q in doTile.entries)
@@ -480,6 +661,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           ]),
           ('Texto e controle', [
             no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
+            no('abreviar', 'abreviar … (1000 vira 1K)', Icons.compress, () => {'v': 'abreviar', 'a': guardado}),
             no('controle-x', 'controle para os lados (−1 a 1)', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'x'}),
             no('controle-y', 'controle para cima e baixo', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'y'}),
             no('toque-x', 'x do toque ou do mouse', Icons.touch_app_outlined, () => {'v': 'toque', 'q': 'x'}),
@@ -507,10 +689,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
       ];
 
   /// Nome ou etiqueta para procurar no mapa.
-  void _editarQuem(BuildContext c, Object? agora, void Function(Object?) por) => _escolher(
+  void _editarQuem(BuildContext c, Object? agora, void Function(Object?) por, {String vazio = 'qualquer objeto'}) => _escolher(
         c,
         [
-          ('', [_Item('quem-', 'qualquer objeto', Icons.all_inclusive, () => por(''))]),
+          ('', [_Item('quem-', vazio, Icons.all_inclusive, () => por(''))]),
           ('Etiquetas', [for (final n in widget.nomes('etiqueta').toSet()) _Item('quem-$n', n, Icons.sell_outlined, () => por(n))]),
           ('Objetos', [for (final n in widget.nomes('objeto').toSet()) _Item('quem-obj-$n', n, Icons.category_outlined, () => por(n))]),
         ],
@@ -526,7 +708,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           ('', [
             if (agora is Map && agora['o'] != 'eu') _Item('tirar', 'Tirar daqui', Icons.close, () => por({'o': 'eu'})),
             _Item('obj-eu', 'este objeto', Icons.my_location, () => por({'o': 'eu'})),
-            _Item('obj-outro', 'o que encostou', Icons.compress, () => por({'o': 'outro'})),
+            _Item('obj-outro', 'objeto do evento', Icons.compress, () => por({'o': 'outro'})),
             _Item('obj-cada', 'objeto da vez (em "para cada objeto")', Icons.loop, () => por({'o': 'cada'})),
           ]),
           ('Procurar no mapa', [
@@ -562,7 +744,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       );
 
   void _editarNome(BuildContext c, Bloco b, String k, Campo campo, void Function(Object?) por) {
-    if (campo.fonte == 'quem') return _editarQuem(c, b[k], por);
+    if (campo.fonte == 'quem') return _editarQuem(c, b[k], por, vazio: b['t'] == 'clicado' ? 'este objeto' : 'qualquer objeto');
     if (campo.fonte == 'lista') return _editarLista(c, b[k], por);
     final definindo = b['t'] == 'definir';
     final l = switch (campo.fonte) {
@@ -646,12 +828,12 @@ class _EditorBlocosState extends State<EditorBlocos> {
         const Icon(Icons.arrow_drop_down, size: 16),
       ]);
 
-  Widget _opcoes(String chave, Object? agora, Map<String, String> l, Color fundo, void Function(String) por) => _ficha(
+  Widget _opcoes(String chave, Object? agora, Map<String, String> l, Color fundo, void Function(String) por, {Map<String, String> sinais = const {}}) => _ficha(
         chave,
-        _escolha(l['$agora'] ?? '$agora'),
+        _escolha(sinais['$agora'] ?? l['$agora'] ?? '$agora'),
         fundo,
         (c) => _escolher(c, [
-          ('', [for (final o in l.entries) _Item('op-${o.key}', o.value, o.key == agora ? Icons.check : Icons.remove, () => por(o.key))]),
+          ('', [for (final o in l.entries) _Item('op-${o.key}', sinais.containsKey(o.key) ? '${sinais[o.key]}   ${o.value}' : o.value, o.key == agora ? Icons.check : Icons.remove, () => por(o.key))]),
         ]),
       );
 
@@ -687,7 +869,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
                   _ficha('$chave.d', const Text('sem limite'), dentro, (c) {
                     if (!_usarArmada(Cabe.numero, d, m, (x) => parte('d', x))) parte('d', 200);
                   }),
-                  Cabe.numero, d, m, (x) => parte('d', x))
+                  Cabe.numero, d, m, (x) => parte('d', x), chave: '$chave.d')
             else ...[
               _valor('$chave.d', d, nivel + 1, Cabe.numero, (x) => parte('d', x), dono: m),
               GestureDetector(key: ValueKey('$chave.sem-limite'), onTap: () => parte('d', null), child: const Icon(Icons.close, size: 13)),
@@ -701,7 +883,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       );
     } else {
       final texto = switch (m['o']) {
-        'outro' => 'o que encostou',
+        'outro' => 'objeto do evento',
         'filho' => 'filho $n',
         'cada' => 'objeto da vez',
         'nome' => n.isEmpty ? 'objeto?' : n,
@@ -716,7 +898,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           abrir,
           forma: Cabe.objeto);
     }
-    return _encaixe(ficha, Cabe.objeto, v, dono, por, solta: () => _objeto('solta', copiarJson(v), 0, (_) {}));
+    return _encaixe(ficha, Cabe.objeto, v, dono, por, chave: chave, solta: () => _objeto('solta', copiarJson(v), 0, (_) {}));
   }
 
   /// Um encaixe. Contas desenham os encaixes delas por dentro, um nível abaixo.
@@ -728,12 +910,13 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
     if (v is! Map) {
       final t = v is num ? numeroCurto(v) : (v is bool ? (v ? 'verdadeiro' : 'falso') : '“$v”');
-      return _encaixe(_ficha(chave, Text(t), fundo, abrir, forma: tipo), cabe, v, dono, por);
+      return _encaixe(_ficha(chave, Text(t), fundo, abrir, forma: tipo), cabe, v, dono, por, chave: chave);
     }
     void parte(String k, Object? x) => _mudar(() => v[k] = x);
     Widget dentro(String k, Cabe c) => _valor('$chave.$k', v[k], nivel + 1, c, (x) => parte(k, x), dono: v);
     final sub = Color.lerp(fundo, letraSobre(fundo), 0.16)!;
-    Widget op(String k, Map<String, String> l) => _opcoes('$chave.$k', v[k], l, sub, (x) => parte(k, x));
+    Widget op(String k, Map<String, String> l) =>
+        _opcoes('$chave.$k', v[k], l, sub, (x) => parte(k, x), sinais: _tema.simbolos && identical(l, comparacoes) ? simbolos : const {});
     Widget obj() => _objeto('$chave.o', v['o'], nivel + 1, (x) => parte('o', x), dono: v);
     Widget t(String s) => Text(s);
     Widget lista() => _listaNoEncaixe('$chave.n', v['n'], nivel + 1, v, (x) => parte('n', x));
@@ -748,6 +931,13 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'fun' => [op('f', funcoes), dentro('a', Cabe.numero)],
       'sorteio' => [t('sorteio de'), dentro('a', Cabe.numero), t('a'), dentro('b', Cabe.numero)],
       'juntar' => [t('juntar'), dentro('a', Cabe.tudo), t('e'), dentro('b', Cabe.tudo)],
+      'ui' => [
+          op('a', {for (final a in atributosUi.entries) a.key: a.value.$1}),
+          t('do elemento'),
+          _ficha('$chave.n', _escolha('${v['n']}'.isEmpty ? 'elemento?' : '${v['n']}'), sub,
+              (c) => _editarNome(c, v.cast<String, dynamic>(), 'n', const Campo(Tipo.nome, fonte: 'botao', rotulo: 'elemento'), (x) => parte('n', x))),
+        ],
+      'abreviar' => [t('abreviar'), dentro('a', Cabe.numero)],
       'distancia' => [t('distância até'), obj()],
       'existe' => [obj(), t('existe')],
       'ruido' => [t('ruído em'), dentro('x', Cabe.numero), dentro('y', Cabe.numero), t('manchas de'), dentro('s', Cabe.numero)],
@@ -800,6 +990,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       v,
       dono,
       por,
+      chave: chave,
       solta: () => _valor('solta', copiarJson(v), 0, cabe, (_) {}),
     );
   }
@@ -814,6 +1005,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       n,
       dono,
       por,
+      chave: chave,
     );
   }
 
@@ -834,7 +1026,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       case Tipo.nome:
         if (c.fonte == 'lista') return _listaNoEncaixe(chave, v, 0, b, por);
         final vazio = '$v'.isEmpty;
-        final falta = b['t'] == 'tocar' ? c.rotulo : b['t'] == 'tile_celula' && c.fonte == 'mapa' ? 'este mapa' : (c.fonte == 'quem' ? 'qualquer um' : '${c.rotulo}?');
+        final falta = b['t'] == 'tocar' ? c.rotulo : b['t'] == 'tile_celula' && c.fonte == 'mapa' ? 'este mapa' : (c.fonte == 'quem' ? (b['t'] == 'clicado' ? 'este objeto' : 'qualquer um') : '${c.rotulo}?');
         return _ficha(chave, _escolha(vazio ? falta : nomesBonitos[v] ?? '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
       case Tipo.variavel:
         final n = '${(v as Map)['n']}';
@@ -876,7 +1068,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
   Widget _frase(Bloco b, String chave) {
     final d = definicoes[b['t']]!, letra = _tema.letra(d.categoria);
     _comTirar = identical(b, _sel) && chave != 'solto';
-    final partes = <Widget>[];
+    final partes = <Widget>[
+      if (_tema.simbolos) Icon(_simboloBloco[b['t']] ?? _simboloCategoria[d.categoria] ?? Icons.circle, size: 15, color: letra.withValues(alpha: 0.75)),
+    ];
     void por(String frase, Campo? Function(String k) campo) => frase.splitMapJoin(RegExp(r'\{(\w+)\}'), onMatch: (m) {
           final k = m.group(1)!;
           partes.add(_campo(b, k, campo(k)!, d.categoria, '$chave.$k'));
@@ -1009,7 +1203,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
     final corpo = b['corpo'];
     final cor = _tema.cor(d.categoria);
     final erro = _problemas[b];
-    final cabeca = Builder(
+    _cabecas[chave] = b;
+    final cabeca = _Sobre(chave: chave, sobre: _sobre, child: Builder(
       builder: (c) => GestureDetector(
         key: ValueKey(chave),
         behavior: HitTestBehavior.opaque,
@@ -1021,6 +1216,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
           setState(() => _sel = b);
           _escolher(c, [
             ('', [
+              _Item('bloco-copiar', 'Copiar  (Ctrl+C)', Icons.content_copy, () => _copiado = copiarJson(b)),
+              if (_copiado is Map && (_copiado as Map)['t'] != null)
+                _Item('bloco-colar', 'Colar abaixo  (Ctrl+V)', Icons.content_paste, () => _colarBloco(copiarJson(_copiado) as Bloco)),
               _Item('bloco-duplicar', 'Duplicar', Icons.copy, () => _duplicar(b)),
               _Item('bloco-apagar', corpo is List && corpo.isNotEmpty ? 'Apagar com o que tem dentro' : 'Apagar', Icons.delete_outline, () => _apagar(b)),
             ]),
@@ -1028,7 +1226,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
         },
         child: _caixa(b, _frase(b, chave)),
       ),
-    );
+    ));
     Widget lado(Widget filho) => Container(
           margin: const EdgeInsets.only(left: 6),
           padding: const EdgeInsets.only(left: 8),
@@ -1090,6 +1288,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('sorteio', 'sorteio', {'v': 'sorteio', 'a': 1, 'b': 10}),
             for (final a in atributos.entries)
               if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
+            ('ui', 'opacidade do elemento', {'v': 'ui', 'a': 'opaco', 'n': ''}),
             ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
             ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
             ('ruido', 'ruído', _ruido),
@@ -1102,12 +1301,12 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
             ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
           ],
-        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0})],
+        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000})],
         Cabe.logico => [
             ('verdadeiro', 'verdadeiro', true),
             ('falso', 'falso', false),
-            ('comparar', '… maior que …', {'v': 'cmp', 'op': '>', 'a': 0, 'b': 0}),
-            ('igual', '… igual a …', {'v': 'cmp', 'op': '==', 'a': 0, 'b': 0}),
+            ('comparar', _tema.simbolos ? '… > …' : '… maior que …', {'v': 'cmp', 'op': '>', 'a': 0, 'b': 0}),
+            ('igual', _tema.simbolos ? '… = …' : '… igual a …', {'v': 'cmp', 'op': '==', 'a': 0, 'b': 0}),
             ('e', '… e …', {'v': 'e_ou', 'op': 'and', 'a': true, 'b': true}),
             ('ou', '… ou …', {'v': 'e_ou', 'op': 'or', 'a': true, 'b': true}),
             ('nao', 'não …', {'v': 'nao', 'a': true}),
@@ -1119,7 +1318,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           ],
         Cabe.objeto => [
             ('eu', 'este objeto', {'o': 'eu'}),
-            ('outro', 'o que encostou', {'o': 'outro'}),
+            ('outro', 'objeto do evento', {'o': 'outro'}),
             ('perto', 'o mais perto', {'o': 'perto', 'f': '', 'd': null}),
             ('sorteado', 'um qualquer', {'o': 'sorteado', 'f': ''}),
             ('cada', 'objeto da vez', {'o': 'cada'}),
@@ -1512,7 +1711,13 @@ class _EditorBlocosState extends State<EditorBlocos> {
   }
 
   @override
-  Widget build(BuildContext context) => Focus(
+  Widget build(BuildContext context) {
+    _lugares.clear();
+    _cabecas.clear();
+    return _tela();
+  }
+
+  Widget _tela() => Focus(
         focusNode: _foco,
         autofocus: true,
         onKeyEvent: _tecla,
@@ -1733,7 +1938,7 @@ class _DialogoVariavelState extends State<_DialogoVariavel> {
             ),
             const SizedBox(height: 10),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final o in const {'objeto': 'Deste script', 'jogo': 'Do jogo', 'local': 'Temporária'}.entries)
+              for (final o in const {'objeto': 'Deste script', 'jogo': 'Do jogo', 'local': 'Local (só neste evento)'}.entries)
                 Botao(o.value, key: ValueKey('onde-${o.key}'), ativo: _onde == o.key, onPressed: () => setState(() => _onde = o.key)),
             ]),
             const SizedBox(height: 6),

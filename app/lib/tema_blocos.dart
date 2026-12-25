@@ -32,8 +32,11 @@ Color letraSobre(Color c) =>
     c.computeLuminance() > 0.3 ? Color.lerp(c, const Color(0xFF0B0D11), 0.86)! : Color.lerp(c, Colors.white, 0.94)!;
 
 class TemaBlocos {
-  const TemaBlocos({this.estilo = EstiloBlocos.discreto, this.categoria = const {}, this.pilula = const {}});
+  const TemaBlocos({this.estilo = EstiloBlocos.discreto, this.categoria = const {}, this.pilula = const {}, this.simbolos = true});
   final EstiloBlocos estilo;
+
+  /// Desenho no começo de cada bloco e comparações com `>` em vez de "maior que".
+  final bool simbolos;
 
   /// Só as cores trocadas; o resto é o padrão.
   final Map<String, int> categoria, pilula;
@@ -64,10 +67,10 @@ class TemaBlocos {
     return Color.lerp(c, c.computeLuminance() > 0.3 ? Colors.black : Colors.white, 0.2)!;
   }
 
-  TemaBlocos com({EstiloBlocos? estilo, Map<String, int>? categoria, Map<String, int>? pilula}) =>
-      TemaBlocos(estilo: estilo ?? this.estilo, categoria: categoria ?? this.categoria, pilula: pilula ?? this.pilula);
+  TemaBlocos com({EstiloBlocos? estilo, Map<String, int>? categoria, Map<String, int>? pilula, bool? simbolos}) =>
+      TemaBlocos(simbolos: simbolos ?? this.simbolos, estilo: estilo ?? this.estilo, categoria: categoria ?? this.categoria, pilula: pilula ?? this.pilula);
 
-  String get json => jsonEncode({'estilo': estilo.name, 'categoria': categoria, 'pilula': pilula});
+  String get json => jsonEncode({'estilo': estilo.name, 'categoria': categoria, 'pilula': pilula, 'simbolos': simbolos});
 
   static TemaBlocos doJson(String texto) {
     try {
@@ -78,6 +81,7 @@ class TemaBlocos {
       return TemaBlocos(
         estilo: EstiloBlocos.values.where((e) => e.name == j['estilo']).firstOrNull ?? EstiloBlocos.discreto,
         categoria: cores(j['categoria'], categorias.keys),
+        simbolos: j['simbolos'] != false,
         pilula: cores(j['pilula'], coresDasPilulas.keys.map((t) => t.name)),
       );
     } on FormatException {
@@ -215,6 +219,11 @@ class PainelBlocos extends StatelessWidget {
             ]),
             const SizedBox(height: 6),
             Text(t.estilo.detalhe, style: TextStyle(fontSize: 12, color: Cores.fraco)),
+            const SizedBox(height: 10),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final (on, nome) in const [(true, 'Símbolos  >  ≠  ≥'), (false, 'Palavras  maior que')])
+                Botao(nome, key: ValueKey('simbolos-$on'), ativo: t.simbolos == on, onPressed: () => trocarTemaBlocos(t.com(simbolos: on))),
+            ]),
             const SizedBox(height: 10),
             _previa(t),
             const SizedBox(height: 14),

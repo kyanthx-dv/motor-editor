@@ -277,7 +277,7 @@ class PintorViewport extends CustomPainter {
     void escrever(Paint tinta) {
       final p = TextPainter(
         text: TextSpan(
-          text: expandirTexto('${t['texto'] ?? ''}', vars),
+          text: textoPronto(t, vars),
           style: TextStyle(fontFamily: familiaPadrao, fontWeight: FontWeight.w700, fontSize: numero(t['tamanho'], 16) * vp.zoom, foreground: tinta),
         ),
         textAlign: TextAlign.center,

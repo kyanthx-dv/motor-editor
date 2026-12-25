@@ -15,7 +15,7 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
-import 'blocos.dart' show particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
+import 'blocos.dart' show doElemento, fraseCurta, soltarElemento, particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
 import 'campos.dart';
 import 'codigo.dart';
 import 'configuracoes.dart';
@@ -1457,6 +1457,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (arq != null)
         ...[
           LinhaScript(nome: arq, aoAbrir: () => _abrirScript(arq)),
+          if (_outrosComScript(s, arq) case final l when l.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text('Partilhado com: ${l.take(4).join(', ')}${l.length > 4 ? ' e mais ${l.length - 4}' : ''}. Mudar o script muda todos.',
+                  style: TextStyle(fontSize: 11, color: Cores.fraco)),
+            ),
           Wrap(spacing: 6, runSpacing: 6, children: [
             Botao('Trocar…', key: const ValueKey('trocar-script'), dica: 'Usar outro script do projeto', onPressed: habil && outros.isNotEmpty ? () => _usarScript(s, outros) : null),
             Botao('Remover do objeto', key: const ValueKey('tirar-script'), dica: 'O arquivo continua no projeto', onPressed: habil ? () => _tirarScript(s) : null),
@@ -1475,6 +1481,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ],
     ];
   }
+
+  /// Os outros objetos da cena com o mesmo script.
+  List<String> _outrosComScript(int s, String arq) => [
+        for (var i = 0; i < nomes.length && i < (quadro?.n ?? 0); i++)
+          if (quadro!.id(i) != s && scriptsDe[quadro!.id(i)] == arq) nomes[i]
+      ];
 
   void _tirarScript(int s) => _tentar(() => ed.removerComponente(s, 'Script'),
       ok: 'Script removido do objeto. O arquivo continua no projeto.', nomesTambem: true);
@@ -1530,15 +1542,54 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         }
       });
 
-  /// Scripts desta cena que ouvem ou mudam o elemento [id].
-  List<String> _scriptsDoElemento(String id) {
-    final e = RegExp.escape(id);
-    final usa = RegExp('(?:quando\\(\\s*["\']botao["\']\\s*,|mudar_ui\\()\\s*["\']$e["\']');
-    return [
-      for (final n in _scriptsDaCena())
-        if (usa.hasMatch(abertos.where((a) => a.nome == n).firstOrNull?.controle.text ?? _textoDoScript(n)))
-          n
-    ];
+  static final _elementoNoScript =
+      RegExp('(?:quando\\(\\s*["\']botao["\']\\s*,|mudar_ui\\(|ler_ui\\((?:\\s*e\\s*,)?)\\s*["\']([^"\']+)["\']');
+
+  /// Elementos da interface que o script ouve, muda ou lê.
+  Set<String> _elementosDoScript(String n) => {
+        for (final m in _elementoNoScript.allMatches(abertos.where((a) => a.nome == n).firstOrNull?.controle.text ?? _textoDoScript(n))) m[1]!,
+      };
+
+  /// Scripts desta cena que mexem no elemento [id].
+  List<String> _scriptsDoElemento(String id) => [
+        for (final n in _scriptsDaCena())
+          if (_elementosDoScript(n).contains(id)) n
+      ];
+
+  /// Apaga do script só os blocos do elemento, depois de mostrar quais.
+  Future<void> _tirarDoElemento(String script, String id) async {
+    if (previa) return;
+    final aberto = abertos.where((a) => a.nome == script).firstOrNull;
+    final l = aberto != null ? aberto.blocos : lerBlocos(_textoDoScript(script));
+    if (l == null) {
+      _msg('$script é em Lua: abra e apague as linhas com "$id".', erro: true);
+      return;
+    }
+    final fora = [for (final b in doElemento(l, id)) '• ${fraseCurta(b)}'];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _DialogoConfirmar(
+        titulo: 'REMOVER DO ELEMENTO',
+        texto: fora.isEmpty
+            ? '$script só lê “$id”. Onde ele é lido, fica 0.'
+            : 'Saem de $script:\n${fora.take(8).join('\n')}${fora.length > 8 ? '\n… e mais ${fora.length - 8}' : ''}\n'
+                'Um evento leva os blocos que estão dentro dele. O resto do script fica igual.',
+        rotuloOk: 'Remover',
+      ),
+    );
+    if (ok != true || !mounted) return;
+    if (aberto != null) {
+      setState(() {
+        aberto.desfazer.add(aberto.controle.text);
+        soltarElemento(l, id);
+        aberto.controle.text = gravarBlocos(l);
+      });
+    } else {
+      soltarElemento(l, id);
+      _tentar(() => ed.gravarScript(script, gravarBlocos(l)));
+      setState(_textosLidos.clear);
+    }
+    _msg('“$id” saiu de $script.');
   }
 
   /// Abre (ou cria, já ligado na cena) o script da interface e põe nele o evento do elemento.
@@ -1779,6 +1830,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       scriptsDe: _scriptsDoElemento,
       abrirScript: _abrirScript,
       programar: _programarUi,
+      elementosDe: _elementosDoScript,
+      tirarDoElemento: _tirarDoElemento,
       aoMudarVista: () {
         if (mounted) setState(() {});
       },
@@ -4233,7 +4286,50 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ]);
 
   /// O script da aba atual, em blocos ou em código.
-  Widget _editorDoScript(ScriptAberto script) => script.blocos != null
+  /// Faixa em cima do script: quem o usa nesta cena e em que elementos da interface ele mexe.
+  Widget _usoDoScript(ScriptAberto script) {
+    final objetos = <String, int>{};
+    for (var i = 0; i < nomes.length && i < (quadro?.n ?? 0); i++) {
+      if (scriptsDe[quadro!.id(i)] == script.nome) objetos[nomes[i]] = (objetos[nomes[i]] ?? 0) + 1;
+    }
+    final ui = _elementosDoScript(script.nome);
+    final partes = [
+      if (_scriptsDaCena().contains(script.nome)) 'roda na cena',
+      if (objetos.isNotEmpty) 'objetos: ${[for (final o in objetos.entries) o.value > 1 ? '${o.key} (${o.value})' : o.key].join(', ')}',
+    ];
+    // Mexer na interface não faz o script rodar: sem objeto nem cena, ele está parado.
+    final parado = partes.isEmpty;
+    final texto = [
+      parado ? 'Não roda nesta cena: ponha num objeto, ou em Arquivos, ⋯, "Rodar nesta cena"' : 'Usado por  ${partes.join('   ·   ')}',
+      if (ui.isNotEmpty) 'mexe na interface: ${ui.join(', ')}',
+    ].join('   ·   ');
+    return Tooltip(
+      message: '$texto\nClique para ver no projeto todo',
+      waitDuration: const Duration(milliseconds: 500),
+      child: InkWell(
+        key: const ValueKey('uso-do-script'),
+        onTap: () {
+          final l = _quemUsa('scripts/${script.nome}');
+          if (l != null) _msg(l.isEmpty ? '${script.nome} não é usado em lugar nenhum.' : '${script.nome} é usado em: ${l.join(', ')}');
+        },
+        child: Container(
+          height: 26,
+          color: Cores.campo,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          child: Row(children: [
+            Icon(parado ? Icons.link_off : Icons.link, size: 14, color: parado ? Cores.fraco : Cores.acento),
+            const SizedBox(width: 7),
+            Expanded(child: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _editorDoScript(ScriptAberto script) =>
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_usoDoScript(script), Expanded(child: _textoOuBlocos(script))]);
+
+  Widget _textoOuBlocos(ScriptAberto script) => script.blocos != null
       ? EditorBlocos(
           key: ValueKey('blocos-abertos-${script.nome}'),
           script: script,
@@ -4243,6 +4339,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           nomes: _nomesParaBlocos,
           aoCriarVariavel: _garantirVariavel,
           aoCriarLista: (n) => _garantirNoEstado('dados', n, const []),
+          semObjeto: !scriptsDe.containsValue(script.nome) && _scriptsDaCena().contains(script.nome),
         )
       : EditorScript(
           key: ValueKey('script-aberto-${script.nome}'),

@@ -144,6 +144,8 @@ class EditorUi extends StatefulWidget {
     required this.scriptsDe,
     required this.abrirScript,
     required this.programar,
+    this.elementosDe,
+    this.tirarDoElemento,
     this.larguraEsquerda = 230,
     this.larguraDireita = 280,
   });
@@ -188,6 +190,10 @@ class EditorUi extends StatefulWidget {
   final List<String> Function(String id) scriptsDe;
   final void Function(String nome) abrirScript;
   final void Function(PedidoScript) programar;
+
+  /// Elementos em que um script mexe.
+  final Set<String> Function(String script)? elementosDe;
+  final void Function(String script, String id)? tirarDoElemento;
 
   @override
   State<EditorUi> createState() => _EditorUiState();
@@ -1823,7 +1829,19 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     const nomes = {'abrir_interface': 'Abre', 'fechar_interface': 'Fecha', 'trocar_interface': 'Troca para'};
     return [
       _titulo('Script', Icons.extension_outlined, 'blocos lua código ao tocar'),
-      for (final n in quais) LinhaScript(nome: n, aoAbrir: () => widget.abrirScript(n)),
+      for (final n in quais) ...[
+        LinhaScript(nome: n, aoAbrir: () => widget.abrirScript(n)),
+        if (widget.elementosDe != null)
+          if ((widget.elementosDe!(n)..remove(id)).toList() case final outros when outros.isNotEmpty) _dica('Este script também mexe em: ${outros.join(', ')}'),
+        if (widget.tirarDoElemento != null)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Botao('Remover deste elemento', key: ValueKey('ui-tirar-$n'), dica: 'Apaga só os blocos deste elemento', onPressed: () => widget.tirarDoElemento!(n, id)),
+            ),
+          ),
+      ],
       if (a.deInterface) ...[
         _dica('${nomes[a.tipo]} a interface "${a.valor}" (feito antes dos blocos).'),
         Align(
@@ -1934,9 +1952,11 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             _dica('Use {nome} para mostrar uma variável. Ex.: Pontos: {pontos}'),
             ..._blocoTexto(e),
             _escolha('Caixa', '${e['modo'] ?? 'auto'}',
-                const [('auto', 'Do tamanho do texto'), ('uma', 'Uma linha (corta com …)'), ('quebrar', 'Quebra de linha')], (v) => _modoDoTexto(e, v), k: 'ui-modo-texto'),
+                const [('auto', 'Linha livre (sem limite)'), ('uma', 'Uma linha (corta com …)'), ('quebrar', 'Quebra de linha')], (v) => _modoDoTexto(e, v), k: 'ui-modo-texto'),
             _escolha('Alinhar', '${e['alinhar'] ?? 'esq'}', const [('esq', 'Esquerda'), ('centro', 'Centro'), ('dir', 'Direita')],
                 (v) => _mudar(() => e['alinhar'] = v)),
+            if (e['modo'] == null) _dica('Na linha livre, o texto cresce para o lado oposto à âncora.'),
+            _chave('Números curtos (1000 vira 1K)', e['abreviar'] == true, (v) => _mudar(() => v ? e['abreviar'] = true : e.remove('abreviar')), k: 'ui-abreviar'),
           ],
         'imagem' => [
             _titulo('Imagem', Icons.image_outlined),

@@ -297,4 +297,10 @@ void main() {
     expect([p['x'], p['y'], p['w'], p['h']], [-12, -2, 144, 44]);
     expect([for (final f in p['filhos'] as List) (f['id'], f['x'], f['y'])], [('a', 12, 12), ('c', 112, 12)]);
   });
+
+  test('números curtos no texto, como no jogo', () {
+    String pronto(String t) => textoPronto({'texto': t, 'abreviar': true}, {'n': 2500000});
+    expect(pronto('Ouro {n}, 1540, 999 e 1000'), 'Ouro 2.5M, 1.5K, 999 e 1K');
+    expect(textoPronto({'texto': '1540'}, const {}), '1540');
+  });
 }

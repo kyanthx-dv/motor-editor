@@ -214,6 +214,8 @@ class FormComponente extends StatelessWidget {
       Text('{pontos} mostra a variável', style: mono(9.5, Cores.fraco)),
       _numero('tamanho', 'tamanho', 16, min: 4, max: 200),
       _numero('dy', 'sobe/desce', 0, min: -2000, max: 2000),
+      _opcoes([('abreviar', 'Números curtos (1K): ${m['abreviar'] == true ? 'sim' : 'não'}')], (_) => m['abreviar'] == true,
+          (_) => _por('abreviar', m['abreviar'] == true ? null : true)),
       CampoCor(key: ValueKey('campo-$chave-cor'), rotulo: 'cor', valor: cor(m['cor']) ?? const [255, 255, 255], onValor: (c) => _por('cor', c)),
       _opcoes([('contorno', 'Contorno: ${borda is Map ? 'sim' : 'não'}')], (_) => borda is Map,
           (_) => _por('contorno', borda is Map ? null : {'grossura': 2, 'cor': [0, 0, 0]})),
