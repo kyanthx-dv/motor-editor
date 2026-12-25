@@ -133,15 +133,22 @@ void main() {
     // um objeto do mundo vai para ela, arrastado
     final id = ed.itensDocumento().id(ed.nomesDocumento().indexOf('jogador'));
     Object? doObjeto() => (jsonDecode(ed.componentesJson(id)) as Map)['Camada'];
+    Future<void> arrastar(String de, String ate) async {
+      final g = await t.startGesture(t.getCenter(find.byKey(ValueKey(de))), kind: PointerDeviceKind.mouse);
+      await t.pump();
+      await g.moveBy(const Offset(0, 12));
+      await t.pump();
+      await g.moveTo(t.getCenter(find.byKey(ValueKey(ate))));
+      await t.pump();
+      await g.up();
+      await t.pumpAndSettle();
+    }
+
+    // para cima do mundo = na frente dele
+    await arrastar('camada-camada', 'camada-@mundo');
+    expect((estado()['camadas'] as List).single['frente'], isTrue);
     await tocar(t, 'camada-abrir-@mundo');
-    final g = await t.startGesture(t.getCenter(find.byKey(ValueKey('camada-objeto-$id'))), kind: PointerDeviceKind.mouse);
-    await t.pump();
-    await g.moveBy(const Offset(0, 12));
-    await t.pump();
-    await g.moveTo(t.getCenter(find.byKey(const ValueKey('camada-camada'))));
-    await t.pump();
-    await g.up();
-    await t.pumpAndSettle();
+    await arrastar('camada-objeto-$id', 'camada-camada');
     expect(doObjeto(), {'nome': 'camada'});
     expect(find.byKey(const ValueKey('objeto-camada')), findsOneWidget, reason: 'o inspetor também diz');
 

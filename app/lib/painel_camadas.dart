@@ -1,4 +1,6 @@
 // Painel das camadas: a ordem de desenho da cena, com os objetos dentro, e embaixo as opções da escolhida.
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kPrimaryButton;
 import 'package:flutter/material.dart';
 
@@ -57,6 +59,34 @@ class _PainelCamadasState extends State<PainelCamadas> {
   // Continuam ao trocar de painel.
   static final Set<String> _abertas = {};
   static String? _sel;
+  final ScrollController _rolagem = ScrollController();
+  final GlobalKey _lista = GlobalKey();
+  Timer? _rola;
+  double _passo = 0;
+
+  @override
+  void dispose() {
+    _rola?.cancel();
+    _rolagem.dispose();
+    super.dispose();
+  }
+
+  /// Arrastando perto da borda, a lista rola sozinha enquanto o mouse ficar ali.
+  void _aoArrastar(DragUpdateDetails d) {
+    final r = _lista.currentContext?.findRenderObject();
+    if (r is! RenderBox) return;
+    final y = r.globalToLocal(d.globalPosition).dy;
+    _passo = y < 36 ? -9 : (y > r.size.height - 36 ? 9 : 0);
+    if (_passo == 0) return _parar();
+    _rola ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (_rolagem.hasClients) _rolagem.jumpTo((_rolagem.offset + _passo).clamp(0.0, _rolagem.position.maxScrollExtent));
+    });
+  }
+
+  void _parar() {
+    _rola?.cancel();
+    _rola = null;
+  }
 
   static const _distancias = [
     ('Parado', 0.0, 'Não sai do lugar: céu, lua'),
@@ -188,6 +218,8 @@ class _PainelCamadasState extends State<PainelCamadas> {
       Draggable<Object>(
         data: id,
         maxSimultaneousDrags: 1,
+        onDragUpdate: _aoArrastar,
+        onDragEnd: (_) => _parar(),
         dragAnchorStrategy: pointerDragAnchorStrategy,
         feedback: _solta(Text(nome, style: const TextStyle(fontSize: 12.5))),
         childWhenDragging: Opacity(opacity: 0.35, child: linha),
@@ -220,6 +252,8 @@ class _PainelCamadasState extends State<PainelCamadas> {
               Draggable<Object>(
                 data: o,
                 maxSimultaneousDrags: 1,
+                onDragUpdate: _aoArrastar,
+                onDragEnd: (_) => _parar(),
                 dragAnchorStrategy: pointerDragAnchorStrategy,
                 feedback: _solta(Text(widget.nomeDe(o), style: const TextStyle(fontSize: 12.5))),
                 child: linha,
@@ -346,7 +380,7 @@ class _PainelCamadasState extends State<PainelCamadas> {
             // Largar no espaço vazio leva a camada para o fundo de tudo.
             onWillAcceptWithDetails: (d) => widget.habilitado && d.data is String,
             onAcceptWithDetails: (d) => widget.aoMudar(reordenar(lerCamadas(widget.camadas), d.data as String, null)),
-            builder: (_, __, ___) => ListView.builder(itemCount: linhas.length, itemBuilder: (_, k) => linhas[k]()),
+            builder: (_, __, ___) => ListView.builder(key: _lista, controller: _rolagem, itemCount: linhas.length, itemBuilder: (_, k) => linhas[k]()),
           ),
         ),
         if (escolhida != null)
