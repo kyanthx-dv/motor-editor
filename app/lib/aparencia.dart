@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'contorno.dart';
 import 'cor.dart';
 import 'interface.dart';
+import 'luz.dart';
+import 'nivel.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
 
@@ -27,7 +29,10 @@ Color _cor(List<int> c, [double alfa = 1]) => Color.fromARGB((alfa.clamp(0, 1) *
 
 /// Desenha o objeto como o player: a imagem (ou o quadrado) pintada ou coberta, girada e com a opacidade dela.
 /// [base] é a cor do `Retangulo`; `null` se o objeto tem `Sprite` (a cor então multiplica o desenho).
-void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? recorte, List<int>? base, bool flipX = false, bool flipY = false, bool suave = false, Json? contorno}) {
+///
+/// Com [neon], desenha só o halo dele (que o player soma por cima de tudo, para brilhar no escuro).
+void desenharAparencia(Canvas canvas, Rect r, Json a,
+    {ui.Image? img, Rect? recorte, List<int>? base, bool flipX = false, bool flipY = false, bool suave = false, Json? contorno, Json? neon, double zoom = 1}) {
   final cobre = a['modo'] == 'cobrir';
   final propria = numero(a['arco_iris']) > 0 ? const [255, 0, 0] : corDaAparencia(a);
   final alfa = numero(a['alfa'], 1).clamp(0.0, 1.0);
@@ -42,6 +47,11 @@ void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? reco
   void silhueta(Canvas cv, ColorFilter cor) {
     final q = Paint()..colorFilter = cor;
     img == null ? cv.drawRect(d, q) : cv.drawImageRect(img, recorte ?? Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()), d, q);
+  }
+
+  if (neon != null) {
+    desenharHalo(canvas, d, neon, alfa, zoom / (escala <= 0 ? 1 : escala), silhueta, somar: true);
+    return canvas.restore();
   }
 
   final traco = contorno == null ? null : {...contorno, 'grossura': numero(contorno['grossura']) / (escala <= 0 ? 1 : escala)};
@@ -180,9 +190,9 @@ class FormAparencia extends StatelessWidget {
     final doObjeto = !temSprite && !cobre && cor == null;
     return IgnorePointer(
       ignoring: !habilitado,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      child: Campos('aparencia', [
         if (valor.isNotEmpty)
-          Tooltip(
+          Avancado(mudado: valor['ligado'] == false, Tooltip(
             message: 'Desligar guarda tudo o que está aqui, sem mostrar. No script: e:desligar("aparencia")',
             child: GestureDetector(
               key: const ValueKey('ap-ligado'),
@@ -198,7 +208,7 @@ class FormAparencia extends StatelessWidget {
                 ]),
               ),
             ),
-          ),
+          )),
         if (!temSprite)
           _escolha('ap-forma', 'Forma', imagem, [
             ...formasDoMapa,
@@ -218,16 +228,16 @@ class FormAparencia extends StatelessWidget {
             aoTirar: doObjeto || cor == null ? null : () => _por('cor', null),
           ),
         if (!pronta) ...[
-          _escolha('ap-modo', 'A cor', cobre ? 'cobrir' : 'pintar',
-              const [('pintar', 'Pinta o desenho'), ('cobrir', 'Cobre o desenho')], (v) => _por('modo', v)),
+          Avancado(mudado: cobre, _escolha('ap-modo', 'A cor', cobre ? 'cobrir' : 'pintar',
+              const [('pintar', 'Pinta o desenho'), ('cobrir', 'Cobre o desenho')], (v) => _por('modo', v))),
           if (cobre) _num('forca', 'Força %', numero(valor['forca'], 1) * 100, 0, 100, (v) => redondo(v / 100)),
-          Padding(
+          Avancado(mudado: cobre, Padding(
             padding: const EdgeInsets.only(bottom: 6, top: 2),
             child: Text(
               cobre ? 'Só a silhueta aparece, toda da cor. Serve para desenhos escuros.' : 'O branco do desenho fica da cor; o preto continua preto.',
               style: TextStyle(fontSize: 11, color: Cores.fraco, height: 1.35),
             ),
-          ),
+          )),
         ],
         Row(children: [
           Expanded(child: _num('alfa', 'Opaco %', numero(valor['alfa'], 1) * 100, 0, 100, (v) => redondo(v / 100), largura: 52)),
@@ -237,11 +247,11 @@ class FormAparencia extends StatelessWidget {
                   (v) => double.parse((v * math.pi / 180).toStringAsFixed(5)),
                   largura: 40)),
         ]),
-        Row(children: [
+        Avancado(mudado: arco > 0, Row(children: [
           // O arco-íris é coisa de script (e:arco_iris(3)); aqui só aparece se a cena já o traz, para dar para desligar.
           Expanded(child: arco > 0 ? _num('arco_iris', 'Arco-íris (s)', arco, 0, 600, (v) => redondo(v), inteiro: false) : const SizedBox()),
           BotaoIcone(Icons.code, key: const ValueKey('ap-codigo'), dica: 'Ver código', onPressed: habilitado ? verCodigo : null),
-        ]),
+        ])),
       ]),
     );
   }

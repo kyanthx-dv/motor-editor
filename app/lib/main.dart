@@ -31,12 +31,15 @@ import 'inspetor.dart';
 import 'interface.dart';
 import 'hitbox.dart';
 import 'json_curto.dart';
+import 'luz.dart';
 import 'mapa.dart';
 import 'pintar.dart';
+import 'prontos.dart';
 import 'paineis.dart';
 import 'paisagem.dart';
 import 'tela_controles.dart';
 import 'tela_inicial.dart';
+import 'nivel.dart';
 import 'tema.dart';
 import 'tema_blocos.dart';
 import 'ui_modelo.dart' show Json, ModeloUi, arrumarNome, imagemPronta, numero;
@@ -102,6 +105,8 @@ class _AppRaizState extends State<AppRaiz> {
     final a = Arrumacao.ler('${File(_recentes).parent.path}${Platform.pathSeparator}layout.json');
     escalaEscolhida.value = a.escala;
     animacoes.value = a.animar;
+    if (a.completo != null) modoCompleto.value = a.completo!;
+    guardarNivel = () => _lembrar((_) {});
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) trocarTema(temaAtual.value);
     });
@@ -173,59 +178,8 @@ const _iconesComponente = <String, IconData>{
   'Tiles': Icons.grid_on,
   'Prop': Icons.park_outlined,
   'Texto': Icons.title,
+  'Luz': Icons.lightbulb_outline,
   'Armas': Icons.gavel,
-};
-
-/// Objetos prontos da janela "Criar objeto": nome, tamanho, cor e componentes (todos conferidos pelo runtime).
-const _prontos = <String, ({String nome, int w, int h, List<int> cor, Map<String, String> comps})>{
-  'jogador': (
-    nome: 'jogador',
-    w: 32,
-    h: 48,
-    cor: [87, 179, 245],
-    comps: {
-      'Body': '{"w": 32, "h": 48, "massa": 1, "amortecimento": 12}',
-      'Controller': '{"aceleracao": 3600, "velMax": 280}',
-      'Etiquetas': '["jogador"]',
-    }
-  ),
-  'circulo': (nome: 'circulo', w: 40, h: 40, cor: [255, 255, 255], comps: {'Aparencia': '{"imagem": "motor/circulo.png"}'}),
-  'texto': (
-    nome: 'texto',
-    w: 120,
-    h: 28,
-    cor: [255, 255, 255],
-    comps: {
-      'Aparencia': '{"opacidade": 0}',
-      'Texto': '{"texto": "Olá!", "tamanho": 20, "contorno": {"grossura": 2, "cor": [0, 0, 0]}}',
-    }
-  ),
-  'chao': (nome: 'chao', w: 400, h: 32, cor: [169, 129, 90], comps: {'Body': '{"w": 400, "h": 32, "massa": 0}'}),
-  'inimigo': (
-    nome: 'inimigo',
-    w: 32,
-    h: 32,
-    cor: [224, 92, 80],
-    comps: {
-      'Body': '{"w": 32, "h": 32, "massa": 1}',
-      'IA': '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}',
-      'Etiquetas': '["inimigo"]',
-    }
-  ),
-  'coletavel': (
-    nome: 'coletavel',
-    w: 16,
-    h: 16,
-    cor: [255, 214, 64],
-    comps: {'Coletavel': '{"modo": ["tocar"]}', 'Etiquetas': '["coletavel"]'}
-  ),
-  'sensor': (
-    nome: 'sensor',
-    w: 64,
-    h: 64,
-    cor: [150, 120, 220],
-    comps: {'Body': '{"w": 64, "h": 64, "massa": 0, "sensor": true}', 'Etiquetas': '["sensor"]'}
-  ),
 };
 
 enum _Escolha { salvar, descartar, cancelar }
@@ -483,7 +437,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   final Map<int, InfoSprite> sprites = {};
   final Map<int, MapaTiles> mapas = {};
   final Map<int, InfoSprite> decor = {};
-  final Map<int, Json> aparencias = {}, contornos = {}, corpos = {};
+  final Map<int, Json> aparencias = {}, contornos = {}, corpos = {}, neons = {}, luzes = {};
+  Json? luzDaCena;
+
+  /// O escuro da cena aparece no editor (só apresentação).
+  bool verEscuro = true;
   bool verCorpos = false;
   bool porY = false, verDecoracao = false;
 
@@ -1107,6 +1065,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     decor.clear();
     aparencias.clear();
     contornos.clear();
+    neons.clear();
+    luzes.clear();
+    luzDaCena = null;
     corpos.clear();
     textos.clear();
     camadas = null;
@@ -1136,6 +1097,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final estado = jsonDecode(ed.estadoJson());
       porY = estado is Map && (estado['ordenar_por_y'] ?? estado['tipo'] == 'rpg') == true;
       camadas = estado is Map && estado['camadas_ativas'] != false ? estado['camadas'] : null;
+      luzDaCena = estado is Map && estado['luz'] is Json ? estado['luz'] as Json : null;
       varsDoJogo = estado is Map && estado['vars'] is Map ? Json.from(estado['vars'] as Map) : const {};
       if (camadas case final List l) {
         camadaDe = camadasDosObjetos([for (var i = 0; i < q.n; i++) q.id(i)], _camadaPropria, ed.pai, lerCamadas(l));
@@ -1165,6 +1127,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
     if (comps['Camada'] case {'nome': final String n}) _camadaPropria[id] = n;
     if (comps['Contorno'] is Json) contornos[id] = comps['Contorno'] as Json;
+    if (comps['Brilho'] is Json) neons[id] = comps['Brilho'] as Json;
+    if (comps['Luz'] is Json) luzes[id] = comps['Luz'] as Json;
     if (comps['Body'] is Json) corpos[id] = comps['Body'] as Json;
     if (comps['Texto'] is Json) textos[id] = comps['Texto'] as Json;
     final ap = comps['Aparencia'];
@@ -1253,6 +1217,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     extras.clear();
   }
 
+  static bool _apoioMudado(InfoSprite sp) => (sp.origemX - 0.5).abs() > 1e-9 || (sp.origemY - 0.5).abs() > 1e-9;
+
   List<Widget> _blocoSprite(int s, bool habil) {
     if (!ed.projetoAtivo) return const [];
     final sp = sprites[s];
@@ -1300,7 +1266,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         habilitado: habil,
         onValor: (v) => _tentar(() => ed.spriteEscala(s, v), nomesTambem: true),
       ),
-      Row(children: [
+      Avancado(mudado: sp.quadro != null, Row(children: [
         Expanded(
           child: CampoNum(
             key: ValueKey('qw$s${sp.quadro?.$1}'),
@@ -1328,13 +1294,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             onValor: (v) => _definirQuadro(s, sp.quadro?.$1 ?? v.round(), v.round()),
           ),
         ),
-      ]),
-      Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('Ponto de apoio', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
-      Wrap(spacing: 4, runSpacing: 4, children: [
+      ])),
+      Avancado(mudado: _apoioMudado(sp), Padding(padding: const EdgeInsets.only(top: 4, bottom: 2), child: Text('Ponto de apoio', style: TextStyle(fontSize: 11.5, color: Cores.fraco)))),
+      Avancado(mudado: _apoioMudado(sp), Wrap(spacing: 4, runSpacing: 4, children: [
         origem('Centro', 0.5, 0.5),
         origem('Canto', 0, 0),
         origem('Pé', 0.5, 1),
-      ]),
+      ])),
       const SizedBox(height: 6),
       Wrap(spacing: 4, runSpacing: 4, children: [
         Botao('Espelhar ↔',
@@ -1545,16 +1511,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   List<Widget> _blocoAparencia(int s, Propriedades p, bool habil) {
     if (mapas.containsKey(s)) return const [];
-    final Object? atual, traco;
+    final Object? atual, traco, neon;
     try {
       final comps = _objetoJson(ed.componentesJson(s));
       atual = comps['Aparencia'];
       traco = comps['Contorno'];
+      neon = comps['Brilho'];
     } on ErroEditor {
       return const [];
     }
+    // Só o texto: cor, contorno e neon são os das letras, na seção Texto.
+    if (textos[s]?['so'] == true || atual is Json && atual['opacidade'] == 0) return const [];
     return [
-      _secao('Aparência', 'cor forma opaco giro contorno grossura modo'),
+      _secao('Aparência', 'cor forma opaco giro contorno grossura modo neon brilho'),
       FormAparencia(
         key: ValueKey('aparencia-$s'),
         valor: atual is Json ? atual : const {},
@@ -1581,6 +1550,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         habilitado: habil,
         onMudar: (c) => _tentar(() => ed.definirComponente(s, 'Contorno', jsonEncode(c)), nomesTambem: true),
       ),
+      FormNeon(
+        key: ValueKey('form-neon-$s'),
+        valor: neon is Json ? neon : null,
+        chave: 'mapa',
+        pulsa: true,
+        habilitado: habil,
+        onMudar: (b) => _tentar(() => ed.definirComponente(s, 'Brilho', jsonEncode(b)), nomesTambem: true),
+      ),
     ];
   }
 
@@ -1595,15 +1572,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Cada componente é uma seção, como as do próprio editor.
   List<Widget> _blocoComponentes(int s, bool habil) => [
         for (final e in _componentesDe(s).entries)
-          // `Aparencia`, `Contorno` e `Script` têm a própria seção.
+          // `Aparencia`, `Contorno`, `Brilho` e `Script` têm a própria seção.
           if (e.key == 'CopiaDe' && e.value is Map)
             Padding(
               padding: const EdgeInsets.only(top: 6),
               child: Text('Cópia do modelo “${(e.value as Map)['nome']}”', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
             )
-          else if (!const {'Aparencia', 'Contorno', 'Script', 'Camada'}.contains(e.key)) ...[
+          else if (!const {'Aparencia', 'Contorno', 'Brilho', 'Script', 'Camada'}.contains(e.key)) ...[
             TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, acoes: [
-              BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
+              if (modoCompleto.value || !temFormulario(e.key))
+                BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
               BotaoIcone(Icons.close,
                   key: ValueKey('remover-${e.key}'),
                   dica: 'Tirar este componente',
@@ -2582,7 +2560,14 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (!_todos.contains(id)) _selecionarId(id); // mantém a seleção de vários
     final tem = ed.pai(id) != 0;
     final script = _arquivoDoScript(_objetoJson(ed.componentesJson(id))['Script']);
-    final r = await _menuContexto<String>(pos, [
+    final raros = [
+      if (ed.projetoAtivo) const _ItemMenu('modelo', 'Guardar como modelo…', icone: Icons.widgets_outlined),
+      const _ItemMenu('pasta', 'Pôr numa pasta…', icone: Icons.folder_outlined),
+      const _ItemMenu('camada', 'Mudar de camada…', icone: Icons.layers_outlined),
+      const _ItemMenu('filho', 'Tornar filho de…', icone: Icons.subdirectory_arrow_right),
+      _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
+    ];
+    var r = await _menuContexto<String>(pos, [
       _ItemMenu.secao(_nomeDe(id)),
       if (script != null) ...[
         _ItemMenu('script', 'Abrir o script', icone: Icons.code),
@@ -2592,13 +2577,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('nome', 'Renomear', icone: Icons.edit_outlined, atalho: 'F2'),
       _ItemMenu('dup', 'Duplicar', icone: Icons.copy, atalho: 'Ctrl+D'),
       _ItemMenu('copiar', 'Copiar', icone: Icons.content_copy, atalho: 'Ctrl+C'),
-      if (ed.projetoAtivo) const _ItemMenu('modelo', 'Guardar como modelo…', icone: Icons.widgets_outlined),
-      const _ItemMenu('pasta', 'Pôr numa pasta…', icone: Icons.folder_outlined),
-      const _ItemMenu('camada', 'Mudar de camada…', icone: Icons.layers_outlined),
-      _ItemMenu('filho', 'Tornar filho de…', icone: Icons.subdirectory_arrow_right),
-      _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
+      if (modoCompleto.value) ...raros else const _ItemMenu('mais', 'Mais…', icone: Icons.more_horiz),
       _ItemMenu('del', 'Apagar…', icone: Icons.delete_outline, atalho: 'Del'),
     ]);
+    if (r == 'mais' && mounted) r = await _menuContexto<String>(pos, [_ItemMenu.secao(_nomeDe(id)), ...raros]);
     if (!mounted || r == null) return;
     switch (r) {
       case 'script':
@@ -3163,6 +3145,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               cor: Color(0xFFA9815A)),
           const Opcao('coletavel', 'Coletável', 'Some quando o jogador encosta', 'Mundo', Icons.paid_outlined,
               cor: Color(0xFFFFD640)),
+          const Opcao('luz', 'Luz', 'Ilumina a cena escura. Não se vê, só acende', 'Mundo', Icons.lightbulb_outline,
+              cor: Color(0xFFFFDCA0)),
           const Opcao('sensor', 'Área sensora', 'Avisa quando algo entra, sem bloquear', 'Mundo', Icons.sensors,
               cor: Color(0xFF9678DC)),
           for (final m in _modelos()) Opcao('modelo:$m', m, 'Modelo deste projeto', 'Meus modelos', Icons.widgets_outlined),
@@ -3185,7 +3169,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         final p = ed.propriedades(pai);
         c = Offset(p.x + p.w / 2 + 24, p.y);
       }
-      final pronto = _prontos[tipo];
+      final pronto = objetosProntos[tipo];
       _grupo(() {
         sel = ed.criar(c.dx.roundToDouble(), c.dy.roundToDouble());
         if (pronto != null) {
@@ -3619,10 +3603,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           dica: 'Criar objeto',
           nome: nomes ? 'Objeto' : null,
           onPressed: livre ? _criarObjeto : null),
-      if (!previa)
+      // Raro e parecido com Jogar: no modo simples fica no menu ☰ → Mais.
+      if (!previa && modoCompleto.value)
         BotaoIcone(Icons.visibility_outlined,
-            dica: 'Prévia: roda aqui, dentro do editor', nome: nomes ? 'Prévia' : null, onPressed: _iniciarPrevia)
-      else ...[
+            dica: 'Prévia: roda aqui, dentro do editor', nome: nomes ? 'Prévia' : null, onPressed: _iniciarPrevia),
+      if (previa) ...[
         BotaoIcone(tocando ? Icons.pause : Icons.play_circle_outline,
             dica: tocando ? 'Pausar a prévia' : 'Retomar a prévia',
             nome: nomes ? (tocando ? 'Pausar' : 'Retomar') : null,
@@ -3639,6 +3624,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       BotaoIcone(Icons.undo, key: const ValueKey('desfazer'), dica: 'Desfazer (Ctrl+Z)', onPressed: livre && ed.podeDesfazer ? _desfazer : null),
       BotaoIcone(Icons.redo, key: const ValueKey('refazer'), dica: 'Refazer (Ctrl+Y)', onPressed: livre && ed.podeRefazer ? _refazer : null),
       BotaoIcone(Icons.center_focus_strong, key: const ValueKey('centralizar'), dica: 'Centralizar a cena (Home)', onPressed: _enquadrar),
+      if (luzDaCena != null && luzDaCena!['ligada'] != false)
+        BotaoIcone(verEscuro ? Icons.dark_mode_outlined : Icons.light_mode_outlined,
+            key: const ValueKey('ver-noite'),
+            dica: verEscuro ? 'Clarear a cena para editar (o jogo não muda)' : 'Ver a cena escura, como no jogo',
+            ativo: verEscuro,
+            onPressed: () => setState(() => verEscuro = !verEscuro)),
       BotaoIcone(Icons.save_outlined, key: const ValueKey('salvar'), dica: 'Salvar (Ctrl+S)', onPressed: livre ? _salvar : null),
     ];
     return vertical
@@ -3802,7 +3793,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   Future<void> _abrirMenu() async {
     final livre = !previa;
     final projeto = ed.projetoAtivo;
-    final acao = await _menuContexto<String>(const Offset(6, 44), [
+    final raros = [
+      _ItemMenu('jogo', 'Variáveis, regras e mais…', ativo: livre, icone: Icons.tune),
+      _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
+    ];
+    var acao = await _menuContexto<String>(const Offset(6, 44), [
       _ItemMenu.secao('Arquivo'),
       if (!projeto) ...[
         _ItemMenu('novo', 'Novo', ativo: livre, icone: Icons.note_add_outlined, atalho: 'Ctrl+N'),
@@ -3814,15 +3809,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('menus', 'Menus…', ativo: livre, icone: Icons.menu_open),
       _ItemMenu('armas', 'Armas…', ativo: livre, icone: Icons.gavel),
       _ItemMenu('tela', 'Tela e renderer…', ativo: livre, icone: Icons.smartphone),
-      _ItemMenu('jogo', 'Variáveis, regras e mais…', ativo: livre, icone: Icons.tune),
+      if (modoCompleto.value) ...raros,
       _ItemMenu('exportar', 'Exportar jogo…', ativo: livre && projeto, icone: Icons.ios_share),
-      _ItemMenu('validar', 'Validar', ativo: livre, icone: Icons.check_circle_outline),
+      if (!modoCompleto.value) const _ItemMenu('mais', 'Mais…', icone: Icons.more_horiz),
       _ItemMenu.secao('Editor'),
       const _ItemMenu('config', 'Configurações…', icone: Icons.settings_outlined),
       if (projeto) _ItemMenu('fechar', 'Fechar projeto', ativo: livre, icone: Icons.logout),
     ]);
+    if (acao == 'mais' && mounted) {
+      acao = await _menuContexto<String>(const Offset(6, 44), [
+        _ItemMenu.secao('Mais'),
+        ...raros,
+        _ItemMenu('previa', 'Prévia aqui dentro do editor', ativo: livre, icone: Icons.visibility_outlined),
+        const _ItemMenu('completo', 'Mostrar tudo no editor', icone: Icons.tune),
+      ]);
+    }
     if (acao == null || !mounted) return;
     switch (acao) {
+      case 'previa':
+        _iniciarPrevia();
+      case 'completo':
+        mudarNivel(true);
       case 'novo':
         _novo();
       case 'abrir':
@@ -4294,6 +4301,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         decor: decor,
         aparencias: aparencias,
         contornos: contornos,
+        neons: neons,
+        luzes: luzes,
+        luzDaCena: luzDaCena,
+        verEscuro: verEscuro,
         corpos: soMapa ? const {} : corpos,
         verCorpos: verCorpos,
         porY: porY,
@@ -4369,6 +4380,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     'vida': 'Vida',
     'Tiles': 'Mapa de tiles',
     'Prop': 'Decoração',
+    'Luz': 'Luz',
   };
 
   static const _nomesDasSecoes = {
@@ -4377,10 +4389,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     'Aparência': ('Aparência', Icons.palette_outlined),
     'Velocidade': ('Velocidade', Icons.speed),
     'Script': ('Script', Icons.extension_outlined),
+    'Cena': ('Luz da cena', Icons.dark_mode_outlined),
   };
 
-  TituloSecao _secao(String t, [String palavras = '']) =>
-      TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras);
+  TituloSecao _secao(String t, [String palavras = '', bool avancada = false]) =>
+      TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras, avancada: avancada);
 
   Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
 
@@ -4389,13 +4402,22 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final habil = !previa;
     Widget corpo;
     if (p == null || s == null) {
-      corpo = Padding(
-        padding: const EdgeInsets.all(10),
-        child: Text(
+      corpo = Inspetor(alvo: 'cena', itens: [
+        Text(
           previa ? 'Prévia em execução.\nPare para editar.' : 'Nada selecionado.\nClique num objeto na cena ou na lista.',
           style: TextStyle(fontSize: 12, color: Cores.fraco),
         ),
-      );
+        // Sem objeto escolhido, o inspetor é o da cena.
+        if (!previa && ed.projetoAtivo) ...[
+          _secao('Cena', 'escuro noite iluminação'),
+          FormEscuro(
+            valor: luzDaCena,
+            onMudar: (l) => _tentar(() => ed.definirEstado('luz', jsonEncode(l)), nomesTambem: true),
+            ver: verEscuro,
+            aoVer: (v) => setState(() => verEscuro = v),
+          ),
+        ],
+      ]);
     } else {
       final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
       final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
@@ -4438,7 +4460,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ..._blocoAparencia(s, p, habil),
           ..._blocoScript(s, nome, habil),
           ..._blocoComponentes(s, habil),
-          _secao('Velocidade', 'vx vy'),
+          _secao('Velocidade', 'vx vy', p.vx == 0 && p.vy == 0),
           _par(num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
         ],
       );
@@ -4446,7 +4468,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return Container(
       color: Cores.painel,
       child: Column(children: [
-        const TituloPainel('Inspetor'),
+        const TituloPainel('Inspetor', direita: BotaoNivel()),
         Expanded(child: corpo),
       ]),
     );

@@ -9,6 +9,7 @@ import 'blocos.dart';
 import 'codigo.dart';
 import 'cor.dart';
 import 'interface.dart';
+import 'nivel.dart';
 import 'tema.dart';
 import 'tema_blocos.dart';
 
@@ -26,6 +27,7 @@ const _simboloBloco = <String, IconData>{
   'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
   'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'camada': Icons.layers_outlined, 'destruir': Icons.delete_outline,
   'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined,
+  'luz': Icons.lightbulb_outline, 'neon': Icons.blur_on, 'escurecer': Icons.dark_mode_outlined,
   'ir': Icons.moving, 'seguir': Icons.near_me_outlined, 'angulo': Icons.explore_outlined, 'controle': Icons.gamepad_outlined, 'parado': Icons.pan_tool_outlined,
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
   'sair': Icons.logout, 'parar': Icons.stop_circle_outlined, 'esperar': Icons.hourglass_empty, 'esperar_ate': Icons.hourglass_empty,
@@ -1481,6 +1483,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
   Widget _trilho() {
     Widget titulo(String t) => Padding(padding: const EdgeInsets.fromLTRB(10, 10, 4, 4), child: Text(t, style: TextStyle(fontSize: 11, color: Cores.fraco)));
+    Widget deBlocos(MapEntry<String, (String, int)> c) => _categoria('cat-${c.key}', c.key, _curtos[c.key] ?? c.value.$1,
+        Container(width: 12, height: 12, decoration: BoxDecoration(color: _tema.cor(c.key), borderRadius: BorderRadius.circular(3))));
     return Container(
       width: 112,
       decoration: BoxDecoration(border: Border(right: BorderSide(color: Cores.linha))),
@@ -1491,8 +1495,18 @@ class _EditorBlocosState extends State<EditorBlocos> {
           _categoria('cat-prontos', 'prontos', 'Prontos', Icon(Icons.auto_awesome_mosaic_outlined, size: 15, color: Cores.fraco)),
           titulo('Blocos'),
           for (final c in categorias.entries)
-            _categoria('cat-${c.key}', c.key, _curtos[c.key] ?? c.value.$1,
-                Container(width: 12, height: 12, decoration: BoxDecoration(color: _tema.cor(c.key), borderRadius: BorderRadius.circular(3)))),
+            if (modoCompleto.value || !categoriasRaras.contains(c.key)) deBlocos(c),
+          if (!modoCompleto.value) ...[
+            LinhaMais('categorias',
+                nome: 'Mais',
+                margem: const EdgeInsets.only(left: 9),
+                aberto: maisAbertos.contains('categorias'),
+                aoTocar: () => setState(() {
+                      if (!maisAbertos.remove('categorias')) maisAbertos.add('categorias');
+                    })),
+            for (final c in categorias.entries)
+              if (categoriasRaras.contains(c.key) && (maisAbertos.contains('categorias') || _cat == c.key)) deBlocos(c),
+          ],
           titulo('Valores'),
           // Variáveis e listas têm a própria categoria de blocos.
           for (final t in coresDasPilulas.entries)
@@ -1553,8 +1567,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
     }
     return [
       ..._antes(_cat),
-      for (final e in definicoes.entries)
-        if (e.value.categoria == _cat) _blocoDaPaleta(e.key),
+      Campos('blocos-$_cat', key: ValueKey('blocos-$_cat'), [
+        for (final e in definicoes.entries)
+          if (e.value.categoria == _cat) blocosRaros.contains(e.key) ? Avancado(_blocoDaPaleta(e.key)) : _blocoDaPaleta(e.key),
+      ]),
     ];
   }
 

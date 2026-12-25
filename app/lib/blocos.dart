@@ -84,6 +84,13 @@ const categorias = <String, (String, int)>{
   'ajuda': ('Ajuda', 0xFF59606E),
 };
 
+/// Pouco usados por quem começa: no modo simples ficam atrás de "Mais". A busca acha todos.
+const categoriasRaras = {'listas', 'mapa', 'meus', 'ajuda'};
+const blocosRaros = {
+  'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'ligar', 'angulo',
+  'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'cam_parar', 'clarao', 'particulas_em', 'ui_mudar', 'avisar', 'sem_musica',
+};
+
 /// Atributos de objeto: nome → (como aparece, propriedade do motor, dá para ler?).
 const atributos = <String, (String, String, bool)>{
   'x': ('posição x', 'Transform.x', true),
@@ -115,7 +122,7 @@ final _atrUi = {for (final e in atributosUi.entries) e.key: e.value.$1};
 const _elemento = Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento');
 
 const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
-const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno'};
+const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno', 'luz': 'luz', 'brilho': 'neon'};
 const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
 const _lista = Campo(Tipo.nome, fonte: 'lista', padrao: '', rotulo: 'lista');
 const _particulas = Campo(Tipo.nome, fonte: 'particulas', padrao: 'faisca', rotulo: 'partículas');
@@ -251,6 +258,17 @@ final Map<String, Definicao> definicoes = {
     'p': Campo(Tipo.opcao, padrao: 'contorno', opcoes: _partes),
     'o': _eu,
   }),
+  'luz': const Definicao('objeto', 'acender uma luz em {o}', {'o': _eu}, extras: {
+    'r': ('alcance {}', Campo(Tipo.valor, padrao: 150)),
+    'c': ('cor {}', Campo(Tipo.cor, padrao: '#FFC878')),
+    'f': ('força {}%', Campo(Tipo.valor, padrao: 100)),
+    'tr': ('tremendo {}%', Campo(Tipo.valor, padrao: 20)),
+  }),
+  'neon': const Definicao('objeto', 'pôr neon em {o}, cor {c}', {'o': _eu, 'c': Campo(Tipo.cor, padrao: '#50D2FF')}, extras: {
+    'w': ('tamanho {}', Campo(Tipo.valor, padrao: 14)),
+    'f': ('força {}%', Campo(Tipo.valor, padrao: 100)),
+    'p': ('pulsando a cada {} s', Campo(Tipo.valor, padrao: 1)),
+  }),
   'animar': const Definicao('objeto', 'tocar a animação {n} em {o}', {
     'n': Campo(Tipo.nome, fonte: 'animacao', padrao: '', rotulo: 'animação'),
     'o': _eu,
@@ -344,6 +362,10 @@ final Map<String, Definicao> definicoes = {
     'z': Campo(Tipo.valor, padrao: 150),
     's': Campo(Tipo.valor, padrao: 0.5),
     'e': Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
+  }),
+  'escurecer': const Definicao('camera', 'escurecer a cena até {v}% em {s} s', {
+    'v': Campo(Tipo.valor, padrao: 85),
+    's': Campo(Tipo.valor, padrao: 1),
   }),
   'tremer': const Definicao('camera', 'tremer a câmera com força {f} por {s} s', {
     'f': Campo(Tipo.valor, padrao: 8),
@@ -937,7 +959,37 @@ class _Gerador {
       case 'destruir':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:destruir()'));
       case 'ligar':
-        comObjeto(r, b['o'], (r, o) => p(r, '$o:${b['l'] == 'ligar' ? 'ligar' : 'desligar'}(${textoLua('${b['p']}')})'));
+        final sim = b['l'] == 'ligar';
+        comObjeto(
+            r,
+            b['o'],
+            (r, o) => p(
+                r,
+                switch (b['p']) {
+                  'luz' => '$o:mudar_luz{ligada = $sim}',
+                  'brilho' => '$o:mudar_brilho{ligado = $sim}',
+                  _ => '$o:${sim ? 'ligar' : 'desligar'}(${textoLua('${b['p']}')})',
+                }));
+      case 'luz':
+        final l = [
+          'ligada = true',
+          if (b.containsKey('r')) 'raio = ${v('r')}',
+          if (b.containsKey('c')) 'cor = ${corLua(b['c'])}',
+          if (b.containsKey('f')) 'forca = ${valor(b['f'], dentro: true)} / 100',
+          if (b.containsKey('tr')) 'tremor = ${valor(b['tr'], dentro: true)} / 100',
+        ];
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:mudar_luz{${l.join(', ')}}'));
+      case 'neon':
+        final l = [
+          'ligado = true',
+          'cor = ${corLua(b['c'])}',
+          if (b.containsKey('w')) 'tamanho = ${v('w')}',
+          if (b.containsKey('f')) 'forca = ${valor(b['f'], dentro: true)} / 100',
+          if (b.containsKey('p')) 'pulsar = ${v('p')}',
+        ];
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:mudar_brilho{${l.join(', ')}}'));
+      case 'escurecer':
+        p(r, 'e:escurecer(${valor(b['v'], dentro: true)} / 100, ${v('s')})');
       case 'ir':
         comObjeto(r, b['o'], (r, o) {
           p(r, '$o:interpolar("Transform.x", ${v('x')}, ${v('s')})');

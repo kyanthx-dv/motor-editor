@@ -16,6 +16,8 @@ import 'cor.dart';
 import 'inspetor.dart';
 import 'interface.dart';
 import 'json_curto.dart';
+import 'luz.dart';
+import 'nivel.dart';
 import 'paineis.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
@@ -1521,7 +1523,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   // ---------- direita: o que dá para mudar ----------
 
-  TituloSecao _titulo(String t, IconData i, [String palavras = '']) => TituloSecao('ui-$t', t, i, palavras: palavras);
+  TituloSecao _titulo(String t, IconData i, [String palavras = '', bool avancada = false]) =>
+      TituloSecao('ui-$t', t, i, palavras: palavras, avancada: avancada);
 
   Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
 
@@ -1897,8 +1900,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           onValor: (v) => _mudar(() => v <= 0 ? e.remove(chave) : e[chave] = redondo(v)),
         );
     return [
-      _escolha('Conta', quando, const [('toque', 'Num toque'), ('segurar', 'Segurando um tempo'), ('repetir', 'Repete enquanto segura')],
-          (v) => _mudar(() => _m.definirQuando(e, v)), k: 'ui-toque-quando'),
+      Avancado(mudado: quando != 'toque', _escolha('Conta', quando, const [('toque', 'Num toque'), ('segurar', 'Segurando um tempo'), ('repetir', 'Repete enquanto segura')],
+          (v) => _mudar(() => _m.definirQuando(e, v)), k: 'ui-toque-quando')),
       if (quando != 'toque')
         CampoNum(
           key: _k('toque-tempo'),
@@ -1909,8 +1912,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           max: 60,
           onValor: (v) => _mudar(() => e[quando] = redondo(v)),
         ),
-      Tooltip(message: 'Depois de valer, fica este tempo sem responder', child: tempo('espera', 'Recarga (s)')),
-      Tooltip(message: 'Faz a ação este tempo depois do toque', child: tempo('atraso', 'Atraso (s)')),
+      Avancado(mudado: numero(e['espera']) > 0, Tooltip(message: 'Depois de valer, fica este tempo sem responder', child: tempo('espera', 'Recarga (s)'))),
+      Avancado(mudado: numero(e['atraso']) > 0, Tooltip(message: 'Faz a ação este tempo depois do toque', child: tempo('atraso', 'Atraso (s)'))),
       if (quando == 'segurar' || numero(e['espera']) > 0) ...[
         _variavel('Progresso', e['progresso'] as String?, 0, (v) => e['progresso'] = v),
         if (e['progresso'] == null) _dica('Opcional: uma variável que vai de 0 a 1. Ponha-a numa barra para mostrar quanto falta.'),
@@ -1975,8 +1978,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                 const [('auto', 'Linha livre (sem limite)'), ('uma', 'Uma linha (corta com …)'), ('quebrar', 'Quebra de linha')], (v) => _modoDoTexto(e, v), k: 'ui-modo-texto'),
             _escolha('Alinhar', '${e['alinhar'] ?? 'esq'}', const [('esq', 'Esquerda'), ('centro', 'Centro'), ('dir', 'Direita')],
                 (v) => _mudar(() => e['alinhar'] = v)),
-            if (e['modo'] == null) _dica('Na linha livre, o texto cresce para o lado oposto à âncora.'),
-            _chave('Números curtos (1000 vira 1K)', e['abreviar'] == true, (v) => _mudar(() => v ? e['abreviar'] = true : e.remove('abreviar')), k: 'ui-abreviar'),
+            if (e['modo'] == null) Avancado(_dica('Na linha livre, o texto cresce para o lado oposto à âncora.')),
+            Avancado(mudado: e['abreviar'] == true, _chave('Números curtos (1000 vira 1K)', e['abreviar'] == true, (v) => _mudar(() => v ? e['abreviar'] = true : e.remove('abreviar')), k: 'ui-abreviar')),
           ],
         'imagem' => [
             _titulo('Imagem', Icons.image_outlined),
@@ -1996,7 +1999,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         'joystick' => [
             _titulo(_tipoDe(e) == 'joystick' ? 'Joystick' : 'Analógico', Icons.gamepad_outlined),
             _chave('Move o jogador', _tipoDe(e) == 'joystick', (v) => _mudar(() => e['mover'] = v)),
-            _num(e, 'zona_morta', 'Folga %', 0.2, min: 0, max: 99, largura: 88, fator: 100),
+            Avancado(mudado: e['zona_morta'] != null && e['zona_morta'] != 0.2, _num(e, 'zona_morta', 'Folga %', 0.2, min: 0, max: 99, largura: 88, fator: 100)),
             if (e['vars'] is Json) ...[
               const SizedBox(height: 4),
               Text('Variáveis para o script', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
@@ -2022,14 +2025,14 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
               }
             }),
             _chave('Começa ligado', _m.vars[e['variavel']] == true, (v) => _mudar(() => _m.vars['${e['variavel']}'] = v)),
-            _num(e, 'duracao', 'Desliza (s)', 0, min: 0, max: 5, inteiro: false, largura: 88),
+            Avancado(mudado: numero(e['duracao']) > 0, _num(e, 'duracao', 'Desliza (s)', 0, min: 0, max: 5, inteiro: false, largura: 88)),
           ],
         'slider' => [
             _titulo('Deslizante', Icons.linear_scale),
             _variavel('Variável', e['variavel'] as String?, 0, (v) => e['variavel'] = v),
             _valorInicial(e['variavel']),
             _par(_num(e, 'min', 'De', 0, largura: 26, inteiro: false), _num(e, 'max', 'até', 1, largura: 26, inteiro: false)),
-            _num(e, 'passo', 'Passo', 0, min: 0, inteiro: false, largura: 88),
+            Avancado(mudado: numero(e['passo']) > 0, _num(e, 'passo', 'Passo', 0, min: 0, inteiro: false, largura: 88)),
           ],
         'barra' => [
             _titulo('Barra', Icons.battery_5_bar),
@@ -2058,7 +2061,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             }),
             if (e['layout'] is String)
               _par(_num(e, 'margem', 'Borda', 0, min: 0, max: 1000, largura: 42), _num(e, 'espaco', 'Espaço', 8, min: 0, max: 1000, largura: 46)),
-            _chave('Cortar o que passa da caixa', e['recorta'] == true, (v) => _mudar(() => v ? e['recorta'] = true : e.remove('recorta'))),
+            Avancado(mudado: e['recorta'] == true, _chave('Cortar o que passa da caixa', e['recorta'] == true, (v) => _mudar(() => v ? e['recorta'] = true : e.remove('recorta')))),
           ],
         _ => [_dica('Este tipo ("${e['tipo']}") se edita em Ver código.')],
       };
@@ -2127,7 +2130,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final circulo = e['forma'] == 'circulo';
     final im = est['imagem'] is Json ? est['imagem'] as Json : null;
     return [
-      _titulo('Aparência', Icons.palette_outlined, 'contorno grossura'),
+      _titulo('Aparência', Icons.palette_outlined, 'contorno grossura neon brilho'),
       if (e['tipo'] != 'imagem')
         _figura('Desenho', im?['arquivo'] as String?, (a) {
           _estilo(e);
@@ -2136,7 +2139,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       if (im != null) ..._daImagem(im, 'est'),
       if (e['tipo'] != 'imagem' && im == null) ...[
         _corDo('Cor', e, 'estilo', tirar: e['tipo'] != 'botao' && est['cor2'] == null, vazio: e['tipo'] == 'botao' ? 'padrão' : 'nenhuma'),
-        if (est['cor'] != null) _corDo('2ª cor', e, 'estilo', chave: 'cor2', tirar: true, vazio: 'nenhuma'),
+        if (est['cor'] != null) Avancado(mudado: est['cor2'] != null, _corDo('2ª cor', e, 'estilo', chave: 'cor2', tirar: true, vazio: 'nenhuma')),
         if (est['cor2'] != null)
           _escolha('Degradê', '${est['gradiente'] ?? 'vertical'}', const [('vertical', 'De cima para baixo'), ('horizontal', 'De lado')],
               (v) => _mudar(() => _estilo(e)['gradiente'] = v)),
@@ -2202,10 +2205,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         chave: 'ui',
         onMudar: (c) => _mudar(() => (e['tipo'] == 'botao' ? _estilo(e) : _sub(e, 'estilo'))['contorno'] = c),
       ),
+      FormNeon(
+        key: _k('neon'),
+        valor: est['brilho'] is Json ? est['brilho'] as Json : null,
+        chave: 'ui',
+        onMudar: (b) => _mudar(() => (e['tipo'] == 'botao' ? _estilo(e) : _sub(e, 'estilo'))['brilho'] = b),
+      ),
       _num(e, 'opacidade', 'Tudo %', e['tipo'] == 'botao' && e['estilo'] == null ? 0.45 : 1, min: 0, max: 100, largura: 88, fator: 100),
       if (e['tipo'] == 'botao') ...[
-        _corDoEstado('Mouse em cima', e, 'hover'),
-        _corDoEstado('Apertado', e, 'pressionado'),
+        Avancado(mudado: e['hover'] != null, _corDoEstado('Mouse em cima', e, 'hover')),
+        Avancado(mudado: e['pressionado'] != null, _corDoEstado('Apertado', e, 'pressionado')),
       ],
     ];
   }
@@ -2216,7 +2225,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final complexo = se is List && se.isNotEmpty && (c == null || c['variavel'] is! String);
     final v = c == null ? null : _m.vars[c['variavel']];
     return [
-      _titulo('Quando aparece', Icons.visibility_outlined, 'visível mostrar'),
+      _titulo('Quando aparece', Icons.visibility_outlined, 'visível mostrar', aparece(e) && e['so_em'] == null && e['se'] == null),
       _chave('Visível', aparece(e), (x) => _mudar(() => x ? e.remove('visivel') : e['visivel'] = false)),
       _escolha('Aparece em', '${e['so_em'] ?? ''}', const [('', 'PC e celular'), ('celular', 'Só no celular'), ('pc', 'Só no PC')],
           (v) => _mudar(() => v.isEmpty ? e.remove('so_em') : e['so_em'] = v), k: 'ui-so-em'),
@@ -2335,8 +2344,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       corpo = Inspetor(
         alvo: '${_m.atual}-${_sel?.join('.')}',
         rodape: Row(children: [
-          Botao('Ver código', onPressed: _verCodigo),
-          const SizedBox(width: 6),
+          if (modoCompleto.value) ...[Botao('Ver código', onPressed: _verCodigo), const SizedBox(width: 6)],
           Botao('Apagar', onPressed: _apagar),
         ]),
         itens: [
@@ -2374,7 +2382,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     }
     return Container(
       color: Cores.painel,
-      child: Column(children: [TituloPainel(e == null ? 'Interface' : (_varios ? 'Seleção' : (parte == null ? 'Elemento' : 'Parte'))), Expanded(child: corpo)]),
+      child: Column(children: [TituloPainel(e == null ? 'Interface' : (_varios ? 'Seleção' : (parte == null ? 'Elemento' : 'Parte')), direita: const BotaoNivel()), Expanded(child: corpo)]),
     );
   }
 

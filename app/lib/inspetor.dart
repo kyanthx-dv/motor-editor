@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'cor.dart';
 import 'interface.dart';
+import 'nivel.dart';
 import 'tema.dart';
 
 /// Seções recolhidas, iguais nos dois editores.
@@ -11,10 +12,13 @@ final Set<String> secoesFechadas = {'Velocidade'};
 
 /// Começo de uma seção: tudo o que vem depois, até o próximo título, é dela.
 class TituloSecao extends StatelessWidget {
-  const TituloSecao(this.id, this.titulo, this.icone, {super.key, this.acoes = const [], this.palavras = ''});
+  const TituloSecao(this.id, this.titulo, this.icone, {super.key, this.acoes = const [], this.palavras = '', this.avancada = false});
   final String id, titulo;
   final IconData icone;
   final List<Widget> acoes;
+
+  /// No modo simples fica no fim, atrás de "Mais seções".
+  final bool avancada;
 
   /// Outros nomes pelos quais a busca acha a seção.
   final String palavras;
@@ -32,6 +36,7 @@ String textosDe(Widget w) => switch (w) {
       CampoCor() => w.rotulo,
       Text() => w.data ?? '',
       Botao() => w.texto,
+      Avancado() => textosDe(w.child),
       Flex() => w.children.map(textosDe).join(' '),
       Wrap() => w.children.map(textosDe).join(' '),
       ParentDataWidget() => textosDe(w.child),
@@ -106,7 +111,7 @@ class _InspetorState extends State<Inspetor> {
         if (aberta && campos.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: campos),
+            child: Campos(t.id, campos),
           ),
       ]);
 
@@ -122,10 +127,11 @@ class _InspetorState extends State<Inspetor> {
       }
     }
     final b = _simples(_busca.text.trim());
-    final achadas = <Widget>[];
+    final achadas = <Widget>[], guardadas = <Widget>[];
+    final simples = !modoCompleto.value && b.isEmpty;
     for (final (t, campos) in secoes) {
       if (b.isEmpty || _simples(textosDe(t)).contains(b)) {
-        achadas.add(_secao(t, campos, b.isNotEmpty || !secoesFechadas.contains(t.id)));
+        (simples && t.avancada ? guardadas : achadas).add(_secao(t, campos, b.isNotEmpty || !secoesFechadas.contains(t.id)));
         continue;
       }
       final so = [for (final c in campos) if (_simples(textosDe(c)).contains(b)) c];
@@ -159,20 +165,34 @@ class _InspetorState extends State<Inspetor> {
           ]),
         ),
       Expanded(
-        child: SingleChildScrollView(
-          key: ValueKey(('inspetor', widget.alvo)),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            if (topo.isNotEmpty && b.isEmpty)
-              Padding(
-                padding: EdgeInsets.fromLTRB(12, secoes.length > 1 ? 2 : 10, 10, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: topo),
-              ),
-            ...achadas,
-            if (b.isNotEmpty && achadas.isEmpty)
-              Padding(padding: const EdgeInsets.all(12), child: Text('Nenhum campo com esse nome.', style: TextStyle(fontSize: 12, color: Cores.fraco))),
-            Container(height: 1, color: Cores.linha),
-            if (widget.rodape != null) Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 16), child: widget.rodape),
-          ]),
+        child: MostrarTudo(
+          sim: b.isNotEmpty,
+          child: SingleChildScrollView(
+            key: ValueKey(('inspetor', widget.alvo)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              if (topo.isNotEmpty && b.isEmpty)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(12, secoes.length > 1 ? 2 : 10, 10, 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: topo),
+                ),
+              ...achadas,
+              if (guardadas.isNotEmpty) ...[
+                Container(height: 1, color: Cores.linha),
+                LinhaMais('secoes',
+                    nome: 'Mais seções',
+                    margem: const EdgeInsets.fromLTRB(6, 3, 6, 3),
+                    aberto: maisAbertos.contains('secoes'),
+                    aoTocar: () => setState(() {
+                          if (!maisAbertos.remove('secoes')) maisAbertos.add('secoes');
+                        })),
+                if (maisAbertos.contains('secoes')) ...guardadas,
+              ],
+              if (b.isNotEmpty && achadas.isEmpty)
+                Padding(padding: const EdgeInsets.all(12), child: Text('Nenhum campo com esse nome.', style: TextStyle(fontSize: 12, color: Cores.fraco))),
+              Container(height: 1, color: Cores.linha),
+              if (widget.rodape != null) Padding(padding: const EdgeInsets.fromLTRB(10, 10, 10, 16), child: widget.rodape),
+            ]),
+          ),
         ),
       ),
     ]);
