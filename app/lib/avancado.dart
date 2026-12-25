@@ -6,23 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'tema.dart';
 
-/// Modelo inicial de cada componente que o runtime reconhece e que o painel da entidade não edita campo a campo.
-const modelosComponente = <(String, String, String)>[
-  ('Body', 'corpo físico (colisão, gravidade)', '{"raio": 10, "massa": 1, "amortecimento": 0}'),
-  ('Controller', 'andar com setas, WASD ou toque', '{"aceleracao": 1700, "velMax": 270}'),
-  ('Etiquetas', 'nomes para regras e scripts', '["jogador"]'),
-  (
-    'Animacao',
-    'animação da folha de sprites',
-    '{"atual": "andar", "animacoes": {"andar": {"linha": 0, "quadros": 4, "fps": 8}}}'
-  ),
-  ('vida', 'pontos de vida, dano e cura', '{"atual": 100, "max": 100}'),
-  ('Script', 'comportamento em Luau', '{"arquivo": "scripts/meu_script.luau"}'),
-  ('IA', 'inimigo que persegue, foge ou patrulha', '{"modo": "perseguir", "alvo": "jogador", "velocidade": 60}'),
-  ('Texto', 'escrito no mapa, em cima do objeto', '{"texto": "Olá!", "tamanho": 16, "dy": -30, "contorno": {"grossura": 2, "cor": [0, 0, 0]}}'),
-  ('Armas', 'usa as armas do jogo (menu → Armas…)', '{"tem": []}'),
-  ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),
-];
+export 'prontos.dart' show modelosComponente;
 
 /// Modelo inicial de cada chave de `estado` da cena.
 const modelosEstado = <(String, String, String)>[

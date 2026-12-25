@@ -131,7 +131,7 @@ class ControleCodigo extends TextEditingController {
 const _campos = ['x', 'y', 'vx', 'vy', 'entrada_x', 'entrada_y', 'acao', 'id', 'nome', 'tempo'];
 const _metodos = [
   'ler', 'definir', 'somar', 'emitir', 'tingir', 'piscar', 'destruir', 'clonar', 'parar', 'salvar', 'obter', 'velocidade',
-  'hit_stop', 'interpolar', 'trocar_sprite', 'colorir', 'cobrir', 'arco_iris', 'mudar_ui', 'ligar', 'desligar', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
+  'hit_stop', 'interpolar', 'trocar_sprite', 'colorir', 'cobrir', 'arco_iris', 'mudar_luz', 'mudar_brilho', 'escurecer', 'mudar_ui', 'ligar', 'desligar', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
   'dados_empurrar', 'dados_remover', 'dados_limpar', 'dados_definir', 'dados_apagar', 'dados_somar',
 ];
 /// Só em Luau.
@@ -236,6 +236,9 @@ const ajudas = <String, (String, String)>{
   'arco_iris': ('arco_iris(segundos)', 'passa por todas as cores; 0 desliga'),
   'ligar': ('ligar("aparencia")', 'liga de novo, como estava; com um 2º texto, num elemento da interface'),
   'desligar': ('desligar("aparencia")', 'desliga sem perder os valores; na interface: desligar("sombra", "botao")'),
+  'mudar_luz': ('mudar_luz{raio = 200, ligada = true}', 'acende ou muda a luz do objeto'),
+  'mudar_brilho': ('mudar_brilho{cor = {80, 210, 255}, tamanho = 14}', 'põe ou muda o neon do objeto'),
+  'escurecer': ('escurecer(0.85, 1)', 'escurece a cena: 0 = dia, 1 = só se vê o iluminado'),
   'mudar_ui': ('mudar_ui("elemento", "campo", valor, segundos)', 'muda um elemento da interface'),
   'pai': ('pai()', 'o objeto pai'),
   'filhos': ('filhos()', 'lista de filhos'),

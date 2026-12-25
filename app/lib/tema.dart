@@ -93,15 +93,19 @@ void carregarTema(String arquivo) {
   }
 }
 
-/// Troca o tema, redesenha a árvore inteira (inclusive widgets `const`) e guarda a escolha.
-void trocarTema(Paleta p, {String? arquivo}) {
-  temaAtual.value = p;
+void redesenharTudo() {
   void redesenhar(Element e) {
     e.markNeedsBuild();
     e.visitChildren(redesenhar);
   }
 
   WidgetsBinding.instance.rootElement?.visitChildren(redesenhar);
+}
+
+/// Troca o tema, redesenha a árvore inteira (inclusive widgets `const`) e guarda a escolha.
+void trocarTema(Paleta p, {String? arquivo}) {
+  temaAtual.value = p;
+  redesenharTudo();
   if (arquivo == null) return;
   try {
     File(arquivo)

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
+import 'package:motor_editor_app/nivel.dart';
 import 'package:motor_editor_app/modelos_projeto.dart';
 import 'package:motor_editor_app/paisagem.dart';
 import 'package:motor_editor_app/tema.dart';
@@ -367,5 +368,52 @@ void main() {
     await t.tap(find.byKey(const ValueKey('nova-espingarda')));
     await t.pumpAndSettle();
     await foto('9f-menus');
+    // Noite com luzes e neon, e o modo simples.
+    await t.tapAt(const Offset(5, 760));
+    await t.pumpAndSettle();
+    exemplo.definirEstado('camadas', '');
+    exemplo.removerComponente(ana, 'Camada');
+    exemplo.definirComponente(ana, 'Luz', '{"raio": 170, "cor": [255, 190, 110], "forca": 1.2}');
+    final q = exemplo.itensDocumento();
+    final neon = exemplo.criar(q.x(q.n > 1 ? 1 : 0) + 120, 180);
+    exemplo.definirComponente(neon, 'Aparencia', '{"imagem": "motor/circulo.png", "cor": [120, 230, 255]}');
+    exemplo.definirComponente(neon, 'Brilho', '{"cor": [80, 210, 255], "tamanho": 18}');
+    // O mesmo editor: fechar a tela libera a biblioteca. Ligar o escuro faz o mapa reler tudo.
+    await t.ensureVisible(find.byKey(const ValueKey('cena-escura')));
+    await t.tap(find.byKey(const ValueKey('cena-escura')));
+    for (var i = 0; i < 6; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump();
+    }
+    await foto('35-cena');
+    await t.tap(find.text('ana').first);
+    await t.pumpAndSettle();
+    await foto('32-completo');
+    await t.tap(find.byKey(const ValueKey('nivel')));
+    await t.pumpAndSettle();
+    await foto('31-simples');
+    await t.tapAt(const Offset(500, 740));
+    await t.pumpAndSettle();
+    await foto('30-noite');
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pumpAndSettle();
+    final script = find.byWidgetPredicate((w) => w.key is ValueKey && '${(w.key as ValueKey).value}'.startsWith('script-') && '${(w.key as ValueKey).value}'.endsWith('.luau'));
+    await t.tap(script.first);
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('cat-objeto')));
+    await t.pumpAndSettle();
+    await foto('34-blocos-simples');
+    await t.tap(find.byKey(const ValueKey('modo-ui')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('ui-criar')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const ValueKey('opcao-botao')));
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('neon-ui')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('neon-ui')));
+    await t.pumpAndSettle();
+    await foto('33-ui-simples');
+    modoCompleto.value = true;
   }, skip: !ligado);
 }

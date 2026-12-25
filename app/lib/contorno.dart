@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'cor.dart';
+import 'nivel.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
 
@@ -123,13 +124,13 @@ class FormContorno extends StatelessWidget {
             valor: cor is List && cor.length == 3 ? [for (final x in cor) numero(x).round()] : const [0, 0, 0],
             onValor: (c) => _por('cor', c),
           ),
-          Padding(
+          Campos('contorno', [Avancado(mudado: lado != 'externo', Padding(
             padding: const EdgeInsets.only(bottom: 6),
             child: Wrap(spacing: 4, runSpacing: 4, children: [
               for (final (id, nome) in ladosDoContorno)
                 Botao(nome, key: ValueKey('contorno-$id-$chave'), ativo: lado == id, onPressed: () => _por('lado', id == 'externo' ? null : id)),
             ]),
-          ),
+          ))]),
         ],
       ]),
     );

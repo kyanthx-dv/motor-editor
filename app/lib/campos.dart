@@ -3,9 +3,12 @@
 import 'package:flutter/material.dart';
 
 import 'cor.dart';
+import 'luz.dart';
+import 'nivel.dart';
 import 'tema.dart';
+import 'ui_modelo.dart' show Json, numero, redondo;
 
-const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas'};
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas', 'Luz'};
 
 bool temFormulario(String nome) => _comFormulario.contains(nome);
 
@@ -110,6 +113,21 @@ class FormComponente extends StatelessWidget {
         ]),
       );
 
+  /// Um campo raro: no modo simples só aparece à vista se já foi mudado.
+  Widget _raro(List<String> chaves, Widget campo) => Avancado(campo, mudado: chaves.any((k) => _m[k] != null && _m[k] != false && _m[k] != 0));
+
+  Widget _porcento(String k, String rotulo, double padrao, {double max = 100}) => CampoNum(
+        key: ValueKey('campo-$chave-$k'),
+        rotulo: rotulo,
+        largura: 78,
+        valor: numero(_m[k], padrao) * 100,
+        inteiro: true,
+        min: 0,
+        max: max,
+        habilitado: habilitado,
+        onValor: (v) => _por(k, redondo(v / 100)),
+      );
+
   Widget _simNao(String k, String rotulo) =>
       _opcoes([(k, '$rotulo: ${_m[k] == true ? 'sim' : 'não'}')], (_) => _m[k] == true, (_) => _por(k, _m[k] != true));
 
@@ -141,9 +159,9 @@ class FormComponente extends StatelessWidget {
       _numero('massa', 'massa', 0),
       Text('massa 0 = parado (chão, parede)', style: mono(9.5, Cores.fraco)),
       _numero('elasticidade', 'quica', 0.3, max: 1),
-      _numero('amortecimento', 'freio', 0),
+      _raro(['amortecimento'], _numero('amortecimento', 'freio', 0)),
       _simNao('sensor', 'Só avisa (sensor)'),
-      _simNao('semGravidade', 'Sem gravidade'),
+      _raro(['semGravidade'], _simNao('semGravidade', 'Sem gravidade')),
     ];
   }
 
@@ -166,15 +184,15 @@ class FormComponente extends StatelessWidget {
       _texto('alvo', 'alvo', padrao: 'jogador'),
       _numero('velocidade', 'velocidade', 80, max: 2000),
       _numero('ver', 'enxerga até', 0),
-      _numero('parar_a', 'para a', 4),
+      Avancado(mudado: (m['parar_a'] ?? 4) != 4, _numero('parar_a', 'para a', 4)),
       if (m['eixo'] != 'x' && (nomes?.call('mapa') ?? const []).isNotEmpty)
-        _opcoes([('', 'Linha reta'), for (final n in nomes!('mapa')) (n, 'Contorna $n')], (v) => v == (m['mapa'] ?? ''), (v) => _por('mapa', v.isEmpty ? null : v)),
-      _opcoes([('x', 'Só para os lados (plataforma)')], (_) => m['eixo'] == 'x', (_) {
+        _raro(['mapa'], _opcoes([('', 'Linha reta'), for (final n in nomes!('mapa')) (n, 'Contorna $n')], (v) => v == (m['mapa'] ?? ''), (v) => _por('mapa', v.isEmpty ? null : v))),
+      _raro(['eixo'], _opcoes([('x', 'Só para os lados (plataforma)')], (_) => m['eixo'] == 'x', (_) {
         final n = _m;
         n['eixo'] == 'x' ? n.remove('eixo') : n['eixo'] = 'x';
         if (n['eixo'] == 'x') n.remove('mapa');
         onMudar(n);
-      }),
+      })),
       if (modo == 'patrulhar') ...[
         CampoTexto(
           key: ValueKey('campo-$chave-pontos'),
@@ -213,9 +231,11 @@ class FormComponente extends StatelessWidget {
       _texto('texto', 'texto', padrao: ''),
       Text('{pontos} mostra a variável', style: mono(9.5, Cores.fraco)),
       _numero('tamanho', 'tamanho', 16, min: 4, max: 200),
-      _numero('dy', 'sobe/desce', 0, min: -2000, max: 2000),
-      _opcoes([('abreviar', 'Números curtos (1K): ${m['abreviar'] == true ? 'sim' : 'não'}')], (_) => m['abreviar'] == true,
-          (_) => _por('abreviar', m['abreviar'] == true ? null : true)),
+      _raro(['dy'], _numero('dy', 'sobe/desce', 0, min: -2000, max: 2000)),
+      _raro(['abreviar'], _opcoes([('abreviar', 'Números curtos (1K): ${m['abreviar'] == true ? 'sim' : 'não'}')], (_) => m['abreviar'] == true,
+          (_) => _por('abreviar', m['abreviar'] == true ? null : true))),
+      Avancado(_opcoes([('so', 'Só o texto, sem a caixa: ${m['so'] == true ? 'sim' : 'não'}')], (_) => m['so'] == true,
+          (_) => _por('so', m['so'] == true ? null : true))),
       CampoCor(key: ValueKey('campo-$chave-cor'), rotulo: 'cor', valor: cor(m['cor']) ?? const [255, 255, 255], onValor: (c) => _por('cor', c)),
       _opcoes([('contorno', 'Contorno: ${borda is Map ? 'sim' : 'não'}')], (_) => borda is Map,
           (_) => _por('contorno', borda is Map ? null : {'grossura': 2, 'cor': [0, 0, 0]})),
@@ -225,6 +245,41 @@ class FormComponente extends StatelessWidget {
             rotulo: 'cor do contorno',
             valor: cor(borda['cor']) ?? const [0, 0, 0],
             onValor: (c) => _por('contorno', {...borda, 'cor': c})),
+      FormNeon(valor: m['brilho'] is Json ? m['brilho'] as Json : null, chave: chave, habilitado: habilitado, onMudar: (b) => _por('brilho', b)),
+    ];
+  }
+
+  List<Widget> _luz() {
+    final m = _m;
+    final cone = m['abertura'] is num, aponta = '${m['aponta'] ?? 'fixa'}';
+    return [
+      _opcoes([('volta', 'À volta'), ('lanterna', 'Lanterna')], (v) => (v == 'lanterna') == cone, (v) {
+        final n = _m;
+        if (v == 'lanterna') {
+          n['abertura'] ??= 60;
+          n['aponta'] ??= 'anda';
+        } else {
+          ['abertura', 'aponta', 'angulo'].forEach(n.remove);
+        }
+        onMudar(n);
+      }),
+      _numero('raio', 'alcance', 150, min: 1, max: 2000),
+      CampoCor(
+          key: ValueKey('campo-$chave-cor'),
+          rotulo: 'cor',
+          valor: m['cor'] is List ? [for (final x in m['cor'] as List) numero(x).round()] : corDaLuz,
+          onValor: (c) => _por('cor', c)),
+      _porcento('forca', 'força %', 1, max: 200),
+      if (cone) ...[
+        _numero('abertura', 'abertura °', 60, min: 5, max: 180),
+        _opcoes([('anda', 'Para onde anda'), ('mouse', 'Para o mouse'), ('fixa', 'Fixa')], (v) => v == aponta, (v) => _por('aponta', v)),
+        if (aponta != 'mouse') _raro(aponta == 'fixa' ? ['aponta'] : ['angulo'], _numero('angulo', 'ângulo °', 0, min: -360, max: 360)),
+      ],
+      _raro(['tremor'], _porcento('tremor', 'treme %', 0)),
+      _raro(['dx'], _numero('dx', 'desvio x', 0, min: -2000, max: 2000)),
+      _raro(['dy'], _numero('dy', 'desvio y', 0, min: -2000, max: 2000)),
+      Avancado(mudado: _m['ligada'] == false, _opcoes([('ligada', 'Começa acesa: ${m['ligada'] == false ? 'não' : 'sim'}')], (_) => m['ligada'] != false,
+          (_) => _por('ligada', m['ligada'] == false ? null : false))),
     ];
   }
 
@@ -264,12 +319,13 @@ class FormComponente extends StatelessWidget {
     final campos = switch (nome) {
       'Texto' => _escrito(),
       'Armas' => _armas(),
+      'Luz' => _luz(),
       'Body' => _corpo(),
       'IA' => _ia(),
       'Coletavel' => _coleta(),
       'Controller' => [
-          _numero('aceleracao', 'aceleração', 1500),
-          _numero('velMax', 'vel. máxima', 300),
+          _numero('velMax', 'velocidade', 300),
+          Avancado(_numero('aceleracao', 'aceleração', 1500)),
         ],
       'vida' => [
           _numero('atual', 'vida', 100),
@@ -289,6 +345,6 @@ class FormComponente extends StatelessWidget {
         ],
       _ => const <Widget>[],
     };
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: campos);
+    return Campos('rec:$nome', campos);
   }
 }

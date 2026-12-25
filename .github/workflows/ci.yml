@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: d6add1783bb2d67c0416607dceb776d4818253d1
+  MOTOR_RUNTIME_REF: d82d16c2e7e0abd29477ddd717122231efe78106
 
 jobs:
   editor-core:
@@ -185,6 +185,14 @@ jobs:
           motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/exemplo/jogo --auto-sair 2 | tee saida.txt
           grep -q "12 entidades, 12 desenháveis" saida.txt
           grep -q "saiu normalmente" saida.txt
+      - name: Tudo o que o editor cria pronto abre no player
+        shell: bash
+        env:
+          SDL_VIDEODRIVER: dummy
+        run: |
+          mkdir -p prontos && cp app/test/cena-prontos.json prontos/cena.json
+          motor-runtime/examples/player_nativo/target/release/player.exe --jogo prontos --auto-sair 1 | tee prontos.txt
+          grep -q "saiu normalmente" prontos.txt
       - name: "Posição controlada (x=100, y=80) - editor e player desenham o mesmo retângulo"
         shell: bash
         run: |

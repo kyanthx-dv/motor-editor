@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 
 import 'contorno.dart';
+import 'luz.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
 import 'vista.dart';
@@ -89,8 +90,8 @@ class DesenhoUi {
 
   /// Forma com a sombra e o contorno na ordem do player: sombra, contorno por fora, desenho, contorno por dentro.
   void _comContorno(Json est, Rect r, double opac, {double? raio}) {
-    final c = contornoLigado(est['contorno']);
-    if (c == null) return forma(est, r, opac);
+    final c = contornoLigado(est['contorno']), neon = neonLigado(est['brilho']);
+    if (c == null && neon == null) return forma(est, r, opac);
     void silhueta(Canvas cv, ColorFilter cor) {
       final im = ligada(est['imagem']) ? est['imagem'] : null;
       if (im is Json) {
@@ -100,6 +101,8 @@ class DesenhoUi {
       }
     }
 
+    if (neon != null) desenharHalo(canvas, r, neon, opac, 1, silhueta);
+    if (c == null) return forma(est, r, opac);
     if (contornoAtras(c)) {
       forma({'sombra': est['sombra'], 'imagem': est['imagem'], 'raio': est['raio'], 'so_sombra': true}, r, opac);
       desenharContorno(canvas, r, c, opac, silhueta);
@@ -263,6 +266,8 @@ class DesenhoUi {
           cv.restore();
         }
 
+        final neon = neonLigado(est['brilho']);
+        if (neon != null) desenharHalo(canvas, caixa.inflate(40), neon, opac, 1, letras);
         // Só o externo existe na letra de pixels, como no player.
         final atras = c != null && (contornoAtras(c) || e['fonte'] is! String);
         if (c != null && atras) desenharContorno(canvas, caixa.inflate(40), {...c, 'lado': 'externo'}, opac, letras);

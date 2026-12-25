@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 
 import 'interface.dart';
+import 'nivel.dart';
 import 'tema.dart';
 import 'tema_blocos.dart';
 
@@ -20,6 +21,9 @@ PaginaConfig paginaAparencia({required void Function(Paleta) aoTema, required vo
       (_) => ListenableBuilder(
         listenable: Listenable.merge([temaAtual, escalaEscolhida, animacoes]),
         builder: (_, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _rotulo('Quanto o editor mostra'),
+          const EscolhaDoNivel(),
+          const SizedBox(height: 22),
           _rotulo('Cores do editor'),
           Wrap(spacing: 10, runSpacing: 10, children: [
             for (final p in paletas) _CartaoTema(p, ativo: p.id == temaAtual.value.id, aoTocar: () => aoTema(p)),

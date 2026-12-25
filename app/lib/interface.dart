@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 
+import 'nivel.dart';
 import 'tema.dart';
 
 /// Onde a barra de ferramentas pode ficar.
@@ -54,6 +55,9 @@ class Arrumacao {
   double escala = 0;
   bool animar = true;
 
+  /// Modo completo; `null` = nunca escolheu.
+  bool? completo;
+
   static const esquerdaMin = 180.0, esquerdaMax = 420.0, direitaMin = 240.0, direitaMax = 480.0;
 
   static Arrumacao ler(String? arquivo) {
@@ -68,6 +72,7 @@ class Arrumacao {
       if (b is String && lugaresDaBarra.any((l) => l.$1 == b)) a.barra = b;
       if (n is bool) a.nomes = n;
       if (v['animar'] is bool) a.animar = v['animar'] as bool;
+      if (v['completo'] is bool) a.completo = v['completo'] as bool;
       final s = v['escala'];
       if (s is num && escalas.any((x) => x.$1 == s)) a.escala = s.toDouble();
     } on FileSystemException {
@@ -83,7 +88,7 @@ class Arrumacao {
     try {
       File(arquivo)
         ..parent.createSync(recursive: true)
-        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes, 'escala': escala, 'animar': animar}));
+        ..writeAsStringSync(jsonEncode({'esquerda': esquerda, 'direita': direita, 'barra': barra, 'nomes': nomes, 'escala': escala, 'animar': animar, 'completo': modoCompleto.value}));
     } on FileSystemException {
       // não conseguir guardar a arrumação não atrapalha o editor
     }
@@ -141,6 +146,20 @@ class _BotaoIconeState extends State<BotaoIcone> {
       ),
     );
   }
+}
+
+/// No título dos inspetores: troca entre o modo simples e o completo.
+class BotaoNivel extends StatelessWidget {
+  const BotaoNivel({super.key});
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<bool>(
+        valueListenable: modoCompleto,
+        builder: (_, completo, __) => BotaoIcone(Icons.tune,
+            key: const ValueKey('nivel'),
+            dica: completo ? 'Modo completo: tudo à vista. Clique para o simples' : 'Modo simples: só o essencial. Clique para mostrar tudo',
+            nome: completo ? 'Completo' : 'Simples',
+            onPressed: () => mudarNivel(!completo)),
+      );
 }
 
 /// Divisória entre painéis: arrastar muda a largura.
