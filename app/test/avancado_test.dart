@@ -16,9 +16,6 @@ void main() {
     }
   });
 
-  test('bonito indenta JSON e deixa outro texto como está', () {
-  });
-
   testWidgets('o editor de código só deixa aplicar JSON válido', (t) async {
     String? saida;
     await t.pumpWidget(MaterialApp(
