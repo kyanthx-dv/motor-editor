@@ -754,7 +754,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       case Tipo.nome:
         if (c.fonte == 'lista') return _listaNoEncaixe(chave, v, 0, b, por);
         final vazio = '$v'.isEmpty;
-        final falta = b['t'] == 'tocar' ? c.rotulo : (c.fonte == 'quem' ? 'qualquer um' : '${c.rotulo}?');
+        final falta = b['t'] == 'tocar' ? c.rotulo : b['t'] == 'tile_celula' && c.fonte == 'mapa' ? 'este mapa' : (c.fonte == 'quem' ? 'qualquer um' : '${c.rotulo}?');
         return _ficha(chave, _escolha(vazio ? falta : nomesBonitos[v] ?? '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
       case Tipo.variavel:
         final n = '${(v as Map)['n']}';

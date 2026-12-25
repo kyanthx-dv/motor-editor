@@ -137,7 +137,6 @@ jobs:
           EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test
           CAPTURA=1 EDITOR_FFI_LIB="$RUNNER_TEMP/lib/libeditor_ffi.so" flutter test test/captura_test.dart --update-goldens
           cp -r test/capturas "$RUNNER_TEMP/capturas"
-          for f in 1-inicial 9g-mundo; do echo "IMG $f $(base64 -w0 test/capturas/$f.png)"; done
       - name: Publicar as imagens das telas
         uses: actions/upload-artifact@v4
         with:
@@ -221,6 +220,10 @@ jobs:
           # Telas pequenas (1366x768 a 125%): a janela abre maximizada.
           grep -q SW_SHOWNORMAL windows/runner/win32_window.cpp
           sed -i 's/SW_SHOWNORMAL/SW_SHOWMAXIMIZED/' windows/runner/win32_window.cpp
+          # Nome da janela e ícone da Veyra.
+          grep -q 'L"motor_editor_app"' windows/runner/main.cpp
+          sed -i 's/L"motor_editor_app"/L"Veyra"/' windows/runner/main.cpp
+          cp "$GITHUB_WORKSPACE/app/icone.ico" windows/runner/resources/app_icon.ico
           flutter build windows --release
           R=build/windows/x64/runner/Release
           cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/release/editor_ffi.dll" "$R/"
