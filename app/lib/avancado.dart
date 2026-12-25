@@ -81,15 +81,6 @@ String? erroDeJson(String texto) {
   }
 }
 
-/// JSON formatado com 2 espaços (ou o texto como veio, se não for JSON).
-String bonito(String texto) {
-  try {
-    return const JsonEncoder.withIndent('  ').convert(jsonDecode(texto));
-  } on FormatException {
-    return texto;
-  }
-}
-
 /// Editor de texto grande (JSON ou script). Devolve o texto novo ou `null` se cancelou.
 /// [validar] devolve a mensagem de erro, ou `null` se o texto está bom.
 class DialogoCodigo extends StatefulWidget {

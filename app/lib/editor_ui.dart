@@ -12,6 +12,7 @@ import 'package:flutter/services.dart';
 import 'avancado.dart';
 import 'cor.dart';
 import 'interface.dart';
+import 'json_curto.dart';
 import 'paineis.dart';
 import 'tema.dart';
 import 'ui_modelo.dart';
@@ -598,6 +599,11 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       _linhas = const [];
     });
     if (a == null || !moveu) return;
+    // Puxar um texto pela lateral dá-lhe uma largura: passa a quebrar de linha, e a altura segue as linhas.
+    if (puxou && a.el['tipo'] == 'texto') {
+      a.el['modo'] ??= 'quebrar';
+      if (a.el['modo'] == 'uma' || a.caixa.h == numero(a.el['h'])) a.el.remove('h');
+    }
     if (!puxou && _ancoraAuto && a.caminho.length == 1) {
       final d = _dispor(_m.raiz, ocultos: true).where((i) => PintorUi.mesmo(a.caminho, i.caminho)).firstOrNull;
       if (d != null) posicionar(d.el, d.caixa, d.pai, ancora: ancoraPerto(d.caixa, d.pai));
@@ -726,13 +732,13 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       builder: (_) => DialogoCodigo(
         titulo: 'Elemento ${e['id'] ?? e['tipo']}',
         dica: 'O mesmo elemento em JSON. O player confere tudo ao jogar.',
-        inicial: bonito(jsonEncode(e)),
-        validar: (t) => erroDeJson(t) ?? (jsonDecode(t) is Map ? null : 'Precisa ser um objeto { }'),
+        inicial: compacto(curtoElemento(e)),
+        validar: (t) => erroDeJson(t) ?? erroNoElemento(jsonDecode(t)),
       ),
     );
     if (t == null || !mounted || _el == null) return;
     _mudar(() {
-      final novo = jsonDecode(t) as Json;
+      final novo = abrirElemento(jsonDecode(t) as Json);
       final alvo = _el!
         ..clear()
         ..addAll(novo);
@@ -1353,6 +1359,21 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         child: SelectableText(t, style: TextStyle(fontSize: 11, color: Cores.fraco, height: 1.35)),
       );
 
+  void _modoDoTexto(Json e, String modo) {
+    final w = _disposto(_sel)?.caixa.w ?? 160;
+    _mudar(() {
+      e.remove('h');
+      if (modo == 'auto') {
+        e
+          ..remove('modo')
+          ..remove('w');
+      } else {
+        e['modo'] = modo;
+        e['w'] ??= redondo(math.max(60, w.ceilToDouble()));
+      }
+    });
+  }
+
   List<Widget> _blocoTipo(Json e) => switch (e['tipo']) {
         'botao' => [
             _titulo('Botão', Icons.smart_button_outlined),
@@ -1386,6 +1407,8 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             _campoTexto(e),
             _dica('Use {nome} para mostrar uma variável. Ex.: Pontos: {pontos}'),
             ..._blocoTexto(e),
+            _escolha('Caixa', '${e['modo'] ?? 'auto'}',
+                const [('auto', 'Do tamanho do texto'), ('uma', 'Uma linha (corta com …)'), ('quebrar', 'Quebra de linha')], (v) => _modoDoTexto(e, v), k: 'ui-modo-texto'),
             _escolha('Alinhar', '${e['alinhar'] ?? 'esq'}', const [('esq', 'Esquerda'), ('centro', 'Centro'), ('dir', 'Direita')],
                 (v) => _mudar(() => e['alinhar'] = v)),
           ],
@@ -1543,9 +1566,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
               if (e['tipo'] == 'texto' && (e['w'] != null || e['h'] != null))
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: Botao('Do tamanho do texto', onPressed: () => _mudar(() => e
-                    ..remove('w')
-                    ..remove('h'))),
+                  child: Botao('Do tamanho do texto', onPressed: () => _modoDoTexto(e, 'auto')),
                 ),
             ]),
           ),
@@ -1591,7 +1612,9 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             min: 0,
             max: 100,
             onValor: (v) => _mudar(() => _estilo(e)['alfa'] = redondo(v / 100))),
-        CampoNum(
+        // Num texto, a borda da caixa não segue as letras: só aparece se a cena já a tem, para dar para a tirar.
+        if (e['tipo'] != 'texto' || borda is Json)
+          CampoNum(
             key: _k('borda'),
             rotulo: 'Borda',
             largura: 88,
@@ -1611,15 +1634,16 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           CampoCor(key: _k('corborda'), rotulo: 'Cor da borda', valor: _corEm(borda), onValor: (c) => _mudar(() => _sub(_estilo(e), 'borda')['cor'] = c), vazio: 'branco'),
       ],
       if (e['tipo'] != 'imagem')
-        _chave('Sombra', est['sombra'] is Json, (v) => _mudar(() {
+        // Desmarcar desliga e guarda os valores; marcar traz tudo de volta.
+        _chave('Sombra', ligada(est['sombra']), (v) => _mudar(() {
               final s = _estilo(e);
-              if (v) {
+              if (s['sombra'] is Json) {
+                v ? (s['sombra'] as Json).remove('ligado') : (s['sombra'] as Json)['ligado'] = false;
+              } else if (v) {
                 s['sombra'] = <String, dynamic>{'x': 0, 'y': 4, 'cor': <Object?>[0, 0, 0], 'alfa': 0.4, 'suave': 10};
-              } else {
-                s.remove('sombra');
               }
-            })),
-      if (est['sombra'] case final Map<String, dynamic> sb when e['tipo'] != 'imagem') ...[
+            }), k: 'ui-sombra'),
+      if (est['sombra'] case final Map<String, dynamic> sb when e['tipo'] != 'imagem' && ligada(sb)) ...[
         _num(sb, 'suave', 'Suave', 0, min: 0, max: 64, largura: 88),
         _num(sb, 'alfa', 'Força %', 0.5, min: 0, max: 100, largura: 88, fator: 100),
         _par(_num(sb, 'x', 'Lado', 0, min: -200, max: 200, largura: 40), _num(sb, 'y', 'Baixo', 4, min: -200, max: 200, largura: 40)),

@@ -267,6 +267,62 @@ List<(double, double)> camadasDaSombra(double suave, double alfa) {
   return r;
 }
 
+/// Uma parte do estilo (sombra, borda, imagem) está ligada? `ligado: false` guarda os valores sem desenhar.
+bool ligada(Object? parte) => parte is Json && parte['ligado'] != false;
+
+/// `ui::encurtar` do player: tira letras do fim até caber em [max] com reticências.
+String encurtarTexto(String t, double max, double Function(String) medir, {bool sempre = false}) {
+  if (!sempre && medir(t) <= max) return t;
+  var livre = max - medir('…');
+  final b = StringBuffer();
+  for (final r in t.runes) {
+    final c = String.fromCharCode(r);
+    livre -= medir(c);
+    if (livre < 0) break;
+    b.write(c);
+  }
+  return '${b.toString().trimRight()}…';
+}
+
+/// `ui::quebrar_linhas` do player: linhas de até [max], só entre palavras (palavra maior do que a linha é cortada).
+List<String> quebrarTexto(String t, double max, double Function(String) medir) {
+  final espaco = medir(' ');
+  final linhas = <String>[];
+  for (final paragrafo in t.split('\n')) {
+    var linha = '', usado = 0.0;
+    for (final palavra in paragrafo.split(RegExp(r'\s+')).where((p) => p.isNotEmpty)) {
+      final w = medir(palavra);
+      if (linha.isNotEmpty && usado + espaco + w > max) {
+        linhas.add(linha);
+        linha = '';
+        usado = 0;
+      }
+      if (linha.isNotEmpty) {
+        linha += ' ';
+        usado += espaco;
+      }
+      if (w <= max) {
+        linha += palavra;
+        usado += w;
+        continue;
+      }
+      for (final r in palavra.runes) {
+        final c = String.fromCharCode(r);
+        final l = medir(c);
+        if (linha.isNotEmpty && usado + l > max) {
+          linhas.add(linha);
+          linha = '';
+          usado = 0;
+        }
+        linha += c;
+        usado += l;
+      }
+    }
+    linhas.add(linha);
+  }
+  return linhas;
+}
+
 /// O que um elemento faz ao ser tocado.
 class AcaoToque {
   const AcaoToque(this.tipo, [this.valor = '']);

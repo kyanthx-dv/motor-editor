@@ -16,11 +16,6 @@ void main() {
     }
   });
 
-  test('bonito indenta JSON e deixa outro texto como está', () {
-    expect(bonito('{"a":1}'), '{\n  "a": 1\n}');
-    expect(bonito('nao e json'), 'nao e json');
-  });
-
   testWidgets('o editor de código só deixa aplicar JSON válido', (t) async {
     String? saida;
     await t.pumpWidget(MaterialApp(

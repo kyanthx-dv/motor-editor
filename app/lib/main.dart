@@ -20,6 +20,7 @@ import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
 import 'interface.dart';
+import 'json_curto.dart';
 import 'mapa.dart';
 import 'pintar.dart';
 import 'paineis.dart';
@@ -1278,12 +1279,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       builder: (_) => DialogoCodigo(
         titulo: 'Componente $nome',
         dica: 'JSON do componente. O runtime confere o contrato ao validar, executar ou exportar.',
-        inicial: bonito(jsonEncode(valor)),
+        inicial: compacto(curtoCores(valor)),
         validar: erroDeJson,
       ),
     );
     if (t == null || !mounted || previa) return;
-    _tentar(() => ed.definirComponente(s, nome, t), nomesTambem: true);
+    _tentar(() => ed.definirComponente(s, nome, jsonEncode(abrirCores(jsonDecode(t)))), nomesTambem: true);
   }
 
   Future<void> _novoComponente(int s, Set<String> existentes) async {
@@ -1339,18 +1340,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
 
     Future<void> editar(String chave, [String? modelo]) async {
+      final doDev = chave == 'vars' || chave == 'dados';
       final t = await showDialog<String>(
         context: context,
       barrierDismissible: false,
         builder: (_) => DialogoCodigo(
           titulo: 'Jogo · $chave',
           dica: 'Parte de "estado" da cena (cena.json).',
-          inicial: bonito(modelo ?? jsonEncode(estado()[chave])),
+          // o que o dev guarda em variáveis e tabelas fica como ele escreveu
+          inicial: compacto(modelo != null ? jsonDecode(modelo) : (doDev ? estado()[chave] : curtoCores(estado()[chave]))),
           validar: erroDeJson,
         ),
       );
       if (t == null || !mounted) return;
-      _tentar(() => ed.definirEstado(chave, t));
+      _tentar(() => ed.definirEstado(chave, doDev ? t : jsonEncode(abrirCores(jsonDecode(t)))));
       // A regra de exemplo soma em "pontos": a variável precisa existir.
       if (chave == 'regras' && t.contains('"pontos"')) _garantirVariavel('pontos');
     }
@@ -3124,6 +3127,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         decor: decor,
         aparencias: aparencias,
         porY: porY,
+        rotulo: !soMapa,
         guia: _pintura && !soMapa ? _guiaPintura() : null,
       );
 

@@ -28,6 +28,7 @@ class PintorViewport extends CustomPainter {
     this.aparencias = const {},
     this.porY = false,
     this.guia,
+    this.rotulo = true,
   });
   final Quadro? quadro;
   final int? sel;
@@ -44,6 +45,9 @@ class PintorViewport extends CustomPainter {
   final Map<int, MapaTiles> mapas;
   final Map<int, InfoSprite> decor;
   final bool porY;
+
+  /// Escreve o nome e o tamanho por cima da tela (no modo UI quem escreve é ele).
+  final bool rotulo;
 
   /// Componente `Aparencia` por id de entidade: imagem, cor, giro e opacidade.
   final Map<int, Json> aparencias;
@@ -121,7 +125,7 @@ class PintorViewport extends CustomPainter {
         final sp = sprites[id] ?? decor[id];
         final img = sp == null ? null : imagens[sp.arquivo];
         final ap = aparencias[id];
-        if (ap != null) {
+        if (ap != null && ap['ligado'] != false) {
           final arquivo = sp?.arquivo ?? (ap['imagem'] as String?);
           final fonte = arquivo == null ? null : imagens[arquivo];
           desenharAparencia(canvas, r, ap,
@@ -212,6 +216,7 @@ class PintorViewport extends CustomPainter {
       }
     }
     canvas.restore();
+    if (!rotulo) return;
 
     final t = TextPainter(
       text: TextSpan(
