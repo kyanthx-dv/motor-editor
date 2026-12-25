@@ -109,7 +109,7 @@ void main() {
     await foto('4c-arquivos');
     await t.tap(find.byKey(const ValueKey('script-novo')));
     await t.pumpAndSettle();
-    await t.tap(find.text('Em Lua'));
+    await t.tap(find.text('Em Lua').last);
     await t.pumpAndSettle();
     await t.enterText(find.byType(TextField).last, 'heroi');
     await t.tap(find.text('OK'));
