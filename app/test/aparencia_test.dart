@@ -50,7 +50,7 @@ void main() {
     final id = ed.itensDocumento().id(ed.itensDocumento().n - 1);
     Object? ap() => (jsonDecode(ed.componentesJson(id)) as Map)['Aparencia'];
     expect(ap(), {'imagem': 'motor/circulo.png'});
-    expect(find.text('APARÊNCIA'), findsOneWidget);
+    expect(find.text('Aparência'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('ap-forma')));
     await t.pumpAndSettle();

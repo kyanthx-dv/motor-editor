@@ -11,7 +11,9 @@ import 'package:flutter/services.dart';
 
 import 'avancado.dart';
 import 'contorno.dart';
+import 'blocos.dart' show Bloco, novoBloco;
 import 'cor.dart';
+import 'inspetor.dart';
 import 'interface.dart';
 import 'json_curto.dart';
 import 'paineis.dart';
@@ -90,6 +92,30 @@ String _rotuloDe(Json e) {
   return t is String && t.isNotEmpty ? '"$t"' : '${e['tipo']}';
 }
 
+/// Um evento a pôr no script da interface, nas duas línguas.
+class PedidoScript {
+  const PedidoScript({required this.interface, required this.blocos, required this.evento, required this.lua});
+
+  /// Do elemento [id]: quando tocam nele ou, num texto, a mudança do que ele diz.
+  factory PedidoScript.de({required String id, required bool texto, required bool segura, String? interface, required bool blocos, Bloco? dentro}) {
+    final como = segura ? 'segurou' : 'tocado';
+    return PedidoScript(
+      interface: interface,
+      blocos: blocos,
+      evento: texto
+          ? {...novoBloco('comecar'), 'corpo': <dynamic>[{...novoBloco('texto_ui'), 'id': id}]}
+          : {...novoBloco('botao'), 'id': id, 'como': como, 'corpo': <dynamic>[if (dentro != null) dentro]},
+      lua: texto
+          ? 'quando("comecar", function(e)\n  e:mudar_ui("$id", "texto", "Olá!")\nend)\n'
+          : 'quando("botao", "$id"${segura ? ', "segurou"' : ''}, function(e)\nend)\n',
+    );
+  }
+  final String? interface;
+  final bool blocos;
+  final Bloco evento;
+  final String lua;
+}
+
 class EditorUi extends StatefulWidget {
   const EditorUi({
     super.key,
@@ -107,6 +133,14 @@ class EditorUi extends StatefulWidget {
     this.refazer,
     this.salvar,
     this.aoMudarVista,
+    this.trilho,
+    this.arquivos,
+    this.abasDosScripts = const [],
+    this.centro,
+    this.aoMostrarUi,
+    required this.scriptsDe,
+    required this.abrirScript,
+    required this.programar,
     this.larguraEsquerda = 230,
     this.larguraDireita = 280,
   });
@@ -136,6 +170,21 @@ class EditorUi extends StatefulWidget {
   /// O zoom ou a posição mudou (a barra de baixo mostra o zoom).
   final VoidCallback? aoMudarVista;
   final double larguraEsquerda, larguraDireita;
+
+  /// Trilho da esquerda (elementos ou arquivos) e, quando escolhido, o painel de arquivos.
+  final Widget? trilho, arquivos;
+  final List<Widget> abasDosScripts;
+
+  /// Um script aberto, no lugar da tela.
+  final Widget? centro;
+
+  /// Volta do script para a tela.
+  final VoidCallback? aoMostrarUi;
+
+  /// Scripts que usam o elemento.
+  final List<String> Function(String id) scriptsDe;
+  final void Function(String nome) abrirScript;
+  final void Function(PedidoScript) programar;
 
   @override
   State<EditorUi> createState() => _EditorUiState();
@@ -212,10 +261,13 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   void _escolher(List<int>? c) => setState(() => _sel = c);
 
-  void _abrirInterface(String? nome) => setState(() {
-        _m.atual = nome;
-        _sel = null;
-      });
+  void _abrirInterface(String? nome) {
+    if (widget.centro != null) widget.aoMostrarUi?.call();
+    setState(() {
+      _m.atual = nome;
+      _sel = null;
+    });
+  }
 
   List<Disposto> _dispor(List<Object?> raiz, {bool ocultos = false}) =>
       dispor(raiz, _tela.width, _tela.height, (e) => medirTexto(e, _m.vars), comOcultos: ocultos, celular: _celular);
@@ -1020,14 +1072,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   // ---------- direita: o que dá para mudar ----------
 
-  Widget _titulo(String t, IconData i) => Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 6),
-        child: Row(children: [
-          Icon(i, size: 15, color: Cores.acento),
-          const SizedBox(width: 6),
-          Text(t.toUpperCase(), style: rotulo(Cores.texto)),
-        ]),
-      );
+  TituloSecao _titulo(String t, IconData i, [String palavras = '']) => TituloSecao('ui-$t', t, i, palavras: palavras);
 
   Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
 
@@ -1307,35 +1352,21 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     ('baixo', 'Baixo'),
   ];
 
+  /// Como o toque é sentido. O que ele faz fica no script.
   List<Widget> _blocoToque(Json e) {
     final a = _m.acaoDe(e);
-    final nomes = _m.interfaces.keys.toList();
     void por(AcaoToque n) => _mudar(() {
           if (e['id'] is! String) e['id'] = _m.idLivre('${e['tipo']}');
           _m.definirAcao(e, n);
-          if (e['tipo'] != 'botao') n.tipo == 'nada' ? e.remove('clicavel') : e['clicavel'] = true;
         });
+    final controla = a.tipo == 'entrada';
     return [
-      _titulo('Ao tocar', Icons.touch_app_outlined),
-      _escolha('Faz', a.tipo, [
-        ('nada', 'Nada (uso num script ou regra)'),
-        ('entrada', 'Controla o jogo'),
-        if (nomes.isNotEmpty) ...[
-          ('abrir_interface', 'Abre uma interface'),
-          ('fechar_interface', 'Fecha uma interface'),
-          ('trocar_interface', 'Troca para uma interface'),
-        ],
-        if (widget.estado['menus'] is Map) ('pausar', 'Pausa o jogo'),
-        if (a.tipo == 'propria') ('propria', 'Regras suas'),
-      ], (t) {
-        por(switch (t) {
-          'entrada' => const AcaoToque('entrada', 'acao'),
-          'propria' => a,
-          'nada' || 'pausar' => AcaoToque(t),
-          _ => AcaoToque(t, a.deInterface ? a.valor : (t == 'fechar_interface' ? _m.atual : null) ?? nomes.first),
-        });
-      }, k: 'ui-faz'),
-      if (a.tipo == 'entrada') ...[
+      _titulo('Toque', Icons.touch_app_outlined, 'segurar repetir recarga atraso controle'),
+      if (e['tipo'] != 'botao')
+        _chave('Pode ser tocado', e['clicavel'] == true, (v) => _mudar(() => v ? e['clicavel'] = true : e.remove('clicavel')), k: 'ui-clicavel'),
+      if (controla || a.tipo == 'nada' && (e['tipo'] == 'botao' || e['clicavel'] == true))
+        _chave('É um controle do jogo (como uma tecla)', controla, (v) => por(v ? const AcaoToque('entrada', 'acao') : const AcaoToque('nada')), k: 'ui-controle'),
+      if (controla) ...[
         _escolha('Botão', _entradas.any((x) => x.$1 == a.valor) ? a.valor : '+', [..._entradas, ('+', 'Outro nome…')], (v) async {
           var n = v;
           if (v == '+') {
@@ -1348,11 +1379,46 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         }),
         if (!_entradas.any((x) => x.$1 == a.valor))
           _dica('No script: e:ler("botao_${a.valor}") é verdadeiro enquanto o dedo está em cima.'),
-      ],
-      if (a.tipo != 'entrada') ..._blocoQuandoVale(e),
-      if (a.deInterface) _escolha('Qual', a.valor, [for (final n in nomes) (n, n)], (v) => por(AcaoToque(a.tipo, v)), k: 'ui-qual'),
-      if (a.tipo == 'propria') _dica('Este elemento tem regras feitas por você. Elas ficam em Configurar jogo, em "regras".'),
-      if (nomes.isEmpty && a.tipo == 'nada') _dica('Crie outra interface à esquerda para um botão poder abri-la.'),
+      ] else
+        ..._blocoQuandoVale(e),
+    ];
+  }
+
+  /// O script do elemento: os que já o usam e os botões para programar.
+  List<Widget> _blocoScript(Json e) {
+    final id = e['id'], tipo = e['tipo'];
+    final toca = const {'botao', 'imagem', 'painel'}.contains(tipo);
+    if (id is! String || !toca && tipo != 'texto') return const [];
+    final a = _m.acaoDe(e);
+    if (a.tipo == 'entrada') return const [];
+    final quais = widget.scriptsDe(id);
+    void programar(bool blocos, {Bloco? dentro}) {
+      if (toca && tipo != 'botao' && e['clicavel'] != true) _mudar(() => e['clicavel'] = true);
+      widget.programar(PedidoScript.de(id: id, texto: !toca, segura: numero(e['segurar']) > 0, interface: _m.atual, blocos: blocos, dentro: dentro));
+    }
+
+    const nomes = {'abrir_interface': 'Abre', 'fechar_interface': 'Fecha', 'trocar_interface': 'Troca para'};
+    return [
+      _titulo('Script', Icons.extension_outlined, 'blocos lua código ao tocar'),
+      for (final n in quais) LinhaScript(nome: n, aoAbrir: () => widget.abrirScript(n)),
+      if (a.deInterface) ...[
+        _dica('${nomes[a.tipo]} a interface "${a.valor}" (feito antes dos blocos).'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Botao('Passar para blocos', key: const ValueKey('ui-passar-blocos'), onPressed: () {
+              _mudar(() => _m.definirAcao(e, const AcaoToque('nada')));
+              programar(true, dentro: {...novoBloco('interface'), 'f': a.tipo.split('_').first, 'n': a.valor});
+            }),
+          ),
+        ),
+      ] else if (a.tipo == 'pausar')
+        _dica('Também pausa o jogo.')
+      else if (a.tipo == 'propria')
+        _dica('Também tem regras suas, em Configurar jogo → regras.'),
+      if (quais.isEmpty) _dica(toca ? 'O que acontece quando tocam aqui.' : 'Para mudar este texto durante o jogo.'),
+      BotoesProgramar(aoEscolher: programar),
     ];
   }
 
@@ -1370,7 +1436,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           onValor: (v) => _mudar(() => v <= 0 ? e.remove(chave) : e[chave] = redondo(v)),
         );
     return [
-      _escolha('Quando', quando, const [('toque', 'Num toque'), ('segurar', 'Segurando um tempo'), ('repetir', 'Repete enquanto segura')],
+      _escolha('Conta', quando, const [('toque', 'Num toque'), ('segurar', 'Segurando um tempo'), ('repetir', 'Repete enquanto segura')],
           (v) => _mudar(() => _m.definirQuando(e, v)), k: 'ui-toque-quando'),
       if (quando != 'toque')
         CampoNum(
@@ -1589,25 +1655,22 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       ]);
 
   List<Widget> _blocoPosicao(Json e, Disposto d) => [
-        _titulo('Posição', Icons.open_with),
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Tooltip(message: 'Preso em: o canto da tela (ou do painel) de onde a posição conta', child: _blocoAncora(d)),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(children: [
-              _par(_num(e, 'x', 'x', 0), _num(e, 'y', 'y', 0)),
-              _par(
-                CampoNum(key: _k('w'), rotulo: 'w', valor: d.caixa.w, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['w'] = redondo(v))),
-                CampoNum(key: _k('h'), rotulo: 'h', valor: d.caixa.h, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['h'] = redondo(v))),
-              ),
-              if (e['tipo'] == 'texto' && (e['w'] != null || e['h'] != null))
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Botao('Do tamanho do texto', onPressed: () => _modoDoTexto(e, 'auto')),
-                ),
-            ]),
-          ),
+        _titulo('Posição e tamanho', Icons.control_camera, 'x y largura altura âncora canto'),
+        _par(_num(e, 'x', 'x', 0, largura: 46), _num(e, 'y', 'y', 0, largura: 46)),
+        _par(
+          CampoNum(key: _k('w'), rotulo: 'largura', largura: 46, valor: d.caixa.w, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['w'] = redondo(v))),
+          CampoNum(key: _k('h'), rotulo: 'altura', largura: 46, valor: d.caixa.h, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['h'] = redondo(v))),
+        ),
+        const SizedBox(height: 4),
+        Row(children: [
+          SizedBox(width: 88, child: Text('Preso em', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+          Tooltip(message: 'O canto da tela (ou do painel) de onde a posição conta', child: _blocoAncora(d)),
         ]),
+        if (e['tipo'] == 'texto' && (e['w'] != null || e['h'] != null))
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Botao('Do tamanho do texto', onPressed: () => _modoDoTexto(e, 'auto')),
+          ),
         if (d.fila != null) _dica('O painel arruma os filhos em ${d.fila}: nesse sentido a posição é automática.'),
       ];
 
@@ -1617,7 +1680,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final circulo = e['forma'] == 'circulo';
     final im = est['imagem'] is Json ? est['imagem'] as Json : null;
     return [
-      _titulo('Aparência', Icons.palette_outlined),
+      _titulo('Aparência', Icons.palette_outlined, 'contorno grossura'),
       if (e['tipo'] != 'imagem')
         _figura('Desenho', im?['arquivo'] as String?, (a) {
           _estilo(e);
@@ -1706,7 +1769,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     final complexo = se is List && se.isNotEmpty && (c == null || c['variavel'] is! String);
     final v = c == null ? null : _m.vars[c['variavel']];
     return [
-      _titulo('Mostrar', Icons.visibility_outlined),
+      _titulo('Quando aparece', Icons.visibility_outlined, 'visível mostrar'),
       _chave('Visível', aparece(e), (x) => _mudar(() => x ? e.remove('visivel') : e['visivel'] = false)),
       _escolha('Aparece em', '${e['so_em'] ?? ''}', const [('', 'PC e celular'), ('celular', 'Só no celular'), ('pc', 'Só no PC')],
           (v) => _mudar(() => v.isEmpty ? e.remove('so_em') : e['so_em'] = v), k: 'ui-so-em'),
@@ -1772,12 +1835,12 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
         Text('Sempre na tela', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
         const SizedBox(height: 6),
         _dica('O que você põe aqui aparece o jogo todo: joystick, vida, pontos.'),
-        _dica('Para uma loja, um inventário ou um menu, crie outra interface em Interfaces, à esquerda. Um botão pode abri-la e fechá-la com efeito.'),
+        _dica('Para uma loja, um inventário ou um menu, crie outra interface em Interfaces, à esquerda. Um botão pode abri-la: no script dele, use o bloco "abrir a interface".'),
         _dica('Clique num elemento para mudá-lo. Clique duplo entra no painel.'),
       ]);
     }
-    return ListView(padding: const EdgeInsets.fromLTRB(10, 4, 10, 10), children: [
-      _titulo('Interface', Icons.web_asset),
+    return Inspetor(alvo: nome, itens: [
+      _titulo('Interface', Icons.web_asset, 'nome'),
       CampoTexto(
         key: ValueKey('ui-nome-$nome'),
         rotulo: 'Nome',
@@ -1817,33 +1880,37 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
       corpo = _interface();
     } else {
       final toca = const {'botao', 'imagem', 'painel'}.contains(e['tipo']);
-      corpo = ListView(key: _k('lista'), padding: const EdgeInsets.fromLTRB(10, 8, 10, 16), children: [
-        CampoTexto(
-          key: _k('id'),
-          rotulo: 'Nome',
-          largura: 88,
-          valor: '${e['id'] ?? ''}',
-          onValor: (t) => _mudar(() {
-            if (!_m.renomear(e, t)) widget.avisar('Já existe um elemento "${t.trim()}".', erro: true);
-          }),
-        ),
-        ..._blocoTipo(e),
-        if (ModeloUi.aceitaFilhos(e))
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Botao('+ Criar filho', key: const ValueKey('ui-criar-filho'), onPressed: () => _criar(dentro: _sel)),
-          ),
-        if (toca) ..._blocoToque(e),
-        ..._blocoPosicao(e, d),
-        ..._blocoAparencia(e),
-        ..._blocoQuando(e),
-        const SizedBox(height: 10),
-        Row(children: [
+      corpo = Inspetor(
+        alvo: '${_m.atual}-${_sel?.join('.')}',
+        rodape: Row(children: [
           Botao('Ver código', onPressed: _verCodigo),
           const SizedBox(width: 6),
           Botao('Apagar', onPressed: _apagar),
         ]),
-      ]);
+        itens: [
+          CampoTexto(
+            key: _k('id'),
+            rotulo: 'Nome',
+            largura: 46,
+            valor: '${e['id'] ?? ''}',
+            onValor: (t) => _mudar(() {
+              if (!_m.renomear(e, t)) widget.avisar('Já existe um elemento "${t.trim()}".', erro: true);
+            }),
+          ),
+          if (ModeloUi.aceitaFilhos(e))
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Botao('+ Criar filho', key: const ValueKey('ui-criar-filho'), onPressed: () => _criar(dentro: _sel)),
+            ),
+          // A mesma ordem do inspetor do mapa: lugar, o que é, aparência, script e o resto.
+          ..._blocoPosicao(e, d),
+          ..._blocoTipo(e),
+          ..._blocoAparencia(e),
+          ..._blocoScript(e),
+          if (toca) ..._blocoToque(e),
+          ..._blocoQuando(e),
+        ],
+      );
     }
     return Container(
       color: Cores.painel,
@@ -1899,14 +1966,26 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     return Row(children: [
       Expanded(
         child: CallbackShortcuts(
-          bindings: atalhos,
+          // com um script aberto, as teclas são dele
+          bindings: widget.centro == null ? atalhos : const {},
           child: Focus(
             focusNode: _foco,
             autofocus: true,
             child: Row(children: [
-              SizedBox(width: widget.larguraEsquerda, child: _esquerda()),
+              if (widget.trilho != null) widget.trilho!,
+              SizedBox(width: widget.larguraEsquerda, child: widget.arquivos ?? _esquerda()),
               Container(width: 1, color: Cores.linha),
-              Expanded(child: Column(children: [_barraDoModo(), Expanded(child: _quadro())])),
+              Expanded(
+                child: Column(children: [
+                  FaixaAbas([
+                    for (final n in [null, ..._m.interfaces.keys])
+                      Aba('ui-aba-${n ?? '@base'}', n == null ? Icons.push_pin_outlined : Icons.web_asset, n ?? 'Sempre na tela',
+                          ativa: widget.centro == null && _m.atual == n, aoTocar: () => _abrirInterface(n)),
+                    ...widget.abasDosScripts,
+                  ]),
+                  if (widget.centro != null) Expanded(child: widget.centro!) else ...[_barraDoModo(), Expanded(child: _quadro())],
+                ]),
+              ),
             ]),
           ),
         ),

@@ -292,7 +292,7 @@ class _CampoNumState extends State<CampoNum> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 3),
         child: Row(children: [
-          SizedBox(width: widget.largura ?? (widget.rotulo.length > 2 ? 46 : 16), child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
+          SizedBox(width: widget.largura ?? (widget.rotulo.length > 2 ? 46 : 16), child: Text(widget.rotulo, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
           Expanded(
             child: TextField(
               controller: _c,
@@ -360,7 +360,7 @@ class _CampoTextoState extends State<CampoTexto> {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 4),
         child: Row(children: [
-          SizedBox(width: widget.largura, child: Text(widget.rotulo, style: mono(11, Cores.fraco))),
+          SizedBox(width: widget.largura, child: Text(widget.rotulo, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
           Expanded(
             child: TextField(
               controller: _c,

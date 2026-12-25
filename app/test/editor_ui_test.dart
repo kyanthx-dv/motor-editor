@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/cor.dart';
+import 'package:motor_editor_app/editor_blocos.dart';
 import 'package:motor_editor_app/editor_ui.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
@@ -130,7 +131,7 @@ void main() {
       await fim(t);
     });
 
-    testWidgets('nova interface e um botão que a abre', (t) async {
+    testWidgets('nova interface e abas', (t) async {
       await abrir(t);
       await criar(t, 'botao');
       await t.tap(find.byKey(const ValueKey('ui-nova')));
@@ -144,26 +145,62 @@ void main() {
       await criar(t, 'texto');
       expect(((estado()['interfaces'] as Map)['loja_do_ze'] as Map)['elementos'], hasLength(1));
 
-      await t.tap(find.byKey(const ValueKey('ui-interface-@base')));
+      await t.tap(find.byKey(const ValueKey('ui-aba-@base')));
       await t.pump();
       await t.tap(find.byKey(const ValueKey('ui-el-botao')));
       await t.pumpAndSettle();
-      await t.ensureVisible(find.byKey(const ValueKey('ui-faz')));
-      await t.tap(find.byKey(const ValueKey('ui-faz')));
-      await t.pumpAndSettle();
-      await t.tap(find.text('Abre uma interface').last);
-      await t.pumpAndSettle();
-      expect(estado()['regras'], [
-        {
-          'quando': {'evento': 'ui', 'nome': 'botao'},
-          'fazer': [
-            {
-              'abrir_interface': {'nome': 'loja_do_ze'}
-            }
-          ]
-        }
-      ]);
       await fim(t);
+    });
+
+    testWidgets('programar um botão: cria o script da interface, na cena, e volta', (t) async {
+      final tmp = Directory.systemTemp.createTempSync('editor_ui_script_');
+      addTearDown(() => tmp.deleteSync(recursive: true));
+      t.view.physicalSize = const Size(1366, 768);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      ed = EditorNativo.abrirBiblioteca(caminho: lib);
+      ed.projetoCriar(tmp.path, 'Jogo');
+      ed.definirEstado('controles', '[]');
+      // um botão antigo, com a ação feita no inspetor
+      ed.definirEstado('interfaces', '{"loja": {"elementos": []}}');
+      ed.definirEstado('interface', '[{"id": "velho", "tipo": "botao", "x": 10, "y": 10, "w": 90, "h": 40}]');
+      ed.definirEstado('regras', '[{"quando": {"evento": "ui", "nome": "velho"}, "fazer": [{"abrir_interface": {"nome": "loja"}}]}]');
+      await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+      await t.pump();
+      await t.tap(find.byKey(const ValueKey('modo-ui')));
+      await t.pumpAndSettle();
+      Future<void> tocar(String k) async {
+        await t.ensureVisible(find.byKey(ValueKey(k)));
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(ValueKey(k)));
+        await t.pumpAndSettle();
+      }
+
+      await criar(t, 'botao');
+      await tocar('programar-blocos');
+      final nome = ed.scripts().single;
+      expect(estado()['scripts'], ['scripts/$nome']);
+      expect(find.byType(EditorBlocos), findsOneWidget);
+      expect(find.byKey(const ValueKey('b0.id')), findsOneWidget);
+      // de volta à tela: o inspetor mostra o script
+      await tocar('ui-aba-@base');
+      expect(find.byKey(const ValueKey('ui-tela')), findsOneWidget);
+      expect(find.byKey(ValueKey('abrir-script-$nome')), findsOneWidget);
+
+      await tocar('ui-el-velho');
+      await tocar('ui-passar-blocos');
+      expect(estado()['regras'] ?? const [], isEmpty);
+      await t.tap(find.byKey(const ValueKey('blocos-salvar')));
+      await t.pumpAndSettle();
+      expect(ed.lerScript(nome), allOf(contains('quando("botao", "botao"'), contains('quando("botao", "velho"'), contains('e:abrir_interface("loja")')));
+
+      // digitar no script não mexe na tela (H esconderia o elemento)
+      await tocar('aba-arquivos');
+      expect(find.byKey(ValueKey('script-$nome')), findsOneWidget);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyH);
+      await t.pumpAndSettle();
+      expect(elementos().where((e) => e['visivel'] == false), isEmpty);
+      await t.pump(const Duration(seconds: 5));
     });
 
     testWidgets('+ e − mudam o zoom do modo UI, não o do mapa', (t) async {

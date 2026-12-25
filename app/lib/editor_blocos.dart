@@ -69,7 +69,16 @@ class _EditorBlocosState extends State<EditorBlocos> {
   void initState() {
     super.initState();
     _problemas = gerarLua(_blocos).problemas;
-    if (_blocos.any((b) => (b['corpo'] as List).isNotEmpty)) _cat = 'objeto';
+    _sel = widget.script.selecionar;
+    widget.script.selecionar = null;
+    if (_sel != null && _blocos.isNotEmpty && identical(_sel, _blocos.last)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_rolagem.hasClients) _rolagem.jumpTo(_rolagem.position.maxScrollExtent);
+      });
+    }
+    if (_sel != null) {
+      _cat = 'jogo';
+    } else if (_blocos.any((b) => (b['corpo'] as List).isNotEmpty)) _cat = 'objeto';
   }
 
   @override
