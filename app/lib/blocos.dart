@@ -116,6 +116,8 @@ const _maisParticulas = {
   'tam': ('tamanho {}', Campo(Tipo.valor, padrao: 8)),
 };
 const _volume = {'v': ('com volume {}%', Campo(Tipo.valor, padrao: 50))};
+/// Como o editor mostra os nomes que o motor escreve sem acento.
+const nomesBonitos = {'faisca': 'faísca', 'explosao': 'explosão', 'fumaca': 'fumaça', 'espaco': 'espaço'};
 const _trocas = {'fade': 'escurecendo', 'circulo': 'círculo', 'cortina_esq': 'cortina ←', 'cortina_dir': 'cortina →', 'seco': 'sem efeito'};
 const _eu = Campo(Tipo.objeto, padrao: {'o': 'eu'});
 Bloco _var(String onde, String nome) => {'v': 'var', 'onde': onde, 'n': nome};

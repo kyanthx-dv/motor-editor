@@ -290,8 +290,11 @@ void main() {
       valueListenable: temaAtual,
       builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('exemplo'), editor: exemplo)),
     ));
-    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
-    await t.pumpAndSettle();
+    // As imagens abrem fora do relógio do teste.
+    for (var i = 0; i < 8; i++) {
+      await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await t.pump();
+    }
     await foto('9e-exemplo');
   }, skip: !ligado);
 }

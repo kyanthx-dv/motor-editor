@@ -526,7 +526,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       c,
       [
         if (b['t'] == 'tocar') ('', [_Item('nome-', 'qualquer um', Icons.all_inclusive, () => por(''))]),
-        if (!definindo) ('', [for (final n in l) _Item('nome-$n', n, Icons.label_outline, () => por(n))]),
+        if (!definindo) ('', [for (final n in l) _Item('nome-$n', nomesBonitos[n] ?? n, Icons.label_outline, () => por(n))]),
       ],
       dica: campo.rotulo,
       inicial: '${b[k] ?? ''}',
@@ -668,9 +668,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'toque' => [t(v['q'] == 'y' ? 'y do toque' : 'x do toque')],
       'tecla' => [
           t('tecla'),
-          _ficha('$chave.k', _escolha('${v['k']}'), sub, (c) => _escolher(
+          _ficha('$chave.k', _escolha(nomesBonitos[v['k']] ?? '${v['k']}'), sub, (c) => _escolher(
                 c,
-                [('', [for (final n in _teclas) _Item('tecla-$n', n, Icons.keyboard_outlined, () => parte('k', n))])],
+                [('', [for (final n in _teclas) _Item('tecla-$n', nomesBonitos[n] ?? n, Icons.keyboard_outlined, () => parte('k', n))])],
                 dica: 'Nome da tecla',
                 inicial: '${v['k']}',
                 aoEscrever: (x) => parte('k', x.trim()),
@@ -738,7 +738,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
         if (c.fonte == 'lista') return _listaNoEncaixe(chave, v, 0, b, por);
         final vazio = '$v'.isEmpty;
         final falta = b['t'] == 'tocar' ? c.rotulo : (c.fonte == 'quem' ? 'qualquer um' : '${c.rotulo}?');
-        return _ficha(chave, _escolha(vazio ? falta : '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
+        return _ficha(chave, _escolha(vazio ? falta : nomesBonitos[v] ?? '$v'), neutro, (x) => _editarNome(x, b, k, c, por));
       case Tipo.variavel:
         final n = '${(v as Map)['n']}';
         return _ficha(chave, _escolha(n.isEmpty ? 'variável?' : n, icone: _iconeVar(v['onde'])), _tema.tom(Cabe.variavel, 0), (x) => _editarVariavel(x, por),
