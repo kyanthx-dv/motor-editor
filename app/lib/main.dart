@@ -4296,9 +4296,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final partes = [
       if (_scriptsDaCena().contains(script.nome)) 'roda na cena',
       if (objetos.isNotEmpty) 'objetos: ${[for (final o in objetos.entries) o.value > 1 ? '${o.key} (${o.value})' : o.key].join(', ')}',
-      if (ui.isNotEmpty) 'interface: ${ui.join(', ')}',
     ];
-    final texto = partes.isEmpty ? 'Ainda não é usado nesta cena' : 'Usado por  ${partes.join('   ·   ')}';
+    // Mexer na interface não faz o script rodar: sem objeto nem cena, ele está parado.
+    final parado = partes.isEmpty;
+    final texto = [
+      parado ? 'Não roda nesta cena: ponha num objeto, ou em Arquivos, ⋯, "Rodar nesta cena"' : 'Usado por  ${partes.join('   ·   ')}',
+      if (ui.isNotEmpty) 'mexe na interface: ${ui.join(', ')}',
+    ].join('   ·   ');
     return Tooltip(
       message: '$texto\nClique para ver no projeto todo',
       waitDuration: const Duration(milliseconds: 500),
@@ -4313,7 +4317,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           color: Cores.campo,
           padding: const EdgeInsets.symmetric(horizontal: 12),
           child: Row(children: [
-            Icon(partes.isEmpty ? Icons.link_off : Icons.link, size: 14, color: partes.isEmpty ? Cores.fraco : Cores.acento),
+            Icon(parado ? Icons.link_off : Icons.link, size: 14, color: parado ? Cores.fraco : Cores.acento),
             const SizedBox(width: 7),
             Expanded(child: Text(texto, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
           ]),
