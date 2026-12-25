@@ -11,7 +11,7 @@ import 'package:motor_editor_app/modelos_projeto.dart';
 import 'package:motor_editor_app/paisagem.dart';
 import 'package:motor_editor_app/tema.dart';
 import 'package:motor_editor_app/tema_blocos.dart';
-import 'package:motor_editor_app/tela_inicial.dart' show criarExemplo;
+import 'package:motor_editor_app/tela_inicial.dart' show criarDeModelo, criarExemplo;
 
 Future<void> _fonte(String familia, List<String> arquivos) async {
   final l = FontLoader(familia);
