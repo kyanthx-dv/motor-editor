@@ -209,6 +209,27 @@ void main() {
       await fim(t);
     });
 
+    testWidgets('modo do texto e sombra que se desliga sem perder os valores', (t) async {
+      await abrir(t);
+      await criar(t, 'texto');
+      await t.tap(find.byKey(const ValueKey('ui-modo-texto')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('Quebra de linha').last);
+      await t.pumpAndSettle();
+      expect(elementos()[0]['modo'], 'quebrar');
+      expect(elementos()[0]['w'], greaterThanOrEqualTo(60));
+      final sombra = find.byKey(const ValueKey('ui-sombra'));
+      for (final (liga, chaves) in [(true, false), (false, true), (true, false)]) {
+        await t.ensureVisible(sombra);
+        await t.pumpAndSettle();
+        await t.tap(sombra);
+        await t.pumpAndSettle();
+        final s = elementos()[0]['estilo']['sombra'] as Map;
+        expect((s['suave'], s.containsKey('ligado')), (10, chaves), reason: '$liga');
+      }
+      await fim(t);
+    });
+
     testWidgets('cadeado no mapa', (t) async {
       t.view.physicalSize = const Size(1366, 768);
       t.view.devicePixelRatio = 1;

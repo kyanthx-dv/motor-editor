@@ -251,4 +251,12 @@ void main() {
     final soma = 1 - camadasDaSombra(8, 0.5).fold<double>(1, (f, c) => f * (1 - c.$2));
     expect((soma - 0.5).abs() < 0.01, true);
   });
+
+  test('texto quebra e encurta como no player', () {
+    double medir(String s) => s.length.toDouble();
+    expect(quebrarTexto('um dois tres quatro', 9, medir), ['um dois', 'tres', 'quatro']);
+    expect(quebrarTexto('abcdefghij kl', 4, medir), ['abcd', 'efgh', 'ij', 'kl']);
+    expect(encurtarTexto('abcdef', 5, medir), 'abcd…');
+    expect(encurtarTexto('abc', 5, medir), 'abc');
+  });
 }

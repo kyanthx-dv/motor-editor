@@ -69,7 +69,7 @@ void desenharAparencia(Canvas canvas, Rect r, Json a, {ui.Image? img, Rect? reco
 /// Tira o que é igual ao padrão do player: a cena fica curta e um objeto sem nada mudado perde o componente.
 Json limparAparencia(Json a) {
   final r = Json.of(a);
-  const padroes = {'alfa': 1, 'rot': 0, 'escala': 1, 'arco_iris': 0, 'modo': 'pintar', 'imagem': quadrado};
+  const padroes = {'alfa': 1, 'rot': 0, 'escala': 1, 'arco_iris': 0, 'modo': 'pintar', 'imagem': quadrado, 'ligado': true};
   for (final p in padroes.entries) {
     if (r[p.key] == p.value) r.remove(p.key);
   }
@@ -171,6 +171,24 @@ class FormAparencia extends StatelessWidget {
     return IgnorePointer(
       ignoring: !habilitado,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (valor.isNotEmpty)
+          Tooltip(
+            message: 'Desligar guarda tudo o que está aqui, sem mostrar. No script: e:desligar("aparencia")',
+            child: GestureDetector(
+              key: const ValueKey('ap-ligado'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _por('ligado', valor['ligado'] == false),
+              child: Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(children: [
+                  Icon(valor['ligado'] == false ? Icons.check_box_outline_blank : Icons.check_box,
+                      size: 17, color: valor['ligado'] == false ? Cores.fraco : Cores.acento),
+                  const SizedBox(width: 8),
+                  const Text('Ligada', style: TextStyle(fontSize: 12)),
+                ]),
+              ),
+            ),
+          ),
         if (!temSprite)
           _escolha('ap-forma', 'Forma', imagem, [
             ...formasDoMapa,

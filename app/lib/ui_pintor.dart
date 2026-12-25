@@ -35,9 +35,35 @@ TextPainter _texto(Json e, String t, double opac) {
   return TextPainter(text: TextSpan(text: t, style: estilo), textDirection: TextDirection.ltr, maxLines: 1)..layout();
 }
 
+double _alturaDaLinha(Json e) => e['fonte'] is String ? numero(e['tamanho'], 20) * 1.3 : 14 * numero(e['escala'], 1);
+
+/// O texto partido como o player o mostra (`modo`: auto, uma ou quebrar).
+List<String> _linhas(Json e, String t, double largura, double? altura) {
+  final modo = e['modo'];
+  if (modo != 'uma' && modo != 'quebrar') return [t];
+  final ja = <String, double>{};
+  double medir(String s) => ja[s] ??= () {
+        if (e['fonte'] is! String) return s.characters.length * 7 * numero(e['escala'], 1);
+        final p = _texto(e, s, 1);
+        final w = p.width;
+        p.dispose();
+        return w;
+      }();
+  final max = largura + 0.5;
+  if (modo == 'uma') return [encurtarTexto(t.replaceAll('\n', ' '), max, medir)];
+  final l = quebrarTexto(t, max, medir);
+  if (altura == null) return l;
+  final cabem = math.max(1, (altura / _alturaDaLinha(e) + 0.01).floor());
+  return l.length <= cabem ? l : [...l.take(cabem - 1), encurtarTexto(l[cabem - 1], max, medir, sempre: true)];
+}
+
 /// Tamanho de um texto sem `w`/`h`, como `ui::dimensoes`.
 (double, double) medirTexto(Json e, Map<String, dynamic> vars) {
   final t = expandirTexto('${e['texto'] ?? ''}', vars);
+  if (e['modo'] == 'quebrar' && e['w'] is num) {
+    final w = numero(e['w']);
+    return (w, _alturaDaLinha(e) * math.max(1, _linhas(e, t, w, null).length));
+  }
   if (e['fonte'] is! String) {
     final k = numero(e['escala'], 1);
     return (math.max(1, t.characters.length * 7 * k), 14 * k);
@@ -63,8 +89,8 @@ class DesenhoUi {
   void forma(Json est, Rect r, double opac) {
     if (r.width <= 0 || r.height <= 0) return;
     final raio = numero(est['raio']);
-    final s = est['sombra'];
-    final im = est['imagem'];
+    final s = ligada(est['sombra']) ? est['sombra'] : null;
+    final im = ligada(est['imagem']) ? est['imagem'] : null;
     if (s is Json) {
       final onde = r.shift(Offset(numero(s['x']), numero(s['y'], 4)));
       final cor = corDe(s['cor'], Colors.black);
@@ -86,7 +112,7 @@ class DesenhoUi {
       _imagem(im, r, opac);
       return;
     }
-    final b = est['borda'];
+    final b = ligada(est['borda']) ? est['borda'] : null;
     final largura = b is Json ? math.max(1.0, numero(b['largura'], 1).roundToDouble()) : 0.0;
     if (est['cor'] != null) {
       final fundo = opac * numero(est['alfa'], 1);
@@ -166,6 +192,16 @@ class DesenhoUi {
   void texto(Json e, Rect r, double opac) {
     final t = expandirTexto('${e['texto'] ?? ''}', vars);
     if (t.isEmpty || opac <= 0) return;
+    final linhas = _linhas(e, t, r.width, e['h'] is num ? numero(e['h']) : null);
+    if (e['modo'] != 'quebrar') return _linha(e, linhas.first, r, opac);
+    final alt = _alturaDaLinha(e);
+    for (var i = 0; i < linhas.length; i++) {
+      _linha(e, linhas[i], Rect.fromLTWH(r.left, r.top + alt * i, r.width, alt), opac);
+    }
+  }
+
+  void _linha(Json e, String t, Rect r, double opac) {
+    if (t.isEmpty) return;
     final p = _texto(e, t, opac);
     final pixels = e['fonte'] is! String;
     final k = numero(e['escala'], 1);

@@ -121,7 +121,7 @@ class ControleCodigo extends TextEditingController {
 const _campos = ['x', 'y', 'vx', 'vy', 'entrada_x', 'entrada_y', 'acao', 'id', 'nome', 'tempo'];
 const _metodos = [
   'ler', 'definir', 'somar', 'emitir', 'tingir', 'piscar', 'destruir', 'clonar', 'parar', 'salvar', 'obter', 'velocidade',
-  'hit_stop', 'interpolar', 'trocar_sprite', 'colorir', 'cobrir', 'arco_iris', 'mudar_ui', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
+  'hit_stop', 'interpolar', 'trocar_sprite', 'colorir', 'cobrir', 'arco_iris', 'mudar_ui', 'ligar', 'desligar', 'pai', 'filhos', 'filho', 'atributo', 'atributo_de', 'chamar', 'sortear',
   'dados_empurrar', 'dados_remover', 'dados_limpar', 'dados_definir', 'dados_apagar', 'dados_somar',
 ];
 const _math = [
@@ -167,6 +167,8 @@ const ajudas = <String, (String, String)>{
   'colorir': ('colorir({r, g, b}, segundos)', 'muda a cor do objeto'),
   'cobrir': ('cobrir({r, g, b}, segundos)', 'cobre o desenho inteiro com a cor'),
   'arco_iris': ('arco_iris(segundos)', 'passa por todas as cores; 0 desliga'),
+  'ligar': ('ligar("aparencia")', 'liga de novo, como estava; com um 2º texto, num elemento da interface'),
+  'desligar': ('desligar("aparencia")', 'desliga sem perder os valores; na interface: desligar("sombra", "botao")'),
   'mudar_ui': ('mudar_ui("elemento", "campo", valor, segundos)', 'muda um elemento da interface'),
   'pai': ('pai()', 'o objeto pai'),
   'filhos': ('filhos()', 'lista de filhos'),
