@@ -867,7 +867,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(on ? Icons.check_box : Icons.check_box_outline_blank, size: 17, color: letra),
             const SizedBox(width: 4),
-            Text(c.rotulo, style: TextStyle(fontSize: 12.5, color: letra)),
+            Flexible(child: Text(c.rotulo, style: TextStyle(fontSize: 12.5, color: letra))),
           ]),
         );
     }

@@ -263,7 +263,7 @@ void main() {
 
     await t.tap(find.byKey(const ValueKey('cena-nova')));
     await t.pump();
-    await t.enterText(find.byType(TextField), 'menu');
+    await t.enterText(find.byType(TextField).last, 'menu');
     await t.tap(find.text('OK'));
     await t.pump();
     await t.pump();
@@ -298,7 +298,7 @@ void main() {
     await t.tap(find.text('principal').first);
     await t.pumpAndSettle();
     await escolher(t, 'menu-cena-principal', 'Renomear');
-    await t.enterText(find.byType(TextField), 'fase-01');
+    await t.enterText(find.byType(TextField).last, 'fase-01');
     await t.tap(find.text('OK'));
     await t.pumpAndSettle();
     expect(ed.cenaAtual, 'fase-01');
