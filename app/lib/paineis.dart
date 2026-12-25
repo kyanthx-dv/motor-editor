@@ -19,9 +19,12 @@ class PainelArquivos extends StatelessWidget {
     required this.aoVerImagem,
     required this.raiz,
     required this.aoImportar,
+    this.aoNovosBlocos,
     this.daCena = const {},
     this.aoLigarNaCena,
   });
+
+  final VoidCallback? aoNovosBlocos;
 
   /// Scripts que rodam na própria cena, sem objeto.
   final Set<String> daCena;
@@ -73,7 +76,8 @@ class PainelArquivos extends StatelessWidget {
             'Scripts',
             direita: Row(mainAxisSize: MainAxisSize.min, children: [
               BotaoIcone(Icons.upload_file, dica: 'Importar script (.luau ou .rhai)', onPressed: () => aoImportar('scripts', ['luau', 'rhai'])),
-              BotaoIcone(Icons.add, key: const ValueKey('script-novo'), dica: 'Novo script', onPressed: aoNovoScript),
+              BotaoIcone(Icons.extension_outlined, key: const ValueKey('script-novo-blocos'), dica: 'Novo script em blocos', onPressed: aoNovosBlocos),
+              BotaoIcone(Icons.add, key: const ValueKey('script-novo'), dica: 'Novo script em Lua', onPressed: aoNovoScript),
             ]),
           ),
           if (scripts.isEmpty) _vazio('Nenhum script. Use +.'),

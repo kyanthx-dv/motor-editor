@@ -1,0 +1,160 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motor_editor_app/blocos.dart';
+
+Bloco b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, List<Bloco>? senao]) =>
+    {...novoBloco(t), ...campos, if (corpo != null) 'corpo': <dynamic>[...corpo], if (senao != null) 'senao': <dynamic>[...senao]};
+Bloco va(String onde, String n) => {'v': 'var', 'onde': onde, 'n': n};
+Bloco conta(Object a, String op, Object c) => {'v': 'conta', 'op': op, 'a': a, 'b': c};
+Bloco cmp(Object a, String op, Object c) => {'v': 'cmp', 'op': op, 'a': a, 'b': c};
+
+/// Um jogo que usa todos os blocos; o texto gerado roda no player nos testes do motor.
+List<Bloco> todos() => [
+      b('comecar', {}, [
+        b('nota', {'texto': 'fecha ]==] e "aspas"\nduas linhas'}),
+        b('var_mudar', {'n': va('local', 'força total'), 'v': conta(2, '+', conta(3, '*', 4))}),
+        b('var_mudar', {'n': va('objeto', 'n'), 'v': va('local', 'força total')}),
+        b('var_somar', {'n': va('objeto', 'n'), 'v': -4}),
+        b('var_mudar', {'n': va('jogo', 'pontos'), 'v': va('objeto', 'n')}),
+        b('repetir', {'n': 3}, [
+          b('var_somar', {'n': va('jogo', 'pontos'), 'v': 1}),
+          b('esperar', {'s': 0.05}),
+        ]),
+        b('repetir', {'n': 9}, [b('sair')]),
+        b('repetir_ate', {'c': cmp(va('jogo', 'pontos'), '>=', 15)}, [b('var_somar', {'n': va('jogo', 'pontos'), 'v': 1})]),
+        b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': cmp(va('jogo', 'pontos'), '==', 15), 'b': {'v': 'nao', 'a': false}}},
+            [b('usar', {'n': 'dar dano', 'v': 5})], [b('var_mudar', {'n': va('jogo', 'pontos'), 'v': -1})]),
+        b('chance', {'p': 100}, [b('var_somar', {'n': va('jogo', 'pontos'), 'v': 100})], [b('fim')]),
+        b('mudar', {'a': 'x', 'v': {'v': 'attr', 'a': 'x', 'o': {'o': 'nome', 'n': 'alvo'}}}),
+        b('somar', {'a': 'y', 'v': 10}),
+        b('somar', {'a': 'vida', 'v': -10}),
+        b('somar', {'a': 'vida', 'v': -10}),
+        b('mudar', {'a': 'y', 'o': {'o': 'nome', 'n': 'alvo'}, 'v': 33}),
+        b('somar', {'a': 'x', 'o': {'o': 'nome', 'n': 'alvo'}, 'v': 7}),
+        b('mudar', {'a': 'x', 'o': {'o': 'nome', 'n': 'não existe'}, 'v': 1}),
+        b('mudar', {'a': 'angulo', 'v': 90}),
+        b('mudar', {'a': 'opacidade', 'v': 0.5}),
+        b('aos_poucos', {'v': 2, 's': 0.05, 'c': 'elastico'}),
+        b('aos_poucos', {'v': 1, 's': 0.05, 'e': false}),
+        b('cor', {'c': '#EB5A5A', 's': 0.1}),
+        b('ligar'),
+        b('ir', {'x': 300, 'y': 120, 's': 0.05}),
+        b('angulo', {'g': 90}),
+        b('parado'),
+        b('controle'),
+        b('seguir', {'o': {'o': 'nome', 'n': 'alvo'}}),
+        b('parado'),
+        b('copia', {'n': 'alvo', 'x': {'v': 'sorteio', 'a': 1, 'b': 9}}),
+        b('lenta', {'p': 50, 's': 0.01}),
+        b('texto_ui', {'id': 'total', 'v': {'v': 'juntar', 'a': 'Total: ', 'b': va('jogo', 'pontos')}}),
+        b('som', {'n': 'moeda'}),
+        b('interface', {'n': 'loja'}),
+        b('interface', {'f': 'fechar', 'n': 'loja'}),
+        b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'fun', 'f': 'round', 'a': {'v': 'distancia', 'o': {'o': 'nome', 'n': 'alvo'}}}}),
+        b('avisar', {'n': 'pronto'}),
+        b('esperar_ate', {'c': cmp(va('jogo', 'recebi'), '==', 1)}),
+        b('destruir', {'o': {'o': 'nome', 'n': 'alvo'}}),
+        b('var_mudar', {'n': va('jogo', 'fim'), 'v': 1}),
+        b('parar'),
+        b('var_mudar', {'n': va('jogo', 'fim'), 'v': 2}),
+      ]),
+      b('definir', {'n': 'dar dano'}, [
+        b('var_somar', {'n': va('jogo', 'pontos'), 'v': {'v': 'param'}}),
+        b('esperar', {'s': 0.05}),
+      ]),
+      b('aviso', {'n': 'pronto'}, [b('var_mudar', {'n': va('jogo', 'recebi'), 'v': 1})]),
+      b('quadro', {}, [b('var_somar', {'n': va('jogo', 'passos'), 'v': 1})]),
+      b('cada', {'s': 0.5}, [b('var_somar', {'n': va('jogo', 'meios'), 'v': 1})]),
+      b('botao', {'id': 'total'}, [b('var_somar', {'n': va('jogo', 'pontos'), 'v': 1})]),
+      b('tecla', {}, [
+        b('sempre', {}, [b('sair')])
+      ]),
+      b('clicado', {}, [b('destruir')]),
+      b('tocar', {'quem': 'alvo'}, [b('destruir', {'o': {'o': 'outro'}})]),
+    ];
+
+void main() {
+  test('todos os blocos geram Lua sem problemas', () {
+    final g = gerarLua(todos());
+    expect(g.problemas.values.toList(), isEmpty);
+    // Para conferir no player de verdade: BLOCOS_SAIDA=arquivo flutter test ...
+    final saida = Platform.environment['BLOCOS_SAIDA'];
+    if (saida != null) File(saida).writeAsStringSync(gravarBlocos(todos()));
+    final usadosAqui = <String>{};
+    void ver(List<dynamic> l) {
+      for (final x in l) {
+        usadosAqui.add('${x['t']}');
+        ver(x['corpo'] as List? ?? const []);
+        ver(x['senao'] as List? ?? const []);
+      }
+    }
+
+    ver(todos());
+    expect(definicoes.keys.toSet().difference(usadosAqui), isEmpty);
+  });
+
+  test('conta dentro de conta leva parênteses e local ganha nome que o Lua aceita', () {
+    final t = gerarLua([
+      b('comecar', {}, [b('var_mudar', {'n': va('local', 'força total'), 'v': conta(2, '*', conta(3, '+', -4))})])
+    ]).texto;
+    expect(t, contains('local forca_total = 0'));
+    expect(t, contains('forca_total = 2 * (3 + (-4))'));
+  });
+
+  test('guarda e lê igual, mesmo com o fim do comentário dentro de um texto', () {
+    final l = todos();
+    final t = gravarBlocos(l);
+    expect(ehDeBlocos(t), isTrue);
+    expect(lerBlocos(t).toString(), l.toString());
+    expect(ehDeBlocos(soLua(l)), isFalse);
+    expect(gravarBlocos(lerBlocos(t)!), t);
+  });
+
+  test('arquivo estragado ou de outro tipo não vira blocos', () {
+    expect(lerBlocos('function a_cada_passo(e, dt)\nend\n'), isNull);
+    expect(lerBlocos('--[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"nada"}]}]==]'), isNull);
+    expect(lerBlocos('--[==[VEYRA_BLOCOS {"versao":1,'), isNull);
+    expect(lerBlocos('--[==[VEYRA_BLOCOS {"versao":1,"blocos":[{"t":"esperar","s":1}]}]==]'), isNull);
+  });
+
+  test('o que falta ou não cabe é apontado no bloco e não quebra o Lua', () {
+    String? erro(Bloco evento, Bloco dentro) {
+      final x = {...evento, 'corpo': <dynamic>[dentro]};
+      return gerarLua([x]).problemas[dentro];
+    }
+
+    expect(erro(b('quadro'), b('esperar')), contains('não pode esperar'));
+    expect(erro(b('comecar'), b('sair')), contains('repetição'));
+    expect(erro(b('comecar'), b('var_mudar')), contains('variável'));
+    expect(erro(b('comecar'), b('destruir', {'o': {'o': 'outro'}})), contains('encostar'));
+    expect(erro(b('comecar'), b('usar')), contains('não existe'));
+    // botão sem nome: o evento fica de fora, senão o jogo nem abriria
+    final g = gerarLua([b('botao', {}, [b('parado')])]);
+    expect(g.texto, isNot(contains('quando')));
+    expect(g.problemas, isNotEmpty);
+  });
+
+  test('meu bloco usado em "O tempo todo" não pode esperar', () {
+    final espera = b('esperar');
+    final g = gerarLua([
+      b('definir', {'n': 'a'}, [espera]),
+      b('definir', {'n': 'b'}, [b('usar', {'n': 'a'})]),
+      b('quadro', {}, [b('usar', {'n': 'b'})]),
+    ]);
+    expect(g.problemas[espera], isNotNull);
+  });
+
+  test('mover: muda de lugar, entra em outro e recusa entrar em si mesmo', () {
+    final x = b('esperar'), y = b('parado'), se = b('se', {}, []);
+    final ev = b('comecar', {}, [x, y, se]);
+    final raiz = <dynamic>[ev];
+    final l = ev['corpo'] as List;
+    expect(mover(raiz, x, l, 2), isTrue);
+    expect([for (final i in l) i['t']], ['parado', 'esperar', 'se']);
+    expect(mover(raiz, x, se['corpo'] as List, 0), isTrue);
+    expect([for (final i in l) i['t']], ['parado', 'se']);
+    expect(mover(raiz, se, se['corpo'] as List, 0), isFalse);
+    expect(l.length, 2);
+  });
+}

@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: dce3c600ff25b6ce926b5b70fd0d49d3ae909cc1
+  MOTOR_RUNTIME_REF: 724747fb2c1b222e5564d9c20704ff390b010be9
 
 jobs:
   editor-core:

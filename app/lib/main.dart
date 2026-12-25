@@ -14,9 +14,11 @@ import 'package:flutter/services.dart';
 
 import 'aparencia.dart';
 import 'avancado.dart';
+import 'blocos.dart' show gravarBlocos, novoBloco;
 import 'campos.dart';
 import 'codigo.dart';
 import 'contorno.dart';
+import 'editor_blocos.dart';
 import 'editor_ui.dart';
 import 'erros_jogo.dart';
 import 'ffi.dart';
@@ -1644,18 +1646,32 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     _tentar(() => ed.definirEstado('scripts', novo.isEmpty ? '' : jsonEncode([for (final s in novo) 'scripts/$s'])));
   }
 
-  Future<void> _novoScript() async {
+  /// O que os blocos oferecem em cada campo, tirado da cena aberta.
+  List<String> _nomesParaBlocos(String fonte) {
+    if (fonte == 'objeto') return [...nomes];
+    try {
+      final estado = _objetoJson(ed.estadoJson());
+      if (fonte == 'botao') return [...ModeloUi(estado).ids];
+      final m = estado[const {'variavel': 'vars', 'interface': 'interfaces', 'som': 'sons'}[fonte]];
+      return m is Map ? [for (final k in m.keys) '$k'] : const [];
+    } on ErroEditor {
+      return const [];
+    }
+  }
+
+  Future<void> _novoScript({bool blocos = false}) async {
     if (previa) return;
     var nome = await showDialog<String>(
       context: context,
-      builder: (_) => const DialogoNomeArquivo(titulo: 'Novo script', dica: 'nave', sufixo: '.luau', aceitos: ['.rhai']),
+      builder: (_) => DialogoNomeArquivo(
+          titulo: blocos ? 'Novo script em blocos' : 'Novo script', dica: 'nave', sufixo: '.luau', aceitos: blocos ? const [] : const ['.rhai']),
     );
     if (nome == null || !mounted) return;
     // O player diferencia maiúsculas na extensão.
     final ponto = nome.lastIndexOf('.');
     nome = nome.substring(0, ponto) + nome.substring(ponto).toLowerCase();
     try {
-      ed.criarScript(nome, ehLua(nome) ? modeloScript : modeloScriptRhai);
+      ed.criarScript(nome, blocos ? gravarBlocos([novoBloco('comecar')]) : (ehLua(nome) ? modeloScript : modeloScriptRhai));
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
       return;
@@ -3423,7 +3439,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             item('cena-aba-$n', Icons.movie_filter_outlined, n, aba == null && n == ed.cenaAtual, () => _irParaCena(n),
                 aoFechar: cenasAbertas.length > 1 ? () => _fecharCena(n) : null),
           for (final a in abertos)
-            item('aba-${a.nome}', Icons.code, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
+            item('aba-${a.nome}', a.blocos == null ? Icons.code : Icons.extension_outlined, a.alterado ? '${a.nome} ●' : a.nome, aba == a.nome,
                 () => setState(() => aba = a.nome), aoFechar: () => _fecharAba(a)),
         ]),
       ),
@@ -3442,6 +3458,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           Expanded(
             child: script == null
                 ? _viewport()
+                : script.blocos != null
+                    ? EditorBlocos(
+                        key: ValueKey('blocos-abertos-${script.nome}'),
+                        script: script,
+                        aoSalvar: () => _gravarScript(script),
+                        aoMudar: () => setState(() {}),
+                        aoVirarLua: () => setState(() {}),
+                        nomes: _nomesParaBlocos,
+                        aoCriarVariavel: _garantirVariavel,
+                      )
                 : EditorScript(
                     key: ValueKey('script-aberto-${script.nome}'),
                     script: script,
@@ -3511,6 +3537,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       imagens: _listaImagens(),
       scriptAberto: aba,
       aoNovoScript: _novoScript,
+      aoNovosBlocos: () => _novoScript(blocos: true),
       aoAbrirScript: _abrirScript,
       raiz: ed.projetoTexto(1),
       aoVerImagem: _verImagem,

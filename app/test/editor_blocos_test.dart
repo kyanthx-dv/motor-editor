@@ -1,0 +1,198 @@
+import 'dart:ui' show PointerDeviceKind;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:motor_editor_app/blocos.dart';
+import 'package:motor_editor_app/codigo.dart';
+import 'package:motor_editor_app/editor_blocos.dart';
+import 'package:motor_editor_app/tema.dart';
+
+void main() {
+  late ScriptAberto script;
+  late List<String> criadas;
+  var virouLua = false;
+
+  Future<void> abrir(WidgetTester t, List<Bloco> blocos, {Size tela = const Size(1280, 760)}) async {
+    t.view.physicalSize = tela;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    script = ScriptAberto('a.luau', gravarBlocos(blocos));
+    criadas = [];
+    virouLua = false;
+    await t.pumpWidget(MaterialApp(
+      theme: temaEditor(),
+      home: Scaffold(
+        body: EditorBlocos(
+          script: script,
+          aoMudar: () {},
+          aoSalvar: () {},
+          aoVirarLua: () => virouLua = true,
+          nomes: (f) => const {'variavel': ['pontos'], 'objeto': ['moeda'], 'botao': ['atacar']}[f] ?? const [],
+          aoCriarVariavel: criadas.add,
+        ),
+      ),
+    ));
+    await t.pump();
+  }
+
+  Finder k(String s) => find.byKey(ValueKey(s));
+  Future<void> tocar(WidgetTester t, String chave) async {
+    await t.ensureVisible(k(chave));
+    await t.tap(k(chave));
+    await t.pumpAndSettle();
+  }
+
+  List<dynamic> corpo([int i = 0]) => script.blocos![i]['corpo'] as List;
+  List<String> tipos(List<dynamic> l) => [for (final b in l) '${b['t']}'];
+  String lua() => script.controle.text;
+
+  Future<void> arrastar(WidgetTester t, String de, Finder ate, {double dy = 0}) async {
+    final g = await t.startGesture(t.getTopLeft(k(de)) + const Offset(5, 6), kind: PointerDeviceKind.mouse);
+    await t.pump();
+    await g.moveBy(const Offset(12, 0));
+    await t.pump();
+    final r = t.getRect(ate);
+    final alvo = Offset(r.left + 20, r.center.dy + dy);
+    await g.moveTo(alvo - const Offset(2, 0));
+    await t.pump();
+    await g.moveTo(alvo);
+    await t.pump();
+    await g.up();
+    await t.pumpAndSettle();
+  }
+
+  testWidgets('clicar na paleta junta blocos e o Lua acompanha', (t) async {
+    await abrir(t, [novoBloco('comecar')]);
+    await tocar(t, 'cat-tempo');
+    await tocar(t, 'paleta-esperar');
+    await tocar(t, 'cat-mover');
+    await tocar(t, 'paleta-parado');
+    expect(tipos(corpo()), ['esperar', 'parado']);
+    expect(lua(), contains('esperar(1)'));
+    expect(script.alterado, isTrue);
+    await tocar(t, 'blocos-desfazer');
+    expect(tipos(corpo()), ['esperar']);
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyY);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(tipos(corpo()), ['esperar', 'parado']);
+  });
+
+  testWidgets('arrastar: da paleta para o lugar, reordenar, entrar no "se" e apagar na paleta', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('parado'), novoBloco('se'), novoBloco('fim')]},
+    ]);
+    await tocar(t, 'cat-tempo');
+    // metade de cima do primeiro: entra antes dele
+    await arrastar(t, 'paleta-esperar', k('b0.corpo.0'), dy: -8);
+    expect(tipos(corpo()), ['esperar', 'parado', 'se', 'fim']);
+    // metade de baixo do último: vai para o fim
+    await arrastar(t, 'b0.corpo.0', k('b0.corpo.3'), dy: 8);
+    expect(tipos(corpo()), ['parado', 'se', 'fim', 'esperar']);
+    // para dentro do "se" vazio
+    await arrastar(t, 'b0.corpo.0', k('vazio-b0.corpo.1.corpo'));
+    expect(tipos(corpo()), ['se', 'fim', 'esperar']);
+    expect(tipos(corpo()[0]['corpo'] as List), ['parado']);
+    // o "se" não entra nele mesmo
+    await arrastar(t, 'b0.corpo.0', k('b0.corpo.0.corpo.0'));
+    expect(tipos(corpo()), ['se', 'fim', 'esperar']);
+    // soltar na paleta apaga
+    await arrastar(t, 'b0.corpo.1', k('busca-bloco'), dy: 200);
+    expect(tipos(corpo()), ['se', 'esperar']);
+  });
+
+  testWidgets('número, conta dentro de conta e tirar a conta', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('esperar')]},
+    ]);
+    await tocar(t, 'b0.corpo.0.s');
+    await t.enterText(k('campo-bloco'), '2,5');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect(lua(), contains('esperar(2.5)'));
+    await tocar(t, 'b0.corpo.0.s');
+    await t.ensureVisible(k('item-conta-+'));
+    await tocar(t, 'item-conta-+');
+    expect(lua(), contains('esperar(2.5 + 1)'));
+    await tocar(t, 'b0.corpo.0.s.b');
+    await tocar(t, 'item-conta-*');
+    expect(lua(), contains('esperar(2.5 + (1 * 1))'));
+    // trocar o sinal de dentro
+    await tocar(t, 'b0.corpo.0.s.b.op');
+    await tocar(t, 'item-op--');
+    expect(lua(), contains('esperar(2.5 + (1 - 1))'));
+    // cada nível tem o seu tom
+    Color? cor(String c) => ((t.widget<Container>(find.descendant(of: k(c), matching: find.byType(Container)).first)).decoration as BoxDecoration).color;
+    expect(cor('b0.corpo.0.s'), isNot(cor('b0.corpo.0.s.b')));
+    expect(cor('b0.corpo.0.s'), cor('b0.corpo.0.s.b.a'));
+  });
+
+  testWidgets('variável nova, senão e aviso do que falta', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('var_somar'), novoBloco('chance')]},
+    ]);
+    expect(k('blocos-problemas'), findsOneWidget);
+    await tocar(t, 'b0.corpo.0.n');
+    await tocar(t, 'item-nova-variavel');
+    await t.enterText(k('nome-variavel'), 'madeira');
+    await tocar(t, 'criar-variavel');
+    expect(criadas, ['madeira']);
+    expect(lua(), contains('jogo.madeira = jogo.madeira + 1'));
+    expect(k('blocos-problemas'), findsNothing);
+    await tocar(t, 'por-senao-b0.corpo.1');
+    expect(lua(), contains('else'));
+    await tocar(t, 'tirar-senao-b0.corpo.1');
+    expect(lua(), isNot(contains('else')));
+  });
+
+  testWidgets('teclado: duplicar e apagar o escolhido', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('parado')]},
+    ]);
+    await t.tapAt(t.getTopLeft(k('b0.corpo.0')) + const Offset(4, 5));
+    await t.pumpAndSettle();
+    await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await t.sendKeyEvent(LogicalKeyboardKey.keyD);
+    await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await t.pump();
+    expect(corpo().length, 2);
+    await t.sendKeyEvent(LogicalKeyboardKey.delete);
+    await t.pump();
+    expect(corpo().length, 1);
+  });
+
+  testWidgets('ver e exportar para Lua', (t) async {
+    await abrir(t, [
+      {...novoBloco('comecar'), 'corpo': <dynamic>[novoBloco('esperar')]},
+    ]);
+    await tocar(t, 'blocos-menu');
+    await t.tap(find.text('Ver em Lua'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('esperar(1)', findRichText: true), findsWidgets);
+    await t.tapAt(const Offset(5, 5));
+    await t.pumpAndSettle();
+    await tocar(t, 'blocos-menu');
+    await t.tap(find.text('Exportar para Lua…'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Exportar'));
+    await t.pumpAndSettle();
+    expect(virouLua, isTrue);
+    expect(script.blocos, isNull);
+    expect(ehDeBlocos(lua()), isFalse);
+  });
+
+  testWidgets('todas as categorias cabem numa janela pequena', (t) async {
+    await abrir(t, [novoBloco('comecar')], tela: const Size(720, 520));
+    for (final c in categorias.keys) {
+      await tocar(t, 'cat-$c');
+      expect(t.takeException(), isNull, reason: c);
+    }
+    for (final e in definicoes.entries.where((e) => !e.value.evento)) {
+      script.blocos!.first['corpo'] = <dynamic>[...corpo(), novoBloco(e.key)];
+    }
+    await tocar(t, 'cat-tempo');
+    expect(t.takeException(), isNull);
+  });
+}
