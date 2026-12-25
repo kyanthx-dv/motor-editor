@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 8aea1742e2cc5cc0edafc8318db4dba2abb01f8d
+  MOTOR_RUNTIME_REF: 58f7784831d4aeeb24b9e1aea638b8a3cd1edcb9
 
 jobs:
   editor-core:
@@ -170,7 +170,7 @@ jobs:
           EDITOR_EXPORT_DIR="$GITHUB_WORKSPACE/exportado" cargo test --manifest-path crates/editor-ffi/Cargo.toml
       - name: As imagens prontas do editor são as do player
         shell: bash
-        run: for f in app/motor/*.png; do cmp "$f" "motor-runtime/examples/player_nativo/src/recursos/$(basename "$f")"; done
+        run: for f in app/motor/*.png app/fonts/*.ttf; do cmp "$f" "motor-runtime/examples/player_nativo/src/recursos/$(basename "$f")"; done
       - name: Compilar player.exe (SDL2 embutido)
         shell: bash
         env:

@@ -165,5 +165,70 @@ void main() {
       ]);
       await fim(t);
     });
+
+    testWidgets('+ e − mudam o zoom do modo UI, não o do mapa', (t) async {
+      await abrir(t);
+      final antes = pintor(t).vp.zoom;
+      await t.tap(find.text('+').last);
+      await t.pumpAndSettle();
+      expect(pintor(t).vp.zoom, closeTo(antes * 1.25, 1e-6));
+      expect(find.text('${(pintor(t).vp.zoom * 100).round()}%'), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('enquadrar')));
+      await t.pumpAndSettle();
+      expect(pintor(t).vp.zoom, closeTo(antes, 1e-6));
+      await fim(t);
+    });
+
+    testWidgets('texto filho do botão, negrito, cadeado e atalhos', (t) async {
+      await abrir(t);
+      await criar(t, 'botao');
+      expect(elementos()[0]['filhos'][0]['texto'], 'Botão');
+      await t.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await t.sendKeyEvent(LogicalKeyboardKey.keyB);
+      await t.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await t.pumpAndSettle();
+      expect(elementos()[0]['filhos'][0]['fonte'], 'motor/padrao-normal.ttf');
+      await t.sendKeyEvent(LogicalKeyboardKey.enter);
+      await t.pumpAndSettle();
+      expect(pintor(t).sel, [0, 0]);
+      await t.sendKeyEvent(LogicalKeyboardKey.escape);
+      await t.pumpAndSettle();
+      expect(pintor(t).sel, [0]);
+
+      await t.tap(find.byKey(const ValueKey('ui-cadeado-botao')));
+      await t.pumpAndSettle();
+      expect(estado()['editor'], {
+        'travados_ui': ['botao']
+      });
+      await t.tapAt(centro(t, 0));
+      await t.pumpAndSettle();
+      expect(pintor(t).sel, isNull);
+      await t.tap(find.byKey(const ValueKey('ui-el-botao')));
+      await t.pumpAndSettle();
+      expect(pintor(t).sel, [0], reason: 'pela lista continua a dar');
+      await fim(t);
+    });
+
+    testWidgets('cadeado no mapa', (t) async {
+      t.view.physicalSize = const Size(1366, 768);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      ed = EditorNativo.abrirBiblioteca(caminho: lib);
+      final pai = ed.criar(300, 200), filho = ed.criar(330, 200);
+      ed.definirPai(filho, pai);
+      await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+      await t.pumpAndSettle();
+      expect(find.byKey(ValueKey('cadeado-$filho')), findsNothing, reason: 'só quem tem filhos');
+      await t.tap(find.byKey(ValueKey('cadeado-$pai')));
+      await t.pumpAndSettle();
+      expect(estado()['editor'], {
+        'travados': [pai]
+      });
+      expect(find.byIcon(Icons.lock), findsOneWidget);
+      await t.tap(find.byKey(ValueKey('cadeado-$pai')));
+      await t.pumpAndSettle();
+      expect(estado().containsKey('editor'), isFalse);
+      await fim(t);
+    });
   }, skip: lib == null ? 'precisa de EDITOR_FFI_LIB' : false);
 }

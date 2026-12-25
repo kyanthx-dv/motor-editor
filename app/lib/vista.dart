@@ -9,6 +9,10 @@ const double zoomMax = 16.0;
 class VistaViewport {
   VistaViewport({this.zoom = 1, this.pan = Offset.zero});
 
+  /// Tamanho da área onde se vê o mundo e como enquadrar nela (o modo UI diz os dois).
+  Size caixa = Size.zero;
+  VoidCallback? aoEnquadrar;
+
   /// Pixels de tela por unidade do mundo.
   double zoom;
 

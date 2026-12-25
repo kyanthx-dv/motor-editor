@@ -33,6 +33,7 @@ void main() {
       ]);
       await _fonte('MaterialIcons', ['$raiz/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
       await _fonte('VeyraTexto', ['fonts/LiberationSans-Bold.ttf']);
+      await _fonte('VeyraTextoNormal', ['fonts/LiberationSans-Regular.ttf']);
       await _fonte('Consolas', ['$sistema/dejavu/DejaVuSansMono.ttf', '$sistema/dejavu/DejaVuSansMono-Bold.ttf']);
     });
 

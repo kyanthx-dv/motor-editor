@@ -210,12 +210,8 @@ class FormAparencia extends StatelessWidget {
                   largura: 40)),
         ]),
         Row(children: [
-          Expanded(
-            child: Tooltip(
-              message: 'Segundos para passar por todas as cores. 0 = desligado',
-              child: _num('arco_iris', 'Arco-íris (s)', arco, 0, 600, (v) => redondo(v), inteiro: false),
-            ),
-          ),
+          // O arco-íris é coisa de script (e:arco_iris(3)); aqui só aparece se a cena já o traz, para dar para desligar.
+          Expanded(child: arco > 0 ? _num('arco_iris', 'Arco-íris (s)', arco, 0, 600, (v) => redondo(v), inteiro: false) : const SizedBox()),
           BotaoIcone(Icons.code, key: const ValueKey('ap-codigo'), dica: 'Ver código', onPressed: habilitado ? verCodigo : null),
         ]),
       ]),

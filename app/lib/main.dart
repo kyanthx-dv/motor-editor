@@ -445,6 +445,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// pelo mesmo `editor-core`, agrupadas numa única entrada de histórico.
   final Set<int> extras = {};
   bool _marquee = false;
+
+  /// Objetos com cadeado: o clique no mapa passa por eles e pelos filhos (fica em `estado.editor`, que o player ignora).
+  final Set<int> travados = {};
   Offset _caixaIni = Offset.zero;
   Rect? caixaSel;
   Offset _ancora = Offset.zero;
@@ -709,10 +712,48 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }, nomesTambem: nomesTambem);
   }
 
+  bool _trancado(int id) {
+    if (travados.isEmpty) return false;
+    for (var x = id; x != 0; x = ed.pai(x)) {
+      if (travados.contains(x)) return true;
+    }
+    return false;
+  }
+
+  /// O objeto do mapa sob o ponto, sem os que têm cadeado.
+  int? _escolher(Offset p) {
+    final id = ed.escolher(p.dx, p.dy);
+    final q = quadro;
+    if (id == null || !_trancado(id) || q == null) return id;
+    for (var i = q.n - 1; i >= 0; i--) {
+      if (Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(q.id(i))) return q.id(i);
+    }
+    return null;
+  }
+
+  void _lerCadeados() {
+    travados.clear();
+    if (previa) return;
+    final e = _objetoJson(ed.estadoJson())['editor'];
+    final l = e is Map ? e['travados'] : null;
+    if (l is List) travados.addAll(l.whereType<int>());
+  }
+
+  void _alternarCadeado(int id) {
+    final vivos = {for (var i = 0; i < (quadro?.n ?? 0); i++) quadro!.id(i)};
+    final novos = {...travados}..retainAll(vivos);
+    if (!novos.remove(id)) novos.add(id);
+    final e = _objetoJson(ed.estadoJson())['editor'];
+    final m = e is Map ? Json.from(e) : <String, dynamic>{};
+    novos.isEmpty ? m.remove('travados') : m['travados'] = novos.toList();
+    _tentar(() => ed.definirEstado('editor', m.isEmpty ? '' : jsonEncode(m)), nomesTambem: true);
+  }
+
   void _selecionarTudo() {
     final q = quadro;
     if (previa || q == null || q.n == 0) return;
-    final ids = [for (var i = 0; i < q.n; i++) q.id(i)];
+    final ids = [for (var i = 0; i < q.n; i++) if (!_trancado(q.id(i))) q.id(i)];
+    if (ids.isEmpty) return;
     sel = ids.last;
     extras
       ..clear()
@@ -723,6 +764,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   void _lerSprites() {
     // Arrastando, só as posições mudam: não vale reler o desenho de centenas de objetos a cada movimento.
     if (_arrastando) return;
+    _lerCadeados();
     sprites.clear();
     mapas.clear();
     decor.clear();
@@ -1390,6 +1432,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       desfazer: ed.podeDesfazer ? _desfazer : null,
       refazer: ed.podeRefazer ? _refazer : null,
       salvar: _salvar,
+      aoMudarVista: () {
+        if (mounted) setState(() {});
+      },
       larguraEsquerda: arr.esquerda,
       larguraDireita: arr.direita,
     );
@@ -2153,7 +2198,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final mundo = _mundo(local);
     int? id;
     try {
-      id = ed.escolher(mundo.dx, mundo.dy);
+      id = _escolher(mundo);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
@@ -2359,7 +2404,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if ((e.buttons & kPrimaryButton) != 0 && !previa) {
       final p = _mundo(e.localPosition);
       try {
-        final id = ed.escolher(p.dx, p.dy);
+        final id = _escolher(p);
         if (_mod) {
           // Ctrl/Shift+clique alterna a seleção; no vazio, não perde a seleção atual
           if (id != null) {
@@ -2435,7 +2480,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       if (c != null && q != null && (c.width > 2 || c.height > 2)) {
         final ids = <int>[
           for (var i = 0; i < q.n; i++)
-            if (c.overlaps(Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)))) q.id(i)
+            if (c.overlaps(Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i))) && !_trancado(q.id(i))) q.id(i)
         ];
         extras.clear();
         sel = ids.isEmpty ? null : ids.last;
@@ -2471,7 +2516,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
-  void _zoomBotao(double fator) => _zoomSuave(Offset(_caixa.width / 2, _caixa.height / 2), fator);
+  /// Os botões + e − mexem na tela que está aberta: o mapa ou o modo UI.
+  void _zoomBotao(double fator) {
+    if (_naUi) {
+      setState(() => vpUi.zoomEm(vpUi.caixa.center(Offset.zero), fator));
+    } else {
+      _zoomSuave(Offset(_caixa.width / 2, _caixa.height / 2), fator);
+    }
+  }
+
+  bool get _naUi => modoUI && !previa;
 
   // ---------- interface ----------
 
@@ -2888,6 +2942,22 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ),
         if (filhosDiretos > 0 && recolhidos.contains(id))
           Text('+$filhosDiretos', style: mono(10, Cores.fraco)),
+        if (!previa && (filhosDiretos > 0 || travados.contains(id)))
+          Tooltip(
+            message: travados.contains(id)
+                ? 'Trancado: só se escolhe por esta lista'
+                : 'Trancar: o clique no mapa passa por ele e pelos filhos',
+            child: GestureDetector(
+              key: ValueKey('cadeado-$id'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _alternarCadeado(id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Icon(travados.contains(id) ? Icons.lock : Icons.lock_open,
+                    size: 14, color: travados.contains(id) ? Cores.acento : Cores.fraco),
+              ),
+            ),
+          ),
       ]),
     );
     final alvo = DragTarget<int>(
@@ -3382,10 +3452,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           GestureDetector(
             key: const ValueKey('enquadrar'),
             behavior: HitTestBehavior.opaque,
-            onTap: _enquadrar,
+            onTap: () => _naUi ? vpUi.aoEnquadrar?.call() : _enquadrar(),
             child: SizedBox(
               width: 46,
-              child: Text('${(vp.zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
+              child: Text('${((_naUi ? vpUi : vp).zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
             ),
           ),
           Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),

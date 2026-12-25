@@ -13,7 +13,13 @@ import 'vista.dart';
 const familiaPadrao = 'VeyraTexto';
 
 /// Família com que uma fonte do projeto é registrada no editor.
-String familiaDe(String arquivo) => arquivo == fontePadrao ? familiaPadrao : 'ui:$arquivo';
+String familiaDe(String arquivo) => switch (estiloDaLetra(arquivo)) {
+      (true, false) => familiaPadrao,
+      (false, false) => '${familiaPadrao}Normal',
+      (false, true) => '${familiaPadrao}Italico',
+      (true, true) => '${familiaPadrao}NegritoItalico',
+      null => 'ui:$arquivo',
+    };
 
 Color corDe(Object? c, [Color padrao = Colors.white]) => c is List && c.length == 3 && c.every((v) => v is num)
     ? Color.fromARGB(255, (c[0] as num).round().clamp(0, 255), (c[1] as num).round().clamp(0, 255), (c[2] as num).round().clamp(0, 255))
@@ -58,13 +64,24 @@ class DesenhoUi {
     if (r.width <= 0 || r.height <= 0) return;
     final raio = numero(est['raio']);
     final s = est['sombra'];
-    if (s is Json) {
-      canvas.drawRRect(
-        _forma(r.shift(Offset(numero(s['x']), numero(s['y'], 4))), raio),
-        Paint()..color = corDe(s['cor'], Colors.black).withValues(alpha: opac * numero(s['alfa'], 0.5)),
-      );
-    }
     final im = est['imagem'];
+    if (s is Json) {
+      final onde = r.shift(Offset(numero(s['x']), numero(s['y'], 4)));
+      final cor = corDe(s['cor'], Colors.black);
+      for (final (d, alfa) in camadasDaSombra(numero(s['suave']), opac * numero(s['alfa'], 0.5))) {
+        final q = onde.inflate(d);
+        if (q.width < 1 || q.height < 1) continue;
+        if (im is Json) {
+          // a sombra de uma imagem é a silhueta dela
+          if (imagens[im['arquivo']] == null) continue;
+          final f = im['fatias'];
+          final maior = f is num ? f.toDouble() : (f is List ? f.fold<double>(0, (m, v) => math.max(m, numero(v))) : 0.0);
+          _imagem({...im, 'alfa': 1, if (maior > 0) 'canto': math.max(1, numero(im['canto'], maior) + d).round()}, q, alfa, silhueta: cor);
+        } else {
+          canvas.drawRRect(_forma(q, math.max(0, raio + d)), Paint()..color = cor.withValues(alpha: alfa));
+        }
+      }
+    }
     if (im is Json) {
       _imagem(im, r, opac);
       return;
@@ -101,7 +118,7 @@ class DesenhoUi {
     }
   }
 
-  void _imagem(Json im, Rect r, double opac) {
+  void _imagem(Json im, Rect r, double opac, {Color? silhueta}) {
     final img = imagens[im['arquivo']];
     if (img == null) {
       // ainda lendo ou não existe: um X no lugar
@@ -119,7 +136,11 @@ class DesenhoUi {
       ..filterQuality = imagemPronta(im['arquivo']) ? FilterQuality.medium : FilterQuality.none
       ..isAntiAlias = false
       ..color = Colors.white.withValues(alpha: (opac * numero(im['alfa'], 1)).clamp(0, 1).toDouble());
-    if (im['cor'] != null) p.colorFilter = ColorFilter.mode(corDe(im['cor']), BlendMode.modulate);
+    if (silhueta != null) {
+      p.colorFilter = ColorFilter.mode(silhueta, BlendMode.srcIn);
+    } else if (im['cor'] != null) {
+      p.colorFilter = ColorFilter.mode(corDe(im['cor']), BlendMode.modulate);
+    }
     final iw = img.width.toDouble(), ih = img.height.toDouble();
     final f = im['fatias'];
     final l = f is num ? [f, f, f, f] : (f is List && f.length == 4 ? f : null);

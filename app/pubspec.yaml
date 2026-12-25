@@ -26,3 +26,12 @@ flutter:
     - family: VeyraTexto
       fonts:
         - asset: fonts/LiberationSans-Bold.ttf
+    - family: VeyraTextoNormal
+      fonts:
+        - asset: fonts/LiberationSans-Regular.ttf
+    - family: VeyraTextoItalico
+      fonts:
+        - asset: fonts/LiberationSans-Italic.ttf
+    - family: VeyraTextoNegritoItalico
+      fonts:
+        - asset: fonts/LiberationSans-BoldItalic.ttf
