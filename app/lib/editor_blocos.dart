@@ -13,7 +13,12 @@ import 'nivel.dart';
 import 'tema.dart';
 import 'tema_blocos.dart';
 
-const _teclas = ['espaco', 'enter', 'esquerda', 'direita', 'cima', 'baixo', 'W', 'A', 'S', 'D', 'E', 'F', 'Q', '1', '2', '3'];
+final _teclas = [
+  'espaco', 'enter', 'esquerda', 'direita', 'cima', 'baixo', 'W', 'A', 'S', 'D', //
+  for (final l in 'BCEFGHIJKLMNOPQRTUVXYZ'.split('')) l,
+  for (var n = 0; n <= 9; n++) '$n',
+  'shift', 'ctrl', 'tab',
+];
 
 String numeroCurto(num n) => numeroLua(n).replaceFirst('.', ',');
 
