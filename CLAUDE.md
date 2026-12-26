@@ -33,6 +33,9 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 ## Regras de desenho
 
+- Tema padrão: `cinza` (neutro); os outros continuam à escolha. A paleta da Veyra e o mascote são da plataforma, não do editor.
+- Texto da interface: `letra`/`letraCampo`. `mono` só para código. Títulos com maiúscula só no início. A cor de destaque fica para a ação principal e o que está selecionado.
+- Inspetor: nome do campo com 88 de largura; dois números juntos com `DuplaCampos`.
 - O inspetor só configura. Ações de toque ficam nos scripts. Lua fica no menu ⋯ dos blocos.
 - Ideias de outras engines, sem copiar. Mudança grande de desenho: prévia ao usuário antes.
 - O Dev nunca é obrigado a usar Jogador nem iluminação.
@@ -41,9 +44,8 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 - Fechar uma `TelaEditor` libera a biblioteca Rust: usar o mesmo `EditorNativo` depois derruba o teste.
 - Os testes partem do modo completo (`test/flutter_test_config.dart`).
-- `TituloPainel` escreve em maiúsculas: `find.text` procura assim.
 - O clippy do CI é mais novo que o local. No motor, formate o workspace inteiro (`cargo fmt --all`).
 
 ## Próximo
 
-Interface com aspeto profissional (pedido do usuário: pesquisar na internet e mostrar uma prévia antes); arma na mão que gira com a mira; velocidade por objeto; ícone no `.exe` exportado. Depois: APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.
+Arma na mão que gira com a mira; velocidade por objeto; ícone no `.exe` exportado. Depois: APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.

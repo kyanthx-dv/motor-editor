@@ -138,7 +138,10 @@ void main() {
     await t.pumpAndSettle();
     for (final p in paletas.skip(1)) {
       trocarTema(p);
-      await t.pump();
+      // O tema e, depois dele, a cor dos textos mudam em animações seguidas.
+      for (var i = 0; i < 4; i++) {
+        await t.pump(const Duration(milliseconds: 300));
+      }
       await foto('6-tema-${p.id}');
     }
     trocarTema(paletas.first);
