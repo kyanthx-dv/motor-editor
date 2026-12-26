@@ -153,7 +153,7 @@ class FormAparencia extends StatelessWidget {
               child: Container(
                 height: 26,
                 padding: const EdgeInsets.only(left: 8, right: 4),
-                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
                 child: Row(children: [
                   Expanded(
                     child: Text(opcoes.where((o) => o.$1 == atual).firstOrNull?.$2 ?? atual,

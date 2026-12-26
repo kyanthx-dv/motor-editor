@@ -138,6 +138,7 @@ void main() {
     await t.pumpAndSettle();
     for (final p in paletas.skip(1)) {
       trocarTema(p);
+      await t.pump();
       await foto('6-tema-${p.id}');
     }
     trocarTema(paletas.first);

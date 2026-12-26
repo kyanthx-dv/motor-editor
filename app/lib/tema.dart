@@ -246,6 +246,27 @@ InputDecoration _decoracao() => InputDecoration(
 
 InputDecoration decoracaoCampo() => _decoracao();
 
+/// Dois campos com um nome só: posição x e y, largura e altura.
+class DuplaCampos extends StatelessWidget {
+  const DuplaCampos(this.nome, this.a, this.b, {super.key});
+  static const larguraRotulo = 88.0;
+  final String nome;
+  final Widget a, b;
+  @override
+  Widget build(BuildContext context) => Row(children: [
+        SizedBox(
+          width: larguraRotulo,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 5),
+            child: Text(nome, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+          ),
+        ),
+        Expanded(child: a),
+        const SizedBox(width: 8),
+        Expanded(child: b),
+      ]);
+}
+
 /// Campo numérico: aplica ao sair do campo ou com Enter; valor inválido volta ao anterior.
 class CampoNum extends StatefulWidget {
   const CampoNum({

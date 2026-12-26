@@ -49,7 +49,7 @@ class CampoCor extends StatelessWidget {
               child: Container(
                 height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 6),
-                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
                 child: Row(children: [
                   Container(
                     width: 26,

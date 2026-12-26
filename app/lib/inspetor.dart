@@ -37,6 +37,7 @@ String textosDe(Widget w) => switch (w) {
       CampoNum() => w.rotulo,
       CampoTexto() => w.rotulo,
       CampoCor() => w.rotulo,
+      DuplaCampos() => '${w.nome} ${textosDe(w.a)} ${textosDe(w.b)}',
       Text() => w.data ?? '',
       Botao() => w.texto,
       Avancado() => textosDe(w.child),

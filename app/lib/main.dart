@@ -906,7 +906,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(children: [
-        SizedBox(width: _larguraRotulo, child: Text('Camada', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+        SizedBox(width: DuplaCampos.larguraRotulo, child: Text('Camada', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
         Expanded(
           child: Builder(
             builder: (c) => GestureDetector(
@@ -1257,6 +1257,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         const SizedBox(width: 6),
         Botao('Remover', onPressed: habil ? () => _tentar(() => ed.spriteRemover(s), nomesTambem: true) : null),
       ]),
+      const SizedBox(height: 8),
       CampoNum(
         key: ValueKey('escala$s'),
         rotulo: 'Escala',
@@ -2558,7 +2559,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                                 ? null
                                 : Align(
                                     alignment: Alignment.centerLeft,
-                                    child: Icon(it.icone, size: 17, color: it.ativo ? Cores.acento : Cores.fraco),
+                                    child: Icon(it.icone, size: 17, color: it.ativo ? Cores.fraco : Cores.fraco.withValues(alpha: 0.5)),
                                   ),
                           ),
                           Expanded(
@@ -4438,19 +4439,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   TituloSecao _secao(String t, [String palavras = '', bool avancada = false]) =>
       TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras, avancada: avancada);
 
-  static const _larguraRotulo = 78.0;
-
-  /// Dois números com um nome só: posição x e y, largura e altura.
-  Widget _dupla(String nome, Widget a, Widget b) => Row(children: [
-        SizedBox(
-          width: _larguraRotulo,
-          child: Padding(padding: const EdgeInsets.only(bottom: 5), child: Text(nome, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
-        ),
-        Expanded(child: a),
-        const SizedBox(width: 8),
-        Expanded(child: b),
-      ]);
-
   Widget _inspetor() {
     final p = prop, s = sel;
     final habil = !previa;
@@ -4499,15 +4487,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           CampoTexto(
             key: ValueKey('nome$s'),
             rotulo: 'Nome',
-            largura: _larguraRotulo,
+            largura: DuplaCampos.larguraRotulo,
             valor: nome,
             habilitado: habil,
             onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
           ),
           _campoCamada(s, habil),
           _secao('Transform', 'x y largura altura'),
-          _dupla('Posição', num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
-          _dupla(
+          DuplaCampos('Posição', num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
+          DuplaCampos(
             'Tamanho',
             num('w', 'L', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),
             num('h', 'A', p.h, (v) => _mudarTamanho(s, p.w.round(), v.round()), lado: true),
@@ -4517,7 +4505,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ..._blocoScript(s, nome, habil),
           ..._blocoComponentes(s, habil),
           _secao('Velocidade', 'vx vy', p.vx == 0 && p.vy == 0),
-          _dupla('Velocidade', num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
+          DuplaCampos('Velocidade', num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
         ],
       );
     }
