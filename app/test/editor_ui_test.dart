@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/cor.dart';
 import 'package:motor_editor_app/editor_blocos.dart';
 import 'package:motor_editor_app/editor_ui.dart';
+import 'package:motor_editor_app/tema.dart';
 import 'package:motor_editor_app/ffi.dart';
 import 'package:motor_editor_app/main.dart';
 import 'package:motor_editor_app/ui_pintor.dart';
@@ -243,7 +244,7 @@ void main() {
       await t.pumpAndSettle();
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
-      expect(find.text('Elemento'), findsOneWidget);
+      expect(find.widgetWithText(TituloPainel, 'Elemento'), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.delete);
       await t.pumpAndSettle();
       expect(elementos(), isEmpty);

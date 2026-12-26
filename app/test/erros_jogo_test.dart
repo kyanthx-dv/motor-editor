@@ -43,7 +43,7 @@ void main() {
       '{"total": 2, "erros": [{"cena": "mapa", "origem": "script", "mensagem": "falhou aqui", "contagem": 2}]}',
     )!;
     await t.pumpWidget(MaterialApp(home: Scaffold(body: DialogoErros(erros: e, jogoAberto: false))));
-    expect(find.textContaining('SCRIPT · cena “mapa” · 2×'), findsOneWidget);
+    expect(find.textContaining('script · cena “mapa” · 2×'), findsOneWidget);
     expect(find.text('falhou aqui'), findsOneWidget);
     expect(find.textContaining('Total: 2'), findsOneWidget);
   });
