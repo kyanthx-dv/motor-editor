@@ -4474,14 +4474,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     }
   }
 
-  String _nomeDe(int id) {
-    final q = quadro;
-    for (var i = 0; q != null && i < nomes.length && i < q.n; i++) {
-      if (q.id(i) == id && nomes[i].isNotEmpty) return nomes[i];
-    }
-    return 'objeto $id';
-  }
-
   Widget _inspetor() {
     final p = prop, s = sel;
     final habil = !previa;
