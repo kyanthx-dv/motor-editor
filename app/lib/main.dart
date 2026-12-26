@@ -4508,7 +4508,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             valor: v,
             inteiro: lado,
             min: lado ? 1 : null,
-            max: lado ? 1000 : null,
+            max: lado ? 10000 : null,
             habilitado: habil,
             onValor: f,
           );

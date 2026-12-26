@@ -75,7 +75,7 @@ fn nome_json_valido(nome: &str) -> R<()> {
 const ESCALA_MAX: f64 = 100.0;
 
 const LADO_PADRAO: u32 = 20;
-const LADO_MAX: u32 = 1000;
+const LADO_MAX: u32 = 10_000;
 const COR_PADRAO: [u8; 3] = [64, 196, 255];
 const NOME_MAX: usize = 64;
 

@@ -282,7 +282,7 @@ class _PainelDialogosState extends State<PainelDialogos> {
             Row(children: [
               Botao('+ Resposta',
                   key: ValueKey('fala-$i-mais'),
-                  onPressed: (lista[i]['escolhas'] as List? ?? const []).length >= 4
+                  onPressed: (lista[i]['escolhas'] as List? ?? const []).length >= 6
                       ? null
                       : () => porFala(i, 'escolhas', [...lista[i]['escolhas'] as List? ?? const [], {'texto': (lista[i]['escolhas'] as List? ?? const []).isEmpty ? 'Sim' : 'Não'}])),
               const SizedBox(width: 10),
@@ -410,7 +410,7 @@ class _PainelMissoesState extends State<PainelMissoes> {
                 onValor: (v) => porObjetivo(i, 'alvo', v.round())),
           ]),
         Wrap(spacing: 6, runSpacing: 6, children: [
-          Botao('+ Objetivo', key: const ValueKey('mais-objetivo'), onPressed: objetivos.length >= 3 ? null : () => por('objetivos', [...objetivos, novo()])),
+          Botao('+ Objetivo', key: const ValueKey('mais-objetivo'), onPressed: objetivos.length >= 8 ? null : () => por('objetivos', [...objetivos, novo()])),
           Botao('Apagar esta missão', key: const ValueKey('apagar-missao'), onPressed: () => gravar({...todas}..remove(id))),
         ]),
       ],
