@@ -52,8 +52,8 @@ void main() {
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
 
-    expect(find.text('OBJETOS'), findsOneWidget);
-    expect(find.text('INSPETOR'), findsOneWidget);
+    expect(find.byKey(const ValueKey('painel-objetos')), findsOneWidget);
+    expect(find.text('Inspetor'), findsOneWidget);
     expect(find.text('bloco_a'), findsOneWidget);
 
     await t.tap(find.text('bloco_a'));
@@ -84,7 +84,7 @@ void main() {
 
     await t.sendKeyEvent(LogicalKeyboardKey.delete);
     await t.pumpAndSettle();
-    expect(find.text('APAGAR OBJETO'), findsOneWidget);
+    expect(find.text('Apagar objeto?'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     expect(ed.itensDocumento().n, antes + 1);
@@ -152,7 +152,7 @@ void main() {
     ed.abrir('test/cena-jogo.json');
     await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
     await t.pump();
-    expect(find.textContaining('não salvo'), findsNothing);
+    expect(find.textContaining('Não salvo'), findsNothing);
 
     Future<void> criar() async {
       await criarRetangulo(t);
@@ -160,22 +160,22 @@ void main() {
 
     // criar e apagar o criado volta ao estado salvo
     await criar();
-    expect(find.textContaining('não salvo'), findsOneWidget);
+    expect(find.textContaining('Não salvo'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.delete);
     await t.pumpAndSettle();
     await t.tap(find.text('Apagar').last);
     await t.pump();
-    expect(find.textContaining('não salvo'), findsNothing);
+    expect(find.textContaining('Não salvo'), findsNothing);
 
     // alterado: Novo pergunta; Cancelar mantém tudo
     await criar();
     await escolher(t, 'menu', 'Novo');
-    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    expect(find.text('Alterações não salvas'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
-    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsNothing);
+    expect(find.text('Alterações não salvas'), findsNothing);
     expect(find.text('bloco_a'), findsOneWidget);
-    expect(find.textContaining('não salvo'), findsOneWidget);
+    expect(find.textContaining('Não salvo'), findsOneWidget);
 
     // Descartar: cena nova, sem marcador
     await escolher(t, 'menu', 'Novo');
@@ -183,7 +183,7 @@ void main() {
     await t.pumpAndSettle();
     await t.pump();
     expect(find.text('bloco_a'), findsNothing);
-    expect(find.textContaining('não salvo'), findsNothing);
+    expect(find.textContaining('Não salvo'), findsNothing);
   });
 
   testWidgets('tela inicial: recentes, abrir projeto e fechar com aviso', (t) async {
@@ -222,7 +222,7 @@ void main() {
     await t.tap(find.text('Abrir'));
     await t.pump();
     await t.pump();
-    expect(find.text('OBJETOS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('painel-objetos')), findsOneWidget);
     expect(find.text('Jogo A'), findsOneWidget);
     expect(find.textContaining('principal'), findsWidgets);
     await t.tap(find.byKey(const ValueKey('menu')));
@@ -233,10 +233,10 @@ void main() {
 
     await criarRetangulo(t);
     await escolher(t, 'menu', 'Fechar projeto');
-    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    expect(find.text('Alterações não salvas'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
-    expect(find.text('OBJETOS'), findsOneWidget);
+    expect(find.byKey(const ValueKey('painel-objetos')), findsOneWidget);
     await escolher(t, 'menu', 'Fechar projeto');
     await t.tap(find.text('Descartar'));
     await t.pumpAndSettle();
@@ -259,7 +259,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('aba-arquivos')));
     await t.pump();
     expect(find.byKey(const ValueKey('secao-cenas')), findsOneWidget);
-    expect(find.text('INICIAL'), findsOneWidget);
+    expect(find.text('Inicial'), findsOneWidget);
 
     await t.tap(find.byKey(const ValueKey('cena-nova')));
     await t.pump();
@@ -276,7 +276,7 @@ void main() {
     await criarRetangulo(t);
     await t.tap(find.text('principal').first);
     await t.pumpAndSettle();
-    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    expect(find.text('Alterações não salvas'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     expect(ed.cenaAtual, 'menu');
@@ -293,7 +293,7 @@ void main() {
     await escolher(t, 'menu-cena-menu', 'Tornar inicial');
     expect(ed.projetoTexto(2), 'menu');
     await escolher(t, 'menu-cena-menu', 'Excluir');
-    expect(find.text('EXCLUIR CENA'), findsNothing, reason: 'menu é a inicial: item desativado');
+    expect(find.text('Excluir cena?'), findsNothing, reason: 'menu é a inicial: item desativado');
     await fecharMenu(t);
     await t.tap(find.text('principal').first);
     await t.pumpAndSettle();
@@ -311,7 +311,7 @@ void main() {
     await t.pumpAndSettle();
     await t.tap(find.text('Excluir'));
     await t.pumpAndSettle();
-    expect(find.text('EXCLUIR CENA'), findsOneWidget);
+    expect(find.text('Excluir cena?'), findsOneWidget);
     await t.tap(find.text('Excluir').last);
     await t.pumpAndSettle();
     expect(ed.cenas().map((c) => c.nome), ['menu']);
@@ -434,7 +434,7 @@ void main() {
     await t.pump(const Duration(milliseconds: 50));
     await t.tap(linha('bloco_a'));
     await t.pumpAndSettle();
-    expect(find.text('RENOMEAR OBJETO'), findsOneWidget);
+    expect(find.text('Renomear objeto'), findsOneWidget);
     await t.enterText(find.byType(TextField).last, 'caixa');
     await t.testTextInput.receiveAction(TextInputAction.done);
     await t.pumpAndSettle();
@@ -461,7 +461,7 @@ void main() {
     // F2 renomeia a seleção
     await t.sendKeyEvent(LogicalKeyboardKey.f2);
     await t.pumpAndSettle();
-    expect(find.text('RENOMEAR OBJETO'), findsOneWidget);
+    expect(find.text('Renomear objeto'), findsOneWidget);
   });
 
   testWidgets('multisseleção: Ctrl+clique, duplicar e apagar em grupo com um único desfazer', (t) async {
@@ -514,7 +514,7 @@ void main() {
     expect(find.text('12/12'), findsOneWidget);
     await t.sendKeyEvent(LogicalKeyboardKey.delete);
     await t.pumpAndSettle();
-    expect(find.text('APAGAR OBJETOS'), findsOneWidget);
+    expect(find.text('Apagar objetos?'), findsOneWidget);
     await t.tap(find.text('Apagar').last);
     await t.pumpAndSettle();
     expect(total(), 0);
@@ -639,7 +639,7 @@ void main() {
     // fechar a aba com alteração pergunta antes
     await t.tap(find.byKey(const ValueKey('fechar-aba-nave.rhai')));
     await t.pumpAndSettle();
-    expect(find.text('ALTERAÇÕES NÃO SALVAS'), findsOneWidget);
+    expect(find.text('Alterações não salvas'), findsOneWidget);
     await t.tap(find.text('Cancelar'));
     await t.pumpAndSettle();
     await t.tap(find.byKey(const ValueKey('ajuda-script')));
@@ -838,7 +838,7 @@ void main() {
     expect(find.text('Definir sprite…'), findsOneWidget);
     await t.tap(find.text('Definir sprite…'));
     await t.pumpAndSettle();
-    expect(find.text('ESCOLHER SPRITE'), findsOneWidget);
+    expect(find.text('Escolher sprite'), findsOneWidget);
     await t.tap(find.text('Importar PNG…'));
     await t.pumpAndSettle();
     expect(ed.assets(), ['heroi.png']);

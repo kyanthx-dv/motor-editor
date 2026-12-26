@@ -492,7 +492,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
 
   Widget _titulo(String t) => Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 6),
-        child: Text(t.toUpperCase(), style: rotulo(Cores.acento)),
+        child: Text(t, style: tituloDialogo()),
       );
 
   Widget _secaoTela() {
@@ -508,7 +508,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
         _m.vertical
             ? 'Jogo em pé (450x800). O celular fica travado em pé.'
             : 'Jogo deitado (800x450). O celular fica travado deitado.',
-        style: mono(10.5, Cores.fraco),
+        style: letra(12, Cores.fraco),
       ),
       _titulo('Renderer'),
       EscolhaRenderer(valor: _m.renderer, aoEscolher: (r) => _mudar(() => _m.renderer = r)),
@@ -518,14 +518,14 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
           Botao(m.$2, ativo: _m.modo == m.$1, onPressed: () => _mudar(() => _m.modo = m.$1)),
       ]),
       const SizedBox(height: 6),
-      Text(descricao, style: mono(10.5, Cores.fraco)),
+      Text(descricao, style: letra(12, Cores.fraco)),
       const SizedBox(height: 8),
       Row(children: [
         Botao('Abrir em tela cheia: ${_m.telaCheia ? 'sim' : 'não'}',
             ativo: _m.telaCheia, onPressed: () => _mudar(() => _m.telaCheia = !_m.telaCheia), dica: 'Só no computador (F11 alterna no jogo)'),
       ]),
       const SizedBox(height: 8),
-      Text('Resoluções da janela (PC). A primeira é a inicial; F10 passa para a próxima.', style: mono(10.5, Cores.fraco)),
+      Text('Resoluções da janela (PC). A primeira é a inicial; F10 passa para a próxima.', style: letra(12, Cores.fraco)),
       const SizedBox(height: 4),
       Wrap(spacing: 4, runSpacing: 4, children: [
         for (var i = 0; i < _m.resolucoes.length; i++)
@@ -572,7 +572,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
                   ? 'No modo preencher as bordas do jogo ficam fora do aparelho.'
                   : 'No celular o jogo enche sempre a tela, sem faixas pretas.')
               : 'A área mais clara é a tela do jogo; se sobrar espaço no monitor, ficam faixas pretas.',
-          style: mono(10.5, Cores.fraco),
+          style: letra(12, Cores.fraco),
         ),
       ]);
 
@@ -587,7 +587,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
         constraints: const BoxConstraints(maxHeight: 640),
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('TELA', style: rotulo(Cores.acento)),
+          Text('Tela', style: tituloDialogo()),
           const SizedBox(height: 6),
           Flexible(
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -604,7 +604,7 @@ class _DialogoTelaControlesState extends State<DialogoTelaControles> {
           const SizedBox(height: 8),
           SizedBox(
             height: 28,
-            child: Text(problemas.isEmpty ? '' : problemas.first, style: mono(10.5, Cores.erro), maxLines: 2, overflow: TextOverflow.ellipsis),
+            child: Text(problemas.isEmpty ? '' : problemas.first, style: letra(12, Cores.erro), maxLines: 2, overflow: TextOverflow.ellipsis),
           ),
           const SizedBox(height: 6),
           Row(mainAxisAlignment: MainAxisAlignment.end, children: [

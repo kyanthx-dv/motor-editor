@@ -204,7 +204,11 @@ void main() {
     expect(find.text('+ Joystick'), findsNothing);
     await t.tap(find.text('Expandir'));
     await t.pump();
+    await t.ensureVisible(find.text('+ 1280x720'));
+    await t.pump();
     await t.tap(find.text('+ 1280x720'));
+    await t.pump();
+    await t.ensureVisible(find.text('Vertical'));
     await t.pump();
     await t.tap(find.text('Vertical'));
     await t.pump();

@@ -136,7 +136,7 @@ class _PainelArquivosState extends State<PainelArquivos> {
             const SizedBox(width: 3),
             Text(nome, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
             const SizedBox(width: 7),
-            Expanded(child: Text('$quantos', style: mono(10.5, Cores.fraco))),
+            Expanded(child: Text('$quantos', style: letra(12, Cores.fraco))),
             mais,
           ]),
         ),
@@ -217,7 +217,6 @@ class _PainelArquivosState extends State<PainelArquivos> {
     return Material(
       color: Cores.painel,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        const TituloPainel('Arquivos'),
         CampoProcurar(chave: 'busca-arquivo', dica: 'Procurar no projeto', aoMudar: (t) => setState(() => _busca = t)),
         Expanded(
           child: ListView(children: [

@@ -306,7 +306,7 @@ class Escolha extends StatelessWidget {
   Widget build(BuildContext context) => Container(
         height: 28,
         padding: const EdgeInsets.only(left: 8),
-        decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(5), border: Border.all(color: Cores.linha)),
+        decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(5), border: Border.all(color: Cores.bordaCampo)),
         child: DropdownButtonHideUnderline(
           child: DropdownButton<String>(
             key: ValueKey(chave),

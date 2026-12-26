@@ -138,7 +138,7 @@ class EditorUi extends StatefulWidget {
     this.refazer,
     this.salvar,
     this.aoMudarVista,
-    this.trilho,
+    this.abas,
     this.arquivos,
     this.abasDosScripts = const [],
     this.centro,
@@ -179,7 +179,7 @@ class EditorUi extends StatefulWidget {
   final double larguraEsquerda, larguraDireita;
 
   /// Trilho da esquerda (elementos ou arquivos) e, quando escolhido, o painel de arquivos.
-  final Widget? trilho, arquivos;
+  final Widget? abas, arquivos;
   final List<Widget> abasDosScripts;
 
   /// Um script aberto, no lugar da tela.
@@ -599,7 +599,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 124, child: Text(a.$1, style: mono(11.5, Cores.acento))),
+                      SizedBox(width: 124, child: Text(a.$1, style: letra(12, Cores.acento))),
                       Expanded(child: Text(a.$2, style: const TextStyle(fontSize: 12))),
                     ]),
                   ),
@@ -915,7 +915,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             const SizedBox(width: 10),
             Expanded(child: Text(t, style: const TextStyle(fontSize: 12.5))),
             const SizedBox(width: 16),
-            Text(atalho, style: mono(10, Cores.fraco)),
+            Text(atalho, style: letra(11.5, Cores.fraco)),
           ]),
         );
     final base = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -1073,7 +1073,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           child: Container(
             height: 26,
             padding: const EdgeInsets.only(left: 8, right: 4),
-            decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+            decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(_iconeDaTela(ap.$3, ap.$2), size: 15, color: Cores.fraco),
               const SizedBox(width: 6),
@@ -1263,7 +1263,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.acento)),
-            child: Text(_rotuloDe(e), style: mono(11.5, Cores.acento)),
+            child: Text(_rotuloDe(e), style: letra(12, Cores.acento)),
           ),
         ),
         child: GestureDetector(
@@ -1490,7 +1490,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             for (final n in _m.interfaces.keys) _linhaInterface(n),
           ]),
         ),
-        TituloPainel('Elementos', direita: Text('${quantos(_m.raiz)}', style: mono(10, Cores.fraco))),
+        TituloPainel('Elementos', direita: Text('${quantos(_m.raiz)}', style: letra(11.5, Cores.fraco))),
         if (_m.controlesAntigos) _avisoControles(),
         Expanded(
           child: DragTarget<List<int>>(
@@ -1511,7 +1511,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
     return Container(
       margin: const EdgeInsets.all(8),
       padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(8), border: Border.all(color: Cores.linha)),
+      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(8), border: Border.all(color: Cores.bordaCampo)),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(auto ? 'No celular esta cena mostra um joystick automático.' : 'Esta cena tem controles de toque do jeito antigo.',
             style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
@@ -1611,7 +1611,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
               child: Container(
                 height: 26,
                 padding: const EdgeInsets.only(left: 8, right: 4),
-                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
                 child: Row(children: [
                   Expanded(
                     child: Text(opcoes.where((o) => o.$1 == valor).firstOrNull?.$2 ?? valor,
@@ -2106,10 +2106,11 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
 
   List<Widget> _blocoPosicao(Json e, Disposto d) => [
         _titulo('Posição e tamanho', Icons.control_camera, 'x y largura altura âncora canto'),
-        _par(_num(e, 'x', 'x', 0, largura: 46), _num(e, 'y', 'y', 0, largura: 46)),
-        _par(
-          CampoNum(key: _k('w'), rotulo: 'largura', largura: 46, valor: d.caixa.w, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['w'] = redondo(v))),
-          CampoNum(key: _k('h'), rotulo: 'altura', largura: 46, valor: d.caixa.h, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['h'] = redondo(v))),
+        DuplaCampos('Posição', _num(e, 'x', 'x', 0, largura: 14), _num(e, 'y', 'y', 0, largura: 14)),
+        DuplaCampos(
+          'Tamanho',
+          CampoNum(key: _k('w'), rotulo: 'L', largura: 14, valor: d.caixa.w, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['w'] = redondo(v))),
+          CampoNum(key: _k('h'), rotulo: 'A', largura: 14, valor: d.caixa.h, inteiro: true, min: 1, max: 10000, onValor: (v) => _mudar(() => e['h'] = redondo(v))),
         ),
         const SizedBox(height: 4),
         Row(children: [
@@ -2351,7 +2352,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           CampoTexto(
             key: _k('id'),
             rotulo: 'Nome',
-            largura: 46,
+            largura: 88,
             valor: '${e['id'] ?? ''}',
             onValor: (t) => _mudar(() {
               if (!_m.renomear(e, t)) widget.avisar('Já existe um elemento "${t.trim()}".', erro: true);
@@ -2450,8 +2451,10 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             focusNode: _foco,
             autofocus: true,
             child: Row(children: [
-              if (widget.trilho != null) widget.trilho!,
-              SizedBox(width: widget.larguraEsquerda, child: widget.arquivos ?? _esquerda()),
+              SizedBox(
+                width: widget.larguraEsquerda,
+                child: Column(children: [if (widget.abas != null) widget.abas!, Expanded(child: widget.arquivos ?? _esquerda())]),
+              ),
               Container(width: 1, color: Cores.linha),
               Expanded(
                 child: Column(children: [

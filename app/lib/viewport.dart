@@ -321,7 +321,7 @@ class PintorViewport extends CustomPainter {
     final t = TextPainter(
       text: TextSpan(
         text: previa ? 'PRÉVIA  ${telaW.round()}×${telaH.round()}' : 'CENA  ${telaW.round()}×${telaH.round()}',
-        style: mono(10, previa ? Cores.ok : Cores.fraco, FontWeight.w700),
+        style: letra(11.5, previa ? Cores.ok : Cores.fraco, FontWeight.w700),
       ),
       textDirection: TextDirection.ltr,
     )..layout();

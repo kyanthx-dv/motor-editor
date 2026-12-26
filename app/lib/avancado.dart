@@ -113,10 +113,10 @@ class _DialogoCodigoState extends State<DialogoCodigo> {
           width: 560,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.titulo.toUpperCase(), style: rotulo(Cores.acento)),
+            Text(widget.titulo, style: tituloDialogo()),
             if (widget.dica != null) ...[
               const SizedBox(height: 6),
-              Text(widget.dica!, style: mono(10, Cores.fraco)),
+              Text(widget.dica!, style: letra(11.5, Cores.fraco)),
             ],
             const SizedBox(height: 10),
             SizedBox(
@@ -136,7 +136,7 @@ class _DialogoCodigoState extends State<DialogoCodigo> {
             const SizedBox(height: 8),
             SizedBox(
               height: 16,
-              child: Text(_erro ?? '', style: mono(10.5, Cores.erro), overflow: TextOverflow.ellipsis),
+              child: Text(_erro ?? '', style: letra(12, Cores.erro), overflow: TextOverflow.ellipsis),
             ),
             const SizedBox(height: 8),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
@@ -185,7 +185,7 @@ class _DialogoNomeArquivoState extends State<DialogoNomeArquivo> {
           width: 380,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.titulo.toUpperCase(), style: rotulo(Cores.acento)),
+            Text(widget.titulo, style: tituloDialogo()),
             const SizedBox(height: 10),
             TextField(
               controller: _c,
@@ -221,9 +221,9 @@ class DialogoModelos extends StatelessWidget {
         width: 380,
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(titulo.toUpperCase(), style: rotulo(Cores.acento)),
+          Text(titulo, style: tituloDialogo()),
           const SizedBox(height: 10),
-          if (lista.isEmpty) Text('Já está tudo adicionado.', style: mono(11, Cores.fraco)),
+          if (lista.isEmpty) Text('Já está tudo adicionado.', style: letra(11.5, Cores.fraco)),
           for (final m in lista)
             InkWell(
               onTap: () => Navigator.of(context).pop(m.$1),
@@ -231,8 +231,8 @@ class DialogoModelos extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
                 decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
                 child: Row(children: [
-                  SizedBox(width: 110, child: Text(m.$1, style: mono(12, Cores.texto, FontWeight.w600))),
-                  Expanded(child: Text(m.$2, style: mono(10.5, Cores.fraco))),
+                  SizedBox(width: 110, child: Text(m.$1, style: letra(12.5, Cores.texto, FontWeight.w600))),
+                  Expanded(child: Text(m.$2, style: letra(12, Cores.fraco))),
                 ]),
               ),
             ),
@@ -288,12 +288,12 @@ class _DialogoGerenciarState extends State<DialogoGerenciar> {
         width: 520,
         padding: const EdgeInsets.all(16),
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.titulo.toUpperCase(), style: rotulo(Cores.acento)),
+          Text(widget.titulo, style: tituloDialogo()),
           const SizedBox(height: 10),
           ConstrainedBox(
             constraints: const BoxConstraints(maxHeight: 320),
             child: itens.isEmpty
-                ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(widget.vazio, style: mono(11, Cores.fraco)))
+                ? Padding(padding: const EdgeInsets.symmetric(vertical: 12), child: Text(widget.vazio, style: letra(11.5, Cores.fraco)))
                 : ListView(shrinkWrap: true, children: [
                     for (final i in itens)
                       Container(
@@ -302,9 +302,9 @@ class _DialogoGerenciarState extends State<DialogoGerenciar> {
                         child: Row(children: [
                           Expanded(
                             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                              Text(i.$1, style: mono(12, Cores.texto, FontWeight.w600)),
+                              Text(i.$1, style: letra(12.5, Cores.texto, FontWeight.w600)),
                               if (i.$2.isNotEmpty)
-                                Text(i.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: mono(10, Cores.fraco)),
+                                Text(i.$2, maxLines: 1, overflow: TextOverflow.ellipsis, style: letra(11.5, Cores.fraco)),
                             ]),
                           ),
                           Botao('Editar', onPressed: () => _e(() => widget.aoEditar(i.$1))),
