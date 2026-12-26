@@ -35,6 +35,7 @@ const _simboloBloco = <String, IconData>{
   'cena': Icons.movie_filter_outlined, 'recomecar': Icons.replay, 'pausar': Icons.pause, 'interface': Icons.web_asset, 'musica': Icons.music_note,
   'sem_musica': Icons.music_off, 'som': Icons.volume_up_outlined, 'avisar': Icons.campaign_outlined, 'fim': Icons.sports_score, 'texto_ui': Icons.title,
   'ui_mudar': Icons.tune, 'ui_ver': Icons.visibility_outlined, 'nota': Icons.sticky_note_2_outlined,
+  'dialogo': Icons.forum_outlined, 'recado': Icons.mark_chat_read_outlined, 'missao': Icons.assignment_outlined, 'missao_fim': Icons.assignment_turned_in_outlined,
 };
 const _simboloCategoria = <String, IconData>{
   'listas': Icons.format_list_bulleted, 'conversa': Icons.chat_bubble_outline, 'mapa': Icons.grid_on, 'camera': Icons.videocam_outlined, 'meus': Icons.extension_outlined,

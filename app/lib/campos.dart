@@ -3,12 +3,13 @@
 import 'package:flutter/material.dart';
 
 import 'cor.dart';
+import 'forms_jogo.dart' show Escolha;
 import 'luz.dart';
 import 'nivel.dart';
 import 'tema.dart';
 import 'ui_modelo.dart' show Json, numero, redondo;
 
-const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas', 'Luz'};
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas', 'Luz', 'Falar'};
 
 bool temFormulario(String nome) => _comFormulario.contains(nome);
 
@@ -283,6 +284,42 @@ class FormComponente extends StatelessWidget {
     ];
   }
 
+  List<Widget> _falar() {
+    final m = _m, d = m['dialogo'];
+    final todos = nomes?.call('dialogo') ?? const <String>[];
+    final chamar = m['chamar'] is List ? [for (final c in m['chamar'] as List) '$c'] : ['${m['chamar'] ?? 'tecla'}'];
+    return [
+      if (d is List)
+        Text('A fala muda conforme as condições (ver código)', style: TextStyle(fontSize: 11.5, color: Cores.fraco))
+      else if (todos.isEmpty)
+        Text('Crie a conversa no menu ☰ → Diálogos…', style: TextStyle(fontSize: 11.5, color: Cores.fraco))
+      else
+        Padding(
+          padding: const EdgeInsets.only(bottom: 4),
+          child: Row(children: [
+            SizedBox(width: 78, child: Text('diálogo', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+            Expanded(
+              child: IgnorePointer(
+                ignoring: !habilitado,
+                child: Escolha(
+                    chave: 'campo-$chave-dialogo',
+                    valor: '${d ?? ''}',
+                    opcoes: {if (!todos.contains(d)) '${d ?? ''}': d == null || d == '' ? 'escolha…' : '$d (não existe)', for (final t in todos) t: t},
+                    aoEscolher: (v) => _por('dialogo', v)),
+              ),
+            ),
+          ]),
+        ),
+      Text('abre', style: mono(9.5, Cores.fraco)),
+      _opcoes([('tecla', 'Tecla E'), ('toque', 'Toque nele'), ('botao', 'Botão na tela'), ('aproximacao', 'Ao chegar perto')], chamar.contains, (c) {
+        if (chamar.contains(c) && chamar.length == 1) return;
+        _por('chamar', chamar.contains(c) ? [for (final x in chamar) if (x != c) x] : [...chamar, c]);
+      }),
+      _numero('distancia', 'distância', 70, min: 10, max: 2000),
+      _texto('texto', 'aviso', padrao: 'Falar'),
+    ];
+  }
+
   List<Widget> _armas() {
     final m = _m, tem = m['tem'] is List ? [...m['tem'] as List] : <Object?>[];
     final todas = {...?nomes?.call('arma'), for (final t in tem) '$t'}.toList();
@@ -319,6 +356,7 @@ class FormComponente extends StatelessWidget {
     final campos = switch (nome) {
       'Texto' => _escrito(),
       'Armas' => _armas(),
+      'Falar' => _falar(),
       'Luz' => _luz(),
       'Body' => _corpo(),
       'IA' => _ia(),

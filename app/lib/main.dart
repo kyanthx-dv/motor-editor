@@ -21,6 +21,7 @@ import 'blocos.dart' show doElemento, fraseCurta, soltarElemento, particulasPron
 import 'campos.dart';
 import 'codigo.dart';
 import 'configuracoes.dart';
+import 'conversas.dart';
 import 'contorno.dart';
 import 'editor_blocos.dart';
 import 'editor_ui.dart';
@@ -180,6 +181,7 @@ const _iconesComponente = <String, IconData>{
   'Texto': Icons.title,
   'Luz': Icons.lightbulb_outline,
   'Armas': Icons.gavel,
+  'Falar': Icons.forum_outlined,
 };
 
 enum _Escolha { salvar, descartar, cancelar }
@@ -2341,6 +2343,19 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         case 'dialogo':
           final d = estado['dialogos'];
           return chaves(d is Map ? d['falas'] : null);
+        case 'missao':
+          return [for (final k in chaves(estado['quests'])) if (!k.startsWith('_')) k];
+        case 'recado':
+          final d = estado['dialogos'], achados = <String>{'fim'};
+          for (final falas in d is Map && d['falas'] is Map ? (d['falas'] as Map).values : const []) {
+            for (final f in falas is List ? falas : const []) {
+              if (f is! Map) continue;
+              for (final x in [f, ...(f['escolhas'] as List? ?? const [])]) {
+                if (x is Map && x['emitir'] is String) achados.add(x['emitir'] as String);
+              }
+            }
+          }
+          return achados.toList();
         case 'lista':
           final d = estado['dados'];
           return d is Map ? [for (final e in d.entries) if (e.value is List) '${e.key}'] : const [];
@@ -2691,11 +2706,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   Future<void> _salvar() async {
     final script = _scriptAtual;
-    if (script != null) {
-      _gravarScript(script);
-      return;
-    }
+    if (script != null) return _salvarComScript(script);
     await _salvarCena();
+  }
+
+  /// Salvar com um script aberto grava também a cena: senão o Jogar perguntaria logo a seguir.
+  Future<void> _salvarComScript(ScriptAberto a) async {
+    if (!_gravarScript(a) || !ed.alterado || !ed.projetoAtivo) return;
+    await _salvarCena();
+    if (!ed.alterado) _msg('Script e cena salvos: scripts/${a.nome}');
   }
 
   Future<void> _salvarCena() async {
@@ -3808,6 +3827,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu.secao('Jogo'),
       _ItemMenu('menus', 'Menus…', ativo: livre, icone: Icons.menu_open),
       _ItemMenu('armas', 'Armas…', ativo: livre, icone: Icons.gavel),
+      _ItemMenu('dialogos', 'Diálogos…', ativo: livre, icone: Icons.forum_outlined),
+      _ItemMenu('missoes', 'Missões…', ativo: livre, icone: Icons.assignment_outlined),
       _ItemMenu('tela', 'Tela e renderer…', ativo: livre, icone: Icons.smartphone),
       if (modoCompleto.value) ...raros,
       _ItemMenu('exportar', 'Exportar jogo…', ativo: livre && projeto, icone: Icons.ios_share),
@@ -3842,7 +3863,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _abrirEstado();
       case 'tela':
         _abrirTelaControles();
-      case 'menus' || 'armas':
+      case 'menus' || 'armas' || 'dialogos' || 'missoes':
         await _configurarJogo(acao);
       case 'exportar':
         await _exportarJogo();
@@ -3934,6 +3955,16 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       }));
                     }
                   }),
+                )),
+            PaginaConfig('dialogos', 'Diálogos', Icons.forum_outlined, (_) => PainelDialogos(
+                  ler: () => ler('dialogos'),
+                  aoMudar: (m) => _tentar(() => ed.definirEstado('dialogos', m.isEmpty ? '' : jsonEncode(m))),
+                )),
+            PaginaConfig('missoes', 'Missões', Icons.assignment_outlined, (_) => PainelMissoes(
+                  ler: () => ler('quests'),
+                  variaveis: () => _nomesParaBlocos('variavel'),
+                  aoPrecisar: _garantirVariavel,
+                  aoMudar: (m) => _tentar(() => ed.definirEstado('quests', m.isEmpty ? '' : jsonEncode(m))),
                 )),
           ]);
         },
@@ -4381,6 +4412,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     'Tiles': 'Mapa de tiles',
     'Prop': 'Decoração',
     'Luz': 'Luz',
+    'Falar': 'Falar',
   };
 
   static const _nomesDasSecoes = {
@@ -4541,7 +4573,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       ? EditorBlocos(
           key: ValueKey('blocos-abertos-${script.nome}'),
           script: script,
-          aoSalvar: () => _gravarScript(script),
+          aoSalvar: () => _salvarComScript(script),
           aoMudar: () => setState(() {}),
           aoVirarLua: () => setState(() {}),
           nomes: _nomesParaBlocos,
@@ -4552,7 +4584,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       : EditorScript(
           key: ValueKey('script-aberto-${script.nome}'),
           script: script,
-          aoSalvar: () => _gravarScript(script),
+          aoSalvar: () => _salvarComScript(script),
           aoMudar: () => setState(() {}),
           aoUsarVariavel: _garantirVariavel,
           variaveis: () {

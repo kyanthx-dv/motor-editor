@@ -27,6 +27,7 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 - `main.dart`: tela do editor, inspetor do mapa, menus, barra. `editor_ui.dart` e `ui_pintor.dart`: modo UI.
 - `inspetor.dart`, `campos.dart`, `aparencia.dart`, `contorno.dart`, `luz.dart`: seções e formulários.
+- `forms_jogo.dart` (menus e armas) e `conversas.dart` (diálogos e missões): páginas do menu ☰ → Jogo.
 - `nivel.dart`: modo Simples e Completo. Campo raro vai em `Avancado(...)`; se já foi mudado, aparece sempre. Blocos raros: `blocosRaros`.
 - `viewport.dart`: desenho do mapa. `camadas.dart` e `painel_camadas.dart`: camadas. `configuracoes.dart`: preferências.
 
@@ -45,4 +46,4 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 ## Próximo
 
-Diálogos e missões sem JSON; arma na mão que gira com a mira; velocidade por objeto; ícone no `.exe` exportado; revisão do que possa impedir o jogo de abrir. Depois: APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.
+Interface com aspeto profissional (pedido do usuário: pesquisar na internet e mostrar uma prévia antes); arma na mão que gira com a mira; velocidade por objeto; ícone no `.exe` exportado. Depois: APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.

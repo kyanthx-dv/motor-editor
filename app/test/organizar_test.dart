@@ -7,6 +7,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind, kSecondaryButton;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/ffi.dart';
+import 'package:motor_editor_app/conversas.dart';
 import 'package:motor_editor_app/forms_jogo.dart';
 import 'package:motor_editor_app/main.dart';
 import 'package:motor_editor_app/modelos_projeto.dart';
@@ -253,6 +254,47 @@ void main() {
     await tocar(t, 'fechar-config');
     ed.validar();
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('diálogos e missões sem JSON', (t) async {
+    await abrir(t, 'cima');
+    await tocar(t, 'menu');
+    await t.tap(find.text('Diálogos…'));
+    await t.pumpAndSettle();
+    Future<void> criar(String chave, String nome) async {
+      final campo = find.descendant(of: find.byKey(ValueKey(chave)), matching: find.byType(TextField));
+      await t.enterText(campo, nome);
+      await t.testTextInput.receiveAction(TextInputAction.done);
+      await t.pumpAndSettle();
+    }
+
+    await criar('novo-dialogo', 'velho');
+    await tocar(t, 'mais-fala');
+    await tocar(t, 'fala-0-mais');
+    await tocar(t, 'fala-0-mais');
+    final d = estado()['dialogos'] as Map;
+    final falas = (d['falas'] as Map)['velho'] as List;
+    expect(falas.length, 2);
+    expect([for (final e in falas[0]['escolhas'] as List) e['texto']], ['Sim', 'Não']);
+    expect(d['fonte'], 'motor/padrao.ttf');
+    await tocar(t, 'config-missoes');
+    await criar('nova-missao', 'Moedas do Velho');
+    final m = (estado()['quests'] as Map)['moedas_do_velho'] as Map;
+    expect((m['nome'], (m['objetivos'] as List).length), ('Moedas do Velho', 1));
+    expect((estado()['vars'] as Map).containsKey('moedas'), isTrue);
+    await tocar(t, 'fechar-config');
+    ed.validar();
+    expect(t.takeException(), isNull);
+  });
+
+  test('fala grande vira várias que cabem na caixa', () {
+    final p = partirFala(List.filled(60, 'palavra').join(' '));
+    expect(p.length, 3);
+    expect(p.every((x) => partirFala(x).length == 1), isTrue);
+    expect(p.join(' ').split(' ').length, 60);
+    expect(partirFala('   '), isEmpty);
+    expect(idDeMissao('Moedas do Velho', const []), 'moedas_do_velho');
+    expect(idDeMissao('Moedas do Velho', const ['moedas_do_velho']), 'moedas_do_velho_2');
   });
 
   test('munição 0 é sem fim', () {
