@@ -575,7 +575,7 @@ fn estado_de_nao_salvo_pela_abi() {
         assert_eq!(ef_mover(e, 1, 200.0, 330.0), EF_OK); // volta ao original
         assert_eq!(ef_alterado(e), 0);
         // operação recusada não marca
-        assert_eq!(ef_mover(e, 12, 1.0, 1.0), EF_RECUSADO);
+        assert_eq!(ef_mover(e, 999, 1.0, 1.0), EF_RECUSADO);
         assert_eq!(ef_alterado(e), 0);
         // falha ao salvar mantém marcado
         assert_eq!(ef_definir_cor(e, 1, 9, 9, 9), EF_OK);
