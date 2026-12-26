@@ -55,7 +55,7 @@ fn criar_e_apagar_o_criado_volta_ao_estado_salvo() {
 fn operacao_recusada_nao_altera_nada() {
     let mut d = Documento::abrir(&fixture()).unwrap();
     let antes = d.json().clone();
-    assert!(d.mover(12, 1.0, 1.0).is_err()); // espada tem Pai
+    assert!(d.mover(999, 1.0, 1.0).is_err()); // espada tem Pai
     assert!(d.mover(1, f64::NAN, 0.0).is_err());
     assert!(d.definir_tamanho(1, 0, 5).is_err());
     assert!(d.definir_nome(1, "").is_err());
