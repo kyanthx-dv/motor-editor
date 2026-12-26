@@ -1,7 +1,5 @@
 # Espera o CI do commit atual, mostra as falhas dos testes Flutter e tira as fotos do registro para /tmp/NOME.png.
-# Para as fotos aparecerem, ponha por uns instantes no ci.yml, depois do `cp -r test/capturas ...`:
-#   for f in NOMES; do echo "IMG $f $(base64 -w0 test/capturas/$f.png)"; done
-# e tire a linha antes do merge.
+# As fotos que o CI escreve no registro são as de ferramentas/fotos.txt (nomes de `foto(...)` em app/test/captura_test.dart).
 cd "$(git rev-parse --show-toplevel)"
 bash ferramentas/ci.sh motor-editor "$(git rev-parse HEAD)" | tee /tmp/ck
 id=$(grep "^app" /tmp/ck | awk '{print $NF}')

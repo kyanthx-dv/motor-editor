@@ -385,10 +385,11 @@ void main() {
     await t.ensureVisible(find.byKey(const ValueKey('arma-imagem')));
     await t.tap(find.byKey(const ValueKey('arma-imagem')));
     await t.pumpAndSettle();
-    await t.tap(find.textContaining('.png').last);
+    await t.tap(find.byKey(const ValueKey('asset-sprites/pedra.png')));
     await t.pumpAndSettle();
     await t.ensureVisible(find.byKey(const ValueKey('apagar-arma')));
     await t.pumpAndSettle();
+    expect(exemplo.estadoJson(), contains('na_mao'));
     await foto('9j-arma-na-mao');
     // Noite com luzes e neon, e o modo simples.
     await t.tapAt(const Offset(5, 760));

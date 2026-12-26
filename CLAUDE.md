@@ -13,7 +13,7 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 ## Ferramentas (`ferramentas/`)
 
-- `ci.sh`: espera o CI. `telas.sh`: falhas dos testes e fotos das telas. `motor.sh`: checagens do motor.
+- `ci.sh`: espera o CI. `telas.sh`: falhas dos testes e fotos das telas. As fotos a ver estão em `fotos.txt`. `motor.sh`: checagens do motor.
 - `dart/`: para analisar e correr os testes sem widgets nesta máquina (blocos, camadas, exemplo, modelos_projeto, paisagem, prontos). Precisa de um Dart SDK 3.14 e das fontes do Flutter e dos pacotes em `/tmp/dart` (caminhos em `pacotes.json`; `flutter_test` e `listen` são versões mínimas, em `dart/`). Depois: `dart analyze lib test` e `dart --packages=pacotes.json test/X_test.dart`. Sem isto, use o CI.
 - Jogo sem janela: ver "Rodar o player sem janela" no `CLAUDE.md` do motor.
 
