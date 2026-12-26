@@ -226,7 +226,7 @@ fn entrada_invalida_e_recusada_sem_mudar_nada() {
     let mut d = Documento::abrir(&fixture()).unwrap();
     let antes = d.para_texto();
     assert!(d.definir_tamanho(1, 0, 10).is_err());
-    assert!(d.definir_tamanho(1, 10, 1001).is_err());
+    assert!(d.definir_tamanho(1, 10, 10_001).is_err());
     assert!(d.definir_velocidade(1, f64::NAN, 0.0).is_err());
     assert!(d.mover(1, f64::INFINITY, 0.0).is_err());
     assert!(d.mover(999, 1.0, 1.0).unwrap_err().contains("não existe"));

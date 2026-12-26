@@ -26,8 +26,8 @@ const SO_NA_PRINCIPAL: &[&str] = &[
 ];
 /// Limites do player.
 const MAX_NOME: usize = 40;
-const MAX_PERSISTIR: usize = 32;
-const MAX_DADOS: usize = 16 * 1024;
+const MAX_PERSISTIR: usize = 256;
+const MAX_DADOS: usize = 60 * 1024;
 
 /// O player aceita este nome no `ir_para`?
 pub fn nome_de_cena_no_jogo(n: &str) -> bool {

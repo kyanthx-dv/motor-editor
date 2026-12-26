@@ -118,7 +118,7 @@ class _PainelArmasState extends State<PainelArmas> {
       Text('Adicionar', style: TextStyle(fontSize: 12, color: Cores.fraco)),
       const SizedBox(height: 5),
       Wrap(spacing: 4, runSpacing: 4, children: [
-        for (final p in armasProntas) Botao('+ ${p.$2}', key: ValueKey('nova-${p.$1}'), onPressed: armas.length >= 32 ? null : () => _nova(p)),
+        for (final p in armasProntas) Botao('+ ${p.$2}', key: ValueKey('nova-${p.$1}'), onPressed: armas.length >= 128 ? null : () => _nova(p)),
       ]),
       const SizedBox(height: 6),
       Text('Depois, no objeto que usa a arma: Adicionar componente → Armas. Quem leva dano precisa de Vida.',

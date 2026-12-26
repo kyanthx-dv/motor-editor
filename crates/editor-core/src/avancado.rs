@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 type R<T> = Result<T, String>;
 
 /// Tamanho máximo de um script (o mesmo limite do player).
-pub const MAX_SCRIPT_BYTES: usize = 64 * 1024;
+pub const MAX_SCRIPT_BYTES: usize = 256 * 1024;
 /// Tamanho máximo de um arquivo importado (som, fonte).
 pub const MAX_ARQUIVO_BYTES: u64 = 16 * 1024 * 1024;
 

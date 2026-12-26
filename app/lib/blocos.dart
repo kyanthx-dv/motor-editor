@@ -361,6 +361,8 @@ final Map<String, Definicao> definicoes = {
   }, corpo: true, senao: true, extras: {
     'c': ('3ª resposta {}', Campo(Tipo.valor, padrao: 'Talvez')),
     'd': ('4ª resposta {}', Campo(Tipo.valor, padrao: 'Depois')),
+    'e': ('5ª resposta {}', Campo(Tipo.valor, padrao: 'Nunca')),
+    'f': ('6ª resposta {}', Campo(Tipo.valor, padrao: 'Sair')),
     'r': ('guardar o número da resposta em {}', Campo(Tipo.variavel, padrao: {'v': 'var', 'onde': 'local', 'n': 'resposta'})),
   }),
   'dialogo': const Definicao('conversa', 'abrir o diálogo pronto {n}', {'n': Campo(Tipo.nome, fonte: 'dialogo', padrao: '', rotulo: 'diálogo')}),
@@ -1084,7 +1086,7 @@ class _Gerador {
         if (fala()) p(r, 'falar(${texto(b['q'])}, ${texto(b['v'])})');
       case 'perguntar':
         final pode = fala();
-        final resp = [for (final k in const ['a', 'b', 'c', 'd']) if (b.containsKey(k)) texto(b[k])].join(', ');
+        final resp = [for (final k in const ['a', 'b', 'c', 'd', 'e', 'f']) if (b.containsKey(k)) texto(b[k])].join(', ');
         var qual = 'perguntar(${texto(b['q'])}, ${texto(b['v'])}, $resp)';
         if (pode && b.containsKey('r')) {
           final onde = variavel(b['r']);
