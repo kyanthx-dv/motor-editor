@@ -196,6 +196,8 @@ class EditorNativo {
       int Function(_P, int, Pointer<Uint8>, int)>('ef_definir_nome');
   late final _nomesDoc = _lib.lookupFunction<Int32 Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>),
       int Function(_P, Pointer<Pointer<Uint8>>, Pointer<IntPtr>)>('ef_nomes_documento');
+  late final _exportarJogo = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
+      int Function(_P, Pointer<Uint8>, int)>('ef_exportar_jogo');
   late final _exportar = _lib.lookupFunction<Int32 Function(_P, Pointer<Uint8>, IntPtr),
       int Function(_P, Pointer<Uint8>, int)>('ef_exportar');
   late final _projCriar = _lib.lookupFunction<
@@ -493,7 +495,11 @@ class EditorNativo {
   void nome(int id, String nome) =>
       _ok(_comTexto(nome, (p, n) => _nomeDefinir(_h, id, p, n)));
 
-  /// Valida pelo contrato real e grava `<pasta>/cena.json` + `<pasta>/assets/` (o pacote que o player abre).
+  /// O jogo que se entrega: começa na cena inicial, seja qual for a aberta (que tem de estar salva).
+  void exportarJogo(String pasta) => _ok(_comTexto(pasta, (p, n) => _exportarJogo(_h, p, n)));
+
+  /// Valida pelo contrato real e grava `<pasta>/cena.json` + `<pasta>/assets/` (o pacote que o player abre). Começa na cena
+  /// aberta.
   void exportar(String pasta) => _ok(_comTexto(pasta, (p, n) => _exportar(_h, p, n)));
 
   /// Nomes na ordem de [itensDocumento]. Um único acesso em lote (4 bytes de tamanho + UTF-8 por nome), copiado aqui.

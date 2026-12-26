@@ -17,6 +17,7 @@ const SO_NA_PRINCIPAL: &[&str] = &[
     "nome_da_cena",
     "persistir",
     "id_jogo",
+    "salvar_ao_trocar",
     "cursor",
     "acoes",
     "pausa_padrao",
@@ -28,6 +29,9 @@ const SO_NA_PRINCIPAL: &[&str] = &[
 const MAX_NOME: usize = 40;
 const MAX_PERSISTIR: usize = 256;
 const MAX_DADOS: usize = 60 * 1024;
+const MAX_DADOS_NO_SAVE: usize = 32 * 1024;
+/// Dados da exportação, na pasta do projeto (quem os escreve é a interface).
+const EXPORTAR: &str = "exportar.json";
 
 /// O player aceita este nome no `ir_para`?
 pub fn nome_de_cena_no_jogo(n: &str) -> bool {
@@ -174,6 +178,55 @@ impl Projeto {
             }
         }
         Ok(())
+    }
+
+    /// Deixa o jogo guardar o progresso: a identificação do `exportar.json`, que nunca muda (é ela que faz uma versão
+    /// nova achar o progresso da antiga), e as variáveis e listas no que se guarda. Grava só quando o jogo manda, para
+    /// ir do menu à primeira fase não apagar o que estava guardado. O que a cena já define fica como está.
+    pub fn preparar_progresso(&self, pasta: &Path) -> R<()> {
+        let id = std::fs::read_to_string(self.raiz().join(EXPORTAR))
+            .ok()
+            .and_then(|t| serde_json::from_str::<Value>(&t).ok())
+            .and_then(|v| v["id_jogo"].as_str().map(str::to_string));
+        let Some(id) = id else { return Ok(()) };
+        let arq = pasta.join("cena.json");
+        let texto = std::fs::read_to_string(&arq)
+            .map_err(|e| format!("não foi possível ler {}: {e}", arq.display()))?;
+        let mut cena: Value =
+            serde_json::from_str(&texto).map_err(|e| format!("cena.json inválido: {e}"))?;
+        if !cena["estado"].is_object() {
+            cena["estado"] = json!({});
+        }
+        let Some(e) = cena["estado"].as_object_mut() else {
+            return Ok(());
+        };
+        if e.contains_key("id_jogo") {
+            return Ok(());
+        }
+        e.insert("id_jogo".into(), json!(id));
+        e.entry("salvar_ao_trocar").or_insert(json!(false));
+        // Com várias cenas, `exportar_outras_cenas` já escolheu o que dá para guardar.
+        if !e.contains_key("cenas") {
+            let nomes = |chave: &str| -> Vec<String> {
+                let m = e.get(chave).and_then(Value::as_object);
+                m.into_iter()
+                    .flatten()
+                    .filter(|(_, v)| chave != "vars" || (1..=3).contains(&tipo(v)))
+                    .map(|(k, _)| k.clone())
+                    .collect()
+            };
+            let vars = nomes("vars");
+            let cabe = e
+                .get("dados")
+                .is_some_and(|d| d.to_string().len() <= MAX_DADOS_NO_SAVE);
+            let dados = if cabe { nomes("dados") } else { Vec::new() };
+            let vagas = MAX_PERSISTIR.saturating_sub(dados.len()).max(1);
+            somar_nomes(e, "persistir_dados", dados, MAX_PERSISTIR - 1);
+            somar_nomes(e, "persistir", vars, vagas);
+        }
+        let t = serde_json::to_string_pretty(&cena).map_err(|e| e.to_string())?;
+        std::fs::write(&arq, t)
+            .map_err(|e| format!("não foi possível gravar {}: {e}", arq.display()))
     }
 
     /// Completa o pacote que já tem o `cena.json` (a cena `aberta`). Um jogo de uma cena só não muda.

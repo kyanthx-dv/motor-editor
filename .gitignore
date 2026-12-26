@@ -3,3 +3,4 @@
 crates/editor-validador/target
 crates/editor-previa/target
 crates/editor-ffi/target
+app/.dart_tool

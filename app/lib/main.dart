@@ -23,9 +23,11 @@ import 'codigo.dart';
 import 'configuracoes.dart';
 import 'conversas.dart';
 import 'contorno.dart';
+import 'dados_do_app.dart';
 import 'editor_blocos.dart';
 import 'editor_ui.dart';
 import 'erros_jogo.dart';
+import 'exportar.dart';
 import 'ffi.dart';
 import 'forms_jogo.dart';
 import 'inspetor.dart';
@@ -2957,6 +2959,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _msg('Player não encontrado: ponha player.exe ao lado do editor (ou defina MOTOR_PLAYER).', erro: true);
       return;
     }
+    if (!_identificarProjeto()) return;
     Directory? base;
     try {
       _jogo?.kill();
@@ -2967,7 +2970,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final vivo = '${base.path}${Platform.pathSeparator}ao_vivo.json';
       final agora = ed.cenaJson();
       File(vivo).writeAsStringSync(agora);
-      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, '--ao-vivo', vivo, if (celular != null) ...['--celular', celular]]);
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, '--ao-vivo', vivo, '--pasta-save', '$_pastaDoUsuario${Platform.pathSeparator}testes', if (celular != null) ...['--celular', celular]]);
       _jogo = p;
       _vivo = (arquivo: vivo, cena: ed.projetoAtivo ? ed.cenaAtual : '', texto: agora);
       _iniciarLeituraErros(arqErros);
@@ -4006,23 +4009,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// O jogo pronto para mandar a alguém: um `.exe` só, ou a pasta.
   Future<void> _exportarJogo() async {
     if (previa || !_gravarScripts()) return;
+    final baseApk = _caminhoBaseApk();
+    final motivoApk = !ed.projetoAtivo ? 'Abra um projeto primeiro' : (baseApk == null ? 'Falta o base.apk ao lado do editor' : null);
     final como = await showDialog<String>(
       context: context,
-      builder: (_) => const DialogoEscolha(titulo: 'Exportar jogo', opcoes: [
-        Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined),
-        Opcao('icone', 'Ícone do jogo', 'Escolha um PNG quadrado, de 256 ou mais. Sem ele, o .exe sai com o da Veyra', 'Computador', Icons.image_outlined),
-        Opcao('pasta', 'Pasta do jogo', 'cena.json e assets, para abrir no player', 'Outros', Icons.folder_outlined),
-        Opcao('apk', 'Android (APK)', '', 'Celular', Icons.android, motivo: 'Ainda não: o APK precisa ser assinado fora do editor'),
+      builder: (_) => DialogoEscolha(titulo: 'Exportar jogo', opcoes: [
+        const Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined),
+        Opcao('apk', 'Android (APK)', 'Instala em celulares com Android 7 ou mais novo. As atualizações mantêm o progresso', 'Celular', Icons.android, motivo: motivoApk),
+        const Opcao('icone', 'Ícone do jogo', 'Escolha um PNG quadrado, de 256 ou mais. Sem ele, o jogo sai com o da Veyra', 'Outros', Icons.image_outlined),
+        const Opcao('pasta', 'Pasta do jogo', 'cena.json e assets, para abrir no player', 'Outros', Icons.folder_outlined),
       ]),
     );
     if (como == null || !mounted) return;
     if (como == 'icone') return _escolherIcone();
+    if (!await _prepararEntrega()) return;
+    if (como == 'apk') return _exportarApk(baseApk!);
     if (como == 'pasta') {
       final p = await escolherPasta('Exportar aqui');
       if (p == null || !mounted) return;
       final destino = '$p${Platform.pathSeparator}${ed.projetoTexto(0)}-jogo';
       if (Directory(destino).existsSync()) return _msg('Já existe $destino: apague ou escolha outra pasta.', erro: true);
-      return _tentar(() => ed.exportar(destino), ok: 'Exportado em $destino');
+      return _tentar(() => ed.exportarJogo(destino), ok: 'Exportado em $destino');
     }
     final exe = _caminhoPlayer();
     if (exe == null) return _msg('Player não encontrado: ponha player.exe ao lado do editor.', erro: true);
@@ -4034,13 +4041,90 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     try {
       base = await Directory.systemTemp.createTemp('veyra_exporta_');
       final pasta = '${base.path}${Platform.pathSeparator}jogo';
-      ed.exportar(pasta);
-      final r = await Process.run(exe, ['--empacotar-exe', pasta, saida]);
+      ed.exportarJogo(pasta);
+      final r = await Process.run(exe, ['--empacotar-exe', pasta, saida], stdoutEncoding: utf8, stderrEncoding: utf8);
       if (!mounted) return;
       r.exitCode == 0
           ? _msg('Jogo exportado: $saida (${(File(saida).lengthSync() / 1048576).toStringAsFixed(1)} MB)')
           : _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
       if (r.exitCode == 0 && '${r.stderr}'.contains('ícone')) _msg('Jogo exportado, mas sem o ícone: ${'${r.stderr}'.trim()}', erro: true);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    } on IOException catch (e) {
+      _msg('Não deu para exportar: $e', erro: true);
+    } finally {
+      _limpar(base);
+    }
+  }
+
+  /// O que se entrega sai dos arquivos: a cena aberta tem de estar salva e o projeto, com a sua identificação.
+  Future<bool> _prepararEntrega() async {
+    if (!ed.projetoAtivo) return true;
+    if (ed.alterado) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (_) => const _DialogoConfirmar(titulo: 'Salvar antes?', texto: 'O jogo exportado leva o que está salvo.', rotuloOk: 'Salvar e continuar'),
+      );
+      if (ok != true || !mounted) return false;
+      await _salvarCena();
+      if (!mounted || ed.alterado) return false;
+    }
+    return _identificarProjeto();
+  }
+
+  bool _identificarProjeto() {
+    if (!ed.projetoAtivo) return true;
+    try {
+      DadosDoApp.garantir(ed.projetoTexto(1), ed.projetoTexto(0));
+      return true;
+    } on FileSystemException catch (e) {
+      _msg(e.message, erro: true);
+      return false;
+    }
+  }
+
+  /// Pasta do usuário onde o editor guarda o que não é do projeto.
+  String get _pastaDoUsuario => File(arquivoRecentesPadrao()).parent.path;
+
+  /// O player para Android, sem jogo: vem com o editor.
+  String? _caminhoBaseApk() {
+    final f = File(Platform.environment['MOTOR_BASE_APK'] ?? '${File(Platform.resolvedExecutable).parent.path}${Platform.pathSeparator}base.apk');
+    return f.existsSync() ? f.path : null;
+  }
+
+  Future<void> _exportarApk(String baseApk) async {
+    final raiz = ed.projetoTexto(1);
+    final exe = _caminhoPlayer();
+    if (exe == null) return _msg('Player não encontrado: ponha player.exe ao lado do editor.', erro: true);
+    final assinaturas = Assinaturas(_pastaDoUsuario);
+    Directory? base;
+    try {
+      final d = await showDialog<DadosDoApp>(
+        context: context,
+        builder: (_) => DialogoApk(dados: DadosDoApp.ler(raiz, ed.projetoTexto(0)), assinaturas: assinaturas),
+      );
+      if (d == null || !mounted) return;
+      final l = await getSaveLocation(suggestedName: '${ed.projetoTexto(0)}-${d.versao}.apk', confirmButtonText: 'Exportar');
+      if (l == null || !mounted) return;
+      final saida = l.path.endsWith('.apk') ? l.path : '${l.path}.apk';
+      _msg('Fazendo o APK…');
+      final chave = assinaturas.para(d)!, primeira = !File(chave).existsSync();
+      base = await Directory.systemTemp.createTemp('veyra_exporta_');
+      final pasta = '${base.path}${Platform.pathSeparator}jogo';
+      ed.exportarJogo(pasta);
+      final codigo = d.codigo + 1;
+      final r = await Process.run(exe, [
+        '--empacotar-apk', pasta, saida, '--base', baseApk, '--chave', chave, '--pacote', d.pacote,
+        '--nome', d.nome, '--versao', d.versao, '--codigo', '$codigo', //
+      ], stdoutEncoding: utf8, stderrEncoding: utf8);
+      if (r.exitCode != 0) return _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
+      d
+        ..codigo = codigo
+        ..assinatura = marcaDaAssinatura(File(chave).readAsStringSync()) ?? ''
+        ..gravar(raiz);
+      if ('${r.stderr}'.contains('ícone')) return _msg('APK exportado, mas sem o ícone: ${'${r.stderr}'.trim()}', erro: true);
+      _msg('APK exportado: $saida (${(File(saida).lengthSync() / 1048576).toStringAsFixed(1)} MB)'
+          '${primeira ? '. Guarde uma cópia da assinatura: Exportar jogo, Android' : ''}');
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     } on IOException catch (e) {

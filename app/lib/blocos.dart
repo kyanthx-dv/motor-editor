@@ -79,6 +79,7 @@ const categorias = <String, (String, int)>{
   'conversa': ('Conversa', 0xFF3E7D5E),
   'mapa': ('Mapa de tiles', 0xFF5E7A1F),
   'camera': ('Câmera e efeitos', 0xFF4B57B8),
+  'interface': ('Interface', 0xFF2B7486),
   'jogo': ('Jogo', 0xFFA8447A),
   'meus': ('Meus blocos', 0xFF237A7A),
   'ajuda': ('Ajuda', 0xFF59606E),
@@ -88,7 +89,7 @@ const categorias = <String, (String, int)>{
 const categoriasRaras = {'listas', 'mapa', 'meus', 'ajuda'};
 const blocosRaros = {
   'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'ligar', 'angulo',
-  'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'recado', 'missao', 'missao_fim', 'cam_parar', 'clarao', 'particulas_em', 'ui_mudar', 'avisar', 'sem_musica',
+  'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'recado', 'missao', 'missao_fim', 'cam_parar', 'clarao', 'particulas_em', 'avisar', 'sem_musica',
 };
 
 /// Atributos de objeto: nome → (como aparece, propriedade do motor, dá para ler?).
@@ -99,6 +100,8 @@ const atributos = <String, (String, String, bool)>{
   'vy': ('velocidade y', 'Velocity.vy', true),
   'vida': ('vida', 'vida.atual', true),
   'tamanho': ('tamanho', 'Sprite.escala', true),
+  'largura': ('largura', 'Sprite.largura', true),
+  'altura': ('altura', 'Sprite.altura', true),
   'opaco': ('opacidade %', 'Sprite.alfa', true),
   'angulo': ('ângulo', 'Sprite.rot', true),
 };
@@ -122,6 +125,10 @@ final _atrUi = {for (final e in atributosUi.entries) e.key: e.value.$1};
 const _elemento = Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento');
 
 const curvas = {'suave': 'suave', 'linear': 'constante', 'entra': 'acelerando', 'sai': 'freando', 'quica': 'quicando', 'elastico': 'elástico'};
+const _maisSuave = {
+  'r': ('repetindo {} vezes', Campo(Tipo.valor, padrao: 3)),
+  'vv': ('{}', Campo(Tipo.marca, padrao: true, rotulo: 'ir e voltar')),
+};
 const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno', 'luz': 'luz', 'brilho': 'neon'};
 const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
 const _lista = Campo(Tipo.nome, fonte: 'lista', padrao: '', rotulo: 'lista');
@@ -198,10 +205,7 @@ final Map<String, Definicao> definicoes = {
     's': const Campo(Tipo.valor, padrao: 0.4),
     'c': const Campo(Tipo.opcao, padrao: 'suave', opcoes: curvas),
     'e': const Campo(Tipo.marca, padrao: true, rotulo: 'esperar acabar'),
-  }, extras: const {
-    'r': ('repetindo {} vezes', Campo(Tipo.valor, padrao: 3)),
-    'vv': ('{}', Campo(Tipo.marca, padrao: true, rotulo: 'ir e voltar')),
-  }),
+  }, extras: _maisSuave),
   'cor': const Definicao('objeto', 'pintar {o} de {c} em {s} s', {
     'o': _eu,
     'c': Campo(Tipo.cor, padrao: '#EB5A5A'),
@@ -405,23 +409,28 @@ final Map<String, Definicao> definicoes = {
   }),
   'recomecar': const Definicao('jogo', 'recomeçar esta cena', {}),
   'pausar': const Definicao('jogo', 'abrir o menu de pausa', {}),
-  'interface': const Definicao('jogo', '{f} a interface {n}', {
+  'jogo_salvar': const Definicao('jogo', 'salvar o jogo', {}),
+  'jogo_carregar': const Definicao('jogo', 'continuar do jogo salvo', {}),
+  'jogo_novo': const Definicao('jogo', 'começar do zero e apagar o jogo salvo', {}),
+  'interface': const Definicao('interface', '{f} a interface {n}', {
     'f': Campo(Tipo.opcao, padrao: 'abrir', opcoes: {'abrir': 'abrir', 'fechar': 'fechar', 'trocar': 'trocar para'}),
     'n': Campo(Tipo.nome, fonte: 'interface', padrao: '', rotulo: 'interface'),
   }),
   'musica': const Definicao('jogo', 'tocar a música {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}, extras: _volume),
   'sem_musica': const Definicao('jogo', 'parar a música', {}),
-  'texto_ui': const Definicao('jogo', 'mudar o texto de {id} para {v}', {
+  'texto_ui': const Definicao('interface', 'mudar o texto de {id} para {v}', {
     'id': Campo(Tipo.nome, fonte: 'botao', padrao: '', rotulo: 'elemento'),
     'v': Campo(Tipo.valor, padrao: 'Olá!'),
   }),
-  'ui_mudar': Definicao('jogo', 'mudar {a} do elemento {id} para {v} em {s} s', {
-    'a': Campo(Tipo.opcao, padrao: 'opaco', opcoes: _atrUi),
+  'ui_mudar': Definicao('interface', 'mudar {a} do elemento {id} para {v} em {s} s, {c} {e}', {
+    'a': Campo(Tipo.opcao, padrao: 'w', opcoes: _atrUi),
     'id': _elemento,
-    'v': const Campo(Tipo.valor, padrao: 50),
-    's': const Campo(Tipo.valor, padrao: 0),
-  }),
-  'ui_ver': const Definicao('jogo', '{f} o elemento {id}', {
+    'v': const Campo(Tipo.valor, padrao: 200),
+    's': const Campo(Tipo.valor, padrao: 0.3),
+    'c': const Campo(Tipo.opcao, padrao: 'suave', opcoes: curvas),
+    'e': const Campo(Tipo.marca, padrao: false, rotulo: 'esperar acabar'),
+  }, extras: _maisSuave),
+  'ui_ver': const Definicao('interface', '{f} o elemento {id}', {
     'f': Campo(Tipo.opcao, padrao: 'esconder', opcoes: {'mostrar': 'mostrar', 'esconder': 'esconder'}),
     'id': _elemento,
   }),
@@ -447,7 +456,7 @@ Cabe tipoDe(Object? v) {
   return switch (v['v']) {
     'lista' => Cabe.lista,
     'juntar' || 'abreviar' => Cabe.texto,
-    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' => Cabe.logico,
+    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' => Cabe.logico,
     'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
     'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
     _ => Cabe.numero,
@@ -754,6 +763,8 @@ class _Gerador {
         return 'e:tecla(${nome(v.cast(), 'k', 'a tecla')})';
       case 'tela':
         return 'e:tela_apertada()';
+      case 'tem_save':
+        return 'e:tem_jogo_salvo()';
       case 'toque':
         return v['q'] == 'y' ? 'e.toque_y' : 'e.toque_x';
       case 'ruido':
@@ -864,7 +875,7 @@ class _Gerador {
       (b) => b is Map && (const {'copia', 'copia_de', 'criar', 'usar'}.contains(b['t']) || _cria(b['corpo']) || _cria(b['senao'])));
 
   /// Atributos lidos do desenho: (campo no Lua, valor normal).
-  static const _desenho = {'tamanho': ('tamanho', 1), 'opaco': ('opacidade', 1), 'angulo': ('giro', 0)};
+  static const _desenho = {'tamanho': ('tamanho', 1), 'opaco': ('opacidade', 1), 'angulo': ('giro', 0), 'largura': ('largura', 0), 'altura': ('altura', 0)};
 
   /// Ângulos aparecem em graus e opacidade em %; o motor usa radianos e 0 a 1.
   String destino(Bloco b, {bool dentro = false}) => switch (b['a']) {
@@ -872,6 +883,21 @@ class _Gerador {
         'opaco' => b['v'] is num ? numeroLua((b['v'] as num) / 100) : '${valor(b['v'], dentro: true)} / 100',
         _ => valor(b['v'], dentro: dentro),
       };
+
+  /// Curva, repetição e volta de um "mudar aos poucos"; vazio = o normal.
+  String comoMuda(Bloco b) {
+    final op = [
+      if (b['c'] != 'suave') 'curva = ${textoLua('${b['c']}')}',
+      if (b.containsKey('r')) 'repetir = ${valor(b['r'])}',
+      if (b['vv'] == true) 'vai_e_volta = true',
+    ];
+    return op.isEmpty ? '' : ', {${op.join(', ')}}';
+  }
+
+  String quantoDura(Bloco b) {
+    final vezes = [if (b.containsKey('r')) valor(b['r'], dentro: true), if (b['vv'] == true) '2'];
+    return vezes.isEmpty ? valor(b['s']) : [valor(b['s'], dentro: true), ...vezes].join(' * ');
+  }
 
   void bloco(Bloco b, int r) {
     atual = b;
@@ -900,14 +926,9 @@ class _Gerador {
           p(r, '$o:interpolar($prop, ${soma ? '$antes + ${destino(b, dentro: true)}' : destino(b)}, 0)');
         });
       case 'aos_poucos':
-        final op = [
-          if (b['c'] != 'suave') 'curva = ${textoLua('${b['c']}')}',
-          if (b.containsKey('r')) 'repetir = ${v('r')}',
-          if (b['vv'] == true) 'vai_e_volta = true',
-        ];
-        final c = op.isEmpty ? '' : ', {${op.join(', ')}}';
+        final c = comoMuda(b);
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar(${textoLua(atributos[b['a']]!.$2)}, ${destino(b)}, ${v('s')}$c)'));
-        if (b['e'] == true) espera(r, b.containsKey('r') ? '${valor(b['s'], dentro: true)} * ${valor(b['r'], dentro: true)}${b['vv'] == true ? ' * 2' : ''}' : (b['vv'] == true ? '${valor(b['s'], dentro: true)} * 2' : v('s')));
+        if (b['e'] == true) espera(r, quantoDura(b));
       case 'cor':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:interpolar("Sprite.cor", ${corLua(b['c'])}, ${v('s')})'));
       case 'copia' || 'copia_de':
@@ -1133,12 +1154,20 @@ class _Gerador {
         p(r, 'e:reiniciar_cena()');
       case 'pausar':
         p(r, 'e:pausar()');
+      case 'jogo_salvar':
+        p(r, 'e:salvar_jogo()');
+      case 'jogo_carregar':
+        p(r, 'e:carregar_jogo()');
+      case 'jogo_novo':
+        p(r, 'e:novo_jogo()');
       case 'interface':
         p(r, 'e:${b['f']}_interface(${nome(b, 'n', 'a interface')})');
       case 'texto_ui':
         p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", tostring(${v('v')}))');
       case 'ui_mudar':
-        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "${atributosUi[b['a']]!.$2}", ${destino(b)}, ${v('s')})');
+        final id = nome(b, 'id', 'o elemento'), campo = atributosUi[b['a']]!.$2, c = comoMuda(b);
+        p(r, c.isEmpty ? 'e:mudar_ui($id, "$campo", ${destino(b)}, ${v('s')})' : 'e:interpolar("ui." .. $id .. ".$campo", ${destino(b)}, ${v('s')}$c)');
+        if (b['e'] == true) espera(r, quantoDura(b));
       case 'ui_ver':
         p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "visivel", ${b['f'] == 'mostrar'})');
       case 'som':

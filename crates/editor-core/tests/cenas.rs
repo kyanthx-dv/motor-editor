@@ -335,3 +335,30 @@ fn jogo_de_uma_cena_nao_muda_na_exportacao() {
     );
     assert!(!t.path().join("cenas").exists());
 }
+
+#[test]
+fn o_jogo_exportado_guarda_o_progresso_com_a_identificacao_do_projeto() {
+    let (t, p) = projeto();
+    let cena = r#"{"formato":1,"estado":{"vars":{"moedas":0,"nome":"Ana","x":[1]},"dados":{"mochila":[]}},"entidades":[]}"#;
+    let arq = t.path().join("cena.json");
+    fs::write(&arq, cena).unwrap();
+    // Sem `exportar.json` nada muda.
+    p.preparar_progresso(t.path()).unwrap();
+    assert_eq!(fs::read_to_string(&arq).unwrap(), cena);
+    fs::write(
+        p.raiz().join("exportar.json"),
+        r#"{"id_jogo":"meu-jogo-a1b2c3","pacote":"com.veyra.meu_jogo"}"#,
+    )
+    .unwrap();
+    p.preparar_progresso(t.path()).unwrap();
+    let e = &lido(&arq)["estado"];
+    assert_eq!(e["id_jogo"], "meu-jogo-a1b2c3");
+    assert_eq!(e["salvar_ao_trocar"], false);
+    assert_eq!(e["persistir"], json!(["moedas", "nome"]));
+    assert_eq!(e["persistir_dados"], json!(["mochila"]));
+    // Um jogo que já tem a sua identificação fica como está.
+    let dele = r#"{"formato":1,"estado":{"id_jogo":"antigo"},"entidades":[]}"#;
+    fs::write(&arq, dele).unwrap();
+    p.preparar_progresso(t.path()).unwrap();
+    assert_eq!(fs::read_to_string(&arq).unwrap(), dele);
+}

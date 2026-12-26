@@ -137,7 +137,7 @@ const _metodos = [
 /// Só em Luau.
 const _camposLua = [..._campos, 'vars', 'toque_x', 'toque_y'];
 const _metodosLua = [
-  ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar', 'ritmo',
+  ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'carregar_jogo', 'novo_jogo', 'tem_jogo_salvo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar', 'ritmo',
   'perto', 'sorteado', 'todos', 'contar', 'guardar', 'guardado', 'ultima_copia', 'lembrar', 'lembrado', 'criar', 'pintar', 'pintar_celula', 'tamanho_do_mapa', 'tile_em', 'tecla', 'tela_apertada', 'tocar', 'musica', 'parar_musica',
 ];
 const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'tela', 'acao', 'aviso', 'evento'];
@@ -168,6 +168,9 @@ const ajudas = <String, (String, String)>{
   'reiniciar_cena': ('reiniciar_cena()', 'recomeça a cena'),
   'pausar': ('pausar()', 'abre o menu de pausa'),
   'salvar_jogo': ('salvar_jogo()', 'grava o progresso'),
+  'carregar_jogo': ('carregar_jogo()', 'volta ao progresso gravado; sem nenhum, não faz nada'),
+  'novo_jogo': ('novo_jogo()', 'apaga o progresso e começa do zero'),
+  'tem_jogo_salvo': ('tem_jogo_salvo()', 'há progresso gravado?'),
   'dialogo': ('dialogo("nome")', 'abre um diálogo pronto'),
   'tremer': ('tremer(força, segundos)', 'treme a câmera'),
   'efeito': ('efeito("flash", {cor = {255, 0, 0}, duracao = 0.2})', 'efeito na tela'),

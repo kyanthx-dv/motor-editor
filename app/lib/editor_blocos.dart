@@ -32,13 +32,14 @@ const _simboloBloco = <String, IconData>{
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
   'sair': Icons.logout, 'parar': Icons.stop_circle_outlined, 'esperar': Icons.hourglass_empty, 'esperar_ate': Icons.hourglass_empty,
   'lenta': Icons.slow_motion_video, 'var_mudar': Icons.edit_outlined, 'var_somar': Icons.exposure, 'para_cada': Icons.loop, 'para_tile': Icons.loop,
-  'cena': Icons.movie_filter_outlined, 'recomecar': Icons.replay, 'pausar': Icons.pause, 'interface': Icons.web_asset, 'musica': Icons.music_note,
+  'cena': Icons.movie_filter_outlined, 'recomecar': Icons.replay, 'pausar': Icons.pause, 'jogo_salvar': Icons.save_outlined, 'jogo_carregar': Icons.play_circle_outline, 'jogo_novo': Icons.restart_alt, 'interface': Icons.web_asset, 'musica': Icons.music_note,
   'sem_musica': Icons.music_off, 'som': Icons.volume_up_outlined, 'avisar': Icons.campaign_outlined, 'fim': Icons.sports_score, 'texto_ui': Icons.title,
   'ui_mudar': Icons.tune, 'ui_ver': Icons.visibility_outlined, 'nota': Icons.sticky_note_2_outlined,
   'dialogo': Icons.forum_outlined, 'recado': Icons.mark_chat_read_outlined, 'missao': Icons.assignment_outlined, 'missao_fim': Icons.assignment_turned_in_outlined,
 };
 const _simboloCategoria = <String, IconData>{
   'listas': Icons.format_list_bulleted, 'conversa': Icons.chat_bubble_outline, 'mapa': Icons.grid_on, 'camera': Icons.videocam_outlined, 'meus': Icons.extension_outlined,
+  'interface': Icons.web_asset,
 };
 
 /// Um encaixe da mesa, para copiar e colar com o mouse em cima.
@@ -622,6 +623,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       no('existe', 'o objeto … existe', Icons.visibility_outlined, () => {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': ''}}),
       no('tecla', 'a tecla … está apertada', Icons.keyboard_outlined, () => {'v': 'tecla', 'k': 'espaco'}),
       no('tela', 'a tela está apertada', Icons.touch_app_outlined, () => {'v': 'tela'}),
+      no('tem-save', 'tem jogo salvo', Icons.save_outlined, () => {'v': 'tem_save'}),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
     ];
     _escolher(
@@ -649,7 +651,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             for (final a in atributos.entries)
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
-            no('ui', 'opacidade ou posição de um elemento da interface', Icons.web_asset, () => {'v': 'ui', 'a': 'opaco', 'n': ''}),
+            no('ui', 'opacidade, posição ou tamanho de um elemento da interface', Icons.web_asset, () => {'v': 'ui', 'a': 'opaco', 'n': ''}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
             no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(_ruido)),
             for (final q in doTile.entries)
@@ -956,6 +958,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           dentro('y', Cabe.numero),
         ],
       'tela' => [const Icon(Icons.touch_app_outlined, size: 13), t('tela apertada')],
+      'tem_save' => [const Icon(Icons.save_outlined, size: 13), t('tem jogo salvo')],
       'toque' => [t(v['q'] == 'y' ? 'y do toque' : 'x do toque')],
       'tecla' => [
           t('tecla'),
@@ -1318,6 +1321,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('tem', 'a lista tem …', {'v': 'lista_tem', 'n': '', 'a': 'chave'}),
             ('tecla', 'tecla … apertada', {'v': 'tecla', 'k': 'espaco'}),
             ('tela', 'tela apertada', {'v': 'tela'}),
+            ('tem-save', 'tem jogo salvo', {'v': 'tem_save'}),
             ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
           ],
         Cabe.objeto => [

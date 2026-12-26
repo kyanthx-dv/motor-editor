@@ -818,40 +818,72 @@ pub unsafe extern "C" fn ef_nomes_documento(
     })
 }
 
-/// Valida pelo contrato real e grava `<pasta>/cena.json` e `<pasta>/assets/` (o pacote que o player abre).
+/// Grava em `pasta` o pacote com `doc` (a cena `cena`) como primeira cena.
+fn gravar_pacote(
+    ed: &Editor,
+    pasta: &std::path::Path,
+    doc: &Documento,
+    cena: Option<&str>,
+) -> Result<(), (c_int, String)> {
+    // Sprites precisam dos PNGs do projeto: confere tudo antes de gravar qualquer coisa e copia depois da cena.
+    let usados = doc.sprites_usados();
+    if !usados.is_empty() {
+        let proj = ed.projeto.as_ref().ok_or((
+            EF_RECUSADO,
+            "a cena usa Sprite: abra um projeto para exportar com os assets".to_string(),
+        ))?;
+        recusa(proj.conferir_assets(&usados))?;
+    }
+    recusa(doc.exportar(pasta, &ValidadorRuntime))?;
+    if let Some(proj) = ed.projeto.as_ref() {
+        if !usados.is_empty() {
+            recusa(proj.exportar_assets(pasta, &usados))?;
+        }
+        // Sons, fontes e scripts (o que não é PNG) vão inteiros para o pacote.
+        recusa(proj.exportar_tudo(pasta))?;
+        if let Some(cena) = cena {
+            recusa(proj.exportar_outras_cenas(pasta, cena))?;
+        }
+        recusa(proj.preparar_progresso(pasta))?;
+        recusa(proj.exportar_modelos(pasta))?;
+    }
+    Ok(())
+}
+
+/// Valida pelo contrato real e grava `<pasta>/cena.json` e `<pasta>/assets/` (o pacote que o player abre). Começa na
+/// cena aberta: é o "Jogar".
 ///
 /// # Safety
 /// `e` válido; `p` aponta para `n` bytes legíveis.
 #[no_mangle]
 pub unsafe extern "C" fn ef_exportar(e: *mut Editor, p: *const u8, n: usize) -> c_int {
     com(e, |ed| {
-        let t = texto(p, n).ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
-        if t.is_empty() {
-            return Err((EF_ARGUMENTO, "pasta inválida".to_string()));
-        }
-        let pasta = PathBuf::from(t);
-        // Sprites precisam dos PNGs do projeto: confere tudo antes de gravar qualquer coisa e copia depois da cena.
-        let usados = ed.doc.sprites_usados();
-        if !usados.is_empty() {
-            let proj = ed.projeto.as_ref().ok_or((
-                EF_RECUSADO,
-                "a cena usa Sprite: abra um projeto para exportar com os assets".to_string(),
-            ))?;
-            recusa(proj.conferir_assets(&usados))?;
-        }
-        recusa(ed.doc.exportar(&pasta, &ValidadorRuntime))?;
-        if let Some(proj) = ed.projeto.as_ref() {
-            if !usados.is_empty() {
-                recusa(proj.exportar_assets(&pasta, &usados))?;
+        let t = texto(p, n)
+            .filter(|t| !t.is_empty())
+            .ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
+        gravar_pacote(ed, std::path::Path::new(t), &ed.doc, ed.cena.as_deref())
+    })
+}
+
+/// O mesmo, a começar na cena inicial do projeto, seja qual for a cena aberta: é o jogo que se entrega. As outras
+/// cenas saem dos arquivos: salve a aberta antes.
+///
+/// # Safety
+/// `e` válido; `p` aponta para `n` bytes legíveis.
+#[no_mangle]
+pub unsafe extern "C" fn ef_exportar_jogo(e: *mut Editor, p: *const u8, n: usize) -> c_int {
+    com(e, |ed| {
+        let t = texto(p, n)
+            .filter(|t| !t.is_empty())
+            .ok_or((EF_ARGUMENTO, "pasta inválida".to_string()))?;
+        let pasta = std::path::Path::new(t);
+        match ed.projeto.as_ref() {
+            Some(proj) if ed.cena.as_deref() != Some(proj.cena_inicial()) => {
+                let doc = recusa(proj.abrir_cena_inicial())?;
+                gravar_pacote(ed, pasta, &doc, Some(proj.cena_inicial()))
             }
-            // Sons, fontes e scripts (o que não é PNG) vão inteiros para o pacote.
-            recusa(proj.exportar_tudo(&pasta))?;
-            if let Some(cena) = ed.cena.as_deref() {
-                recusa(proj.exportar_outras_cenas(&pasta, cena))?;
-            }
-            recusa(proj.exportar_modelos(&pasta))?;
+            _ => gravar_pacote(ed, pasta, &ed.doc, ed.cena.as_deref()),
         }
-        Ok(())
     })
 }
 

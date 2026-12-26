@@ -15,7 +15,15 @@ List<Bloco> todos() => [
         b('mudar', {'a': 'opaco', 'v': 40}),
         b('ui_mudar', {'id': 'total', 'a': 'opaco', 'v': 30, 's': 0}),
         b('ui_ver', {'f': 'esconder', 'id': 'total'}),
+        b('ui_mudar', {'id': 'total', 'a': 'w', 'v': 90, 's': 0.05, 'c': 'sai', 'e': true}),
+        b('ui_mudar', {'id': 'total', 'a': 'h', 'v': 40, 's': 0.05, 'vv': true}),
+        b('mudar', {'a': 'largura', 'v': 64}),
+        b('aos_poucos', {'a': 'altura', 'v': 12, 's': 0.05}),
         b('esperar', {'s': 0.05}),
+        b('var_mudar', {'n': va('jogo', 'largo'), 'v': {'v': 'attr', 'a': 'largura', 'o': {'o': 'eu'}}}),
+        b('var_mudar', {'n': va('jogo', 'largo_ui'), 'v': {'v': 'ui', 'a': 'w', 'n': 'total'}}),
+        b('jogo_salvar'),
+        b('se', {'c': {'v': 'tem_save'}}, [b('jogo_carregar'), b('jogo_novo')]),
         b('somar', {'a': 'opaco', 'v': -10}),
         b('esperar', {'s': 0.05}),
         b('var_mudar', {'n': va('jogo', 'opaco'), 'v': {'v': 'attr', 'a': 'opaco', 'o': {'o': 'eu'}}}),
@@ -241,6 +249,16 @@ void main() {
     ]).texto;
     expect(t, contains('local forca_total = 0'));
     expect(t, contains('forca_total = 2 * (3 + (-4))'));
+  });
+
+  test('mudar a largura de um elemento aos poucos', () {
+    String lua(Map<String, dynamic> c) => soLua([
+          b('comecar', {}, [b('ui_mudar', {'id': 'barra', ...c})])
+        ]);
+    expect(lua({}), contains('e:mudar_ui("barra", "w", 200, 0.3)'));
+    final t = lua({'a': 'h', 'v': 5, 's': 2, 'c': 'quica', 'r': 3, 'vv': true, 'e': true});
+    expect(t, contains('e:interpolar("ui." .. "barra" .. ".h", 5, 2, {curva = "quica", repetir = 3, vai_e_volta = true})'));
+    expect(t, contains('esperar(2 * 3 * 2)'));
   });
 
   test('guarda e lê igual, mesmo com o fim do comentário dentro de um texto', () {

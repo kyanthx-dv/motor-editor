@@ -14,13 +14,15 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 ## Ferramentas (`ferramentas/`)
 
 - `ci.sh`: espera o CI. `telas.sh`: falhas dos testes e fotos das telas. As fotos a ver estão em `fotos.txt`. `motor.sh`: checagens do motor.
-- `dart/`: para analisar e correr os testes sem widgets nesta máquina (blocos, camadas, exemplo, modelos_projeto, paisagem, prontos). Precisa de um Dart SDK 3.14 e das fontes do Flutter e dos pacotes em `/tmp/dart` (caminhos em `pacotes.json`; `flutter_test` e `listen` são versões mínimas, em `dart/`). Depois: `dart analyze lib test` e `dart --packages=pacotes.json test/X_test.dart`. Sem isto, use o CI.
+- `dart/`: para analisar e correr os testes sem widgets nesta máquina (blocos, camadas, dados_do_app, exemplo, modelos_projeto, paisagem, prontos). `ferramentas/dart/montar.sh` baixa tudo para `/tmp/dart` (o Dart vem do conda-forge) e diz no começo o que fazer depois. Em `app/`: `dart analyze lib` e `dart --packages=.dart_tool/package_config.json test/X_test.dart`. `flutter_test` e `listen` são versões mínimas, em `dart/`. Os testes de widgets só correm no CI.
 - Jogo sem janela: ver "Rodar o player sem janela" no `CLAUDE.md` do motor.
 
 ## Arquivos que têm de andar juntos
 
 - Bloco novo: `lib/blocos.dart` (`definicoes` e a geração do Lua), `_simboloBloco` em `lib/editor_blocos.dart`, `todos()` em `test/blocos_test.dart`, e `BLOCOS_SAIDA=…/motor-runtime/examples/player_nativo/tests/dados/blocos_todos.luau` para o motor o testar. A chave `t` de um bloco é o tipo dele: um campo não pode chamar-se `t`.
 - Objeto ou componente pronto: `lib/prontos.dart`; refaça `test/cena-prontos.json` com `PRONTOS_SAIDA=1`. O CI abre essa cena no player (Animação e Script ficam de fora).
+- Exportação: `ef_exportar` começa na cena aberta (Jogar) e `ef_exportar_jogo` na inicial (o que se entrega). `preparar_progresso` (`varias_cenas.rs`) põe no jogo o `id_jogo` do `exportar.json` e o que se guarda. O `exportar.json` vai com o projeto; a assinatura (`.pem`) fica na pasta do usuário e nunca entra no projeto, no repositório nem em registros.
+- APK: o `base.apk` do pacote sai de `motor-runtime/examples/player_nativo/android/base.sh` (job `apk-base`, guardado por versão do motor); quem o completa e assina é o player.
 - Campo de componente: `lib/campos.dart`; o nome tem de existir no motor, senão o jogo não abre.
 
 ## Onde está cada coisa (`app/lib`)
@@ -28,6 +30,7 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 - `main.dart`: tela do editor, inspetor do mapa, menus, barra. `editor_ui.dart` e `ui_pintor.dart`: modo UI.
 - `inspetor.dart`, `campos.dart`, `aparencia.dart`, `contorno.dart`, `luz.dart`: seções e formulários.
 - `forms_jogo.dart` (menus e armas) e `conversas.dart` (diálogos e missões): páginas do menu ☰ → Jogo.
+- `exportar.dart` e `dados_do_app.dart`: janela do APK, identificação do jogo, versões e assinaturas.
 - `nivel.dart`: modo Simples e Completo. Campo raro vai em `Avancado(...)`; se já foi mudado, aparece sempre. Blocos raros: `blocosRaros`.
 - `viewport.dart`: desenho do mapa. `camadas.dart` e `painel_camadas.dart`: camadas. `configuracoes.dart`: preferências.
 
@@ -48,4 +51,4 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 ## Próximo
 
-APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.
+Gamepad num aparelho, medir a luz e os scripts no Redmi 13C, arquivo `.aab` para a Play Store.
