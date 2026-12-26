@@ -17,6 +17,7 @@ const modelosComponente = <(String, String, String)>[
   ('Texto', 'escrito no mapa, em cima do objeto', '{"texto": "Olá!", "tamanho": 16, "dy": -30, "contorno": {"grossura": 2, "cor": [0, 0, 0]}}'),
   ('Luz', 'ilumina a cena escura: tocha, poste ou lanterna', '{"raio": 150, "cor": [255, 220, 160]}'),
   ('Armas', 'usa as armas do jogo (menu → Armas…)', '{"tem": []}'),
+  ('Falar', 'conversa com o jogador (menu → Diálogos…)', '{"dialogo": "", "chamar": ["tecla", "toque"], "distancia": 70, "texto": "Falar"}'),
   ('Coletavel', 'some ao ser pego pelo jogador', '{"modo": ["tocar"]}'),
 ];
 

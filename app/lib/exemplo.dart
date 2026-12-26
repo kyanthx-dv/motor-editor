@@ -108,7 +108,8 @@ Map<String, List<Bloco>> scriptsDoExemplo() => {
       ],
       'lobos': [
         _b('cada', {'s': 2.5}, [
-          _b('se', {'c': _cmp({'v': 'contar', 'f': 'lobo'}, '<', 5)}, [
+          // Com o baú aberto, os lobos param de vir.
+          _b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': _cmp({'v': 'contar', 'f': 'lobo'}, '<', 5), 'b': _cmp(_jogo('venceu'), '==', 0)}}, [
             _b('copia', {'n': 'lobo', 'x': _sorteio(150, 650), 'y': 90, 'g': {'onde': 'local', 'n': 'novo'}}),
             _b('particulas', {'n': 'fumaca', 'o': {'o': 'var', 'onde': 'local', 'n': 'novo'}}),
           ]),
@@ -118,6 +119,7 @@ Map<String, List<Bloco>> scriptsDoExemplo() => {
         _b('tocar', {'quem': 'jogador'}, [
           _b('se', {'c': _cmp(_doObjeto('aberto'), '==', 0)}, [
             _b('var_mudar', {'n': _doObjeto('aberto'), 'v': 1}),
+            _b('var_mudar', {'n': _jogo('venceu'), 'v': 1}),
             _b('para_objeto', {'f': 'lobo'}, [
               _b('particulas', {'n': 'fumaca', 'o': {'o': 'cada'}}),
               _b('destruir', {'o': {'o': 'cada'}}),
@@ -159,7 +161,7 @@ Map<String, dynamic> _estado(List<int> chao, List<int> manchas, String script, R
       'filtro_imagem': 'nitido',
       'ordenar_por_y': true,
       'scripts': ['scripts/$script.luau'],
-      'vars': {'moedas': 0, 'vidas': 3, 'protegido': 0},
+      'vars': {'moedas': 0, 'vidas': 3, 'protegido': 0, 'venceu': 0},
       'dados': {'mochila': <dynamic>[]},
       'sons': {'pegar': 'sons/pegar.wav', 'dano': 'sons/dano.wav', 'vitoria': 'sons/vitoria.wav', 'tema': 'sons/tema.ogg'},
       'camera': {'modo': 'restrito', 'seguir': 'jogador', 'x': 400, 'y': 225, 'zoom': 2, 'suavizar': 6, 'limites': {'x0': 0, 'y0': 0, 'x1': 800, 'y1': 450}},

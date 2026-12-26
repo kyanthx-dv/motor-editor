@@ -47,7 +47,7 @@ class Campo {
   /// Valor guardado → como aparece.
   final Map<String, String> opcoes;
 
-  /// De onde vêm os nomes: `botao`, `objeto`, `interface`, `som`, `aviso`, `bloco`, `cena`, `dialogo`, `lista`,
+  /// De onde vêm os nomes: `botao`, `objeto`, `interface`, `som`, `aviso`, `bloco`, `cena`, `dialogo`, `recado`, `missao`, `lista`,
   /// `particulas`, `animacao`.
   final String fonte;
   final String rotulo;
@@ -88,7 +88,7 @@ const categorias = <String, (String, int)>{
 const categoriasRaras = {'listas', 'mapa', 'meus', 'ajuda'};
 const blocosRaros = {
   'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'ligar', 'angulo',
-  'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'cam_parar', 'clarao', 'particulas_em', 'ui_mudar', 'avisar', 'sem_musica',
+  'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'recado', 'missao', 'missao_fim', 'cam_parar', 'clarao', 'particulas_em', 'ui_mudar', 'avisar', 'sem_musica',
 };
 
 /// Atributos de objeto: nome → (como aparece, propriedade do motor, dá para ler?).
@@ -172,6 +172,12 @@ final Map<String, Definicao> definicoes = {
   }, evento: true),
   'aviso': const Definicao('quando', 'Quando receber o aviso {n}', {
     'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso'),
+  }, evento: true),
+  'recado': const Definicao('quando', 'Quando o diálogo mandar o recado {n}', {
+    'n': Campo(Tipo.nome, fonte: 'recado', padrao: '', rotulo: 'recado'),
+  }, evento: true),
+  'missao_fim': const Definicao('quando', 'Quando a missão {n} terminar', {
+    'n': Campo(Tipo.nome, fonte: 'missao', padrao: '', rotulo: 'missão'),
   }, evento: true),
   'quadro': const Definicao('quando', 'O tempo todo', {}, evento: true),
   // --- Objeto
@@ -355,6 +361,10 @@ final Map<String, Definicao> definicoes = {
     'r': ('guardar o número da resposta em {}', Campo(Tipo.variavel, padrao: {'v': 'var', 'onde': 'local', 'n': 'resposta'})),
   }),
   'dialogo': const Definicao('conversa', 'abrir o diálogo pronto {n}', {'n': Campo(Tipo.nome, fonte: 'dialogo', padrao: '', rotulo: 'diálogo')}),
+  'missao': const Definicao('conversa', '{f} a missão {n}', {
+    'f': Campo(Tipo.opcao, padrao: 'comecar', opcoes: {'comecar': 'começar', 'terminar': 'terminar', 'recomecar': 'recomeçar'}),
+    'n': Campo(Tipo.nome, fonte: 'missao', padrao: '', rotulo: 'missão'),
+  }),
   // --- Câmera e efeitos
   'cam_seguir': const Definicao('camera', 'a câmera segue {o}', {'o': _eu}),
   'cam_parar': const Definicao('camera', 'parar a câmera onde está', {}),
@@ -1084,6 +1094,11 @@ class _Gerador {
         p(r, 'end');
       case 'dialogo':
         p(r, 'e:dialogo(${nome(b, 'n', 'o diálogo')})');
+      case 'missao':
+        final id = '${b['n'] ?? ''}'.trim();
+        if (!RegExp(r'^[a-z0-9_]{1,24}$').hasMatch(id)) return problema('escolha a missão');
+        final q = 'jogo.quest_$id';
+        p(r, b['f'] == 'comecar' ? 'if $q == 0 then $q = 1 end' : '$q = ${b['f'] == 'terminar' ? 2 : 1}');
       case 'cam_seguir':
         comObjeto(r, b['o'], (r, o) => p(r, 'e:camera_seguir($o.nome)'));
       case 'cam_parar':
@@ -1174,13 +1189,19 @@ class _Gerador {
         abre = q('"tela", "${b['como']}"');
       case 'aviso':
         abre = q('"aviso", ${nome(b, 'n', 'o aviso')}');
+      case 'recado':
+        nome(b, 'n', 'o recado');
+        abre = q('"evento", ${textoLua('dialogo.$n')}');
+      case 'missao_fim':
+        nome(b, 'n', 'a missão');
+        abre = q('"evento", ${textoLua('quest.$n.completa')}');
       default:
         if (n.isEmpty) problema('dê um nome ao bloco');
         if (blocos.any((x) => !identical(x, b) && x['t'] == 'definir' && x['n'] == b['n'])) problema('já existe um bloco com esse nome');
         abre = 'meus[${textoLua('${b['n']}')}] = function(e, valor)';
     }
     // Botão ou aviso sem nome impediria o jogo de abrir: o evento fica de fora até ser completado.
-    final fora = problemas.containsKey(b) && const {'botao', 'tecla', 'aviso'}.contains(b['t']);
+    final fora = problemas.containsKey(b) && const {'botao', 'tecla', 'aviso', 'recado', 'missao_fim'}.contains(b['t']);
     final inicio = linhas.length;
     p(0, abre);
     final aqui = linhas.length;
