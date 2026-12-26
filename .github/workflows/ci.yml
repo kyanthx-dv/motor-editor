@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 08add247d7b135bd57da3da7da866800bf479196
+  MOTOR_RUNTIME_REF: 32b696554ad48fbaea9c320981aaf079b53dfb66
 
 jobs:
   editor-core:
@@ -145,7 +145,45 @@ jobs:
           path: ${{ runner.temp }}/capturas
           retention-days: 14
 
+  apk-base:
+    # O player para Android sem jogo, que o editor usa para exportar APK. Só muda com o motor: fica guardado por versão.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/cache@v4
+        id: guardado
+        with:
+          path: base.apk
+          key: apk-base-${{ env.MOTOR_RUNTIME_REF }}
+      - uses: actions/checkout@v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          repository: kyanthx-dv/motor-runtime
+          ref: ${{ env.MOTOR_RUNTIME_REF }}
+          token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
+          path: motor-runtime
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.guardado.outputs.cache-hit != 'true'
+      - uses: actions/setup-java@v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.guardado.outputs.cache-hit != 'true'
+        with:
+          gradle-version: "8.9"
+      - name: Fazer o APK-base
+        if: steps.guardado.outputs.cache-hit != 'true'
+        run: motor-runtime/examples/player_nativo/android/base.sh "$PWD/base.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-base
+          path: base.apk
+          retention-days: 1
+
   windows:
+    needs: apk-base
     # Editor para Windows: editor_ffi.dll + interface Flutter + player.exe (o Play abre o jogo nele, em outra janela).
     # Também prova o caminho do Play: o pacote exportado pelo editor roda no player (sem tela, driver dummy).
     runs-on: windows-latest
@@ -186,6 +224,22 @@ jobs:
           motor-runtime/examples/player_nativo/target/release/player.exe --jogo exportado/exemplo/jogo --auto-sair 2 | tee saida.txt
           grep -q "12 entidades, 12 desenháveis" saida.txt
           grep -q "saiu normalmente" saida.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-base
+      - name: O mesmo pacote vira um APK assinado
+        shell: bash
+        run: |
+          set -euo pipefail
+          motor-runtime/examples/player_nativo/target/release/player.exe --empacotar-apk exportado/exemplo/jogo jogo.apk --base base.apk \
+            --chave "$RUNNER_TEMP/prova.pem" --pacote com.veyra.prova --nome "Pão & Mel" --versao 1.0 --codigo 1
+          rm "$RUNNER_TEMP/prova.pem"
+          F="$(cygpath -u "$ANDROID_HOME")/build-tools"
+          F="$F/$(ls "$F" | sort -V | tail -1)"
+          "$F/aapt2.exe" dump badging jogo.apk > apk.txt
+          grep -q "package: name='com.veyra.prova' versionCode='1'" apk.txt
+          grep -q "application-label:'Pão & Mel'" apk.txt
+          java -jar "$F/lib/apksigner.jar" verify --verbose jogo.apk | grep "v2 scheme.*true"
       - name: Tudo o que o editor cria pronto abre no player
         shell: bash
         env:
@@ -237,6 +291,7 @@ jobs:
           R=build/windows/x64/runner/Release
           cp "$GITHUB_WORKSPACE/crates/editor-ffi/target/release/editor_ffi.dll" "$R/"
           cp "$GITHUB_WORKSPACE/motor-runtime/examples/player_nativo/target/release/player.exe" "$R/"
+          cp "$GITHUB_WORKSPACE/base.apk" "$R/"
           # PC limpo não tem o runtime do Visual C++: as DLLs vão junto do editor.
           VS="$("/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -latest -property installationPath)"
           VS="$(cygpath -u "$VS")"

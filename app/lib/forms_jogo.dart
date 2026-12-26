@@ -220,6 +220,8 @@ const acoesDeMenu = <String, String>{
   'jogar': 'jogar',
   'continuar': 'continuar',
   'reiniciar': 'recomeçar',
+  'carregar': 'continuar do jogo salvo',
+  'novo_jogo': 'começar do zero',
   'voltar': 'voltar',
   'tela_cheia': 'tela cheia',
   'resolucao': 'resolução',

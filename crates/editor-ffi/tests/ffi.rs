@@ -1195,3 +1195,35 @@ fn avancado_componentes_estado_e_undo() {
     assert_eq!(avancado(e, 0, id, "", "").1, "{}");
     unsafe { ef_liberar(e) };
 }
+
+#[test]
+fn o_jogo_que_se_entrega_comeca_na_cena_inicial_seja_qual_for_a_aberta() {
+    let dir = tempfile::tempdir().unwrap();
+    let pai = dir.path().to_string_lossy().into_owned();
+    let e = ef_novo();
+    let quantas = |pasta: &str| {
+        let t = std::fs::read_to_string(format!("{pasta}/cena.json")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&t).unwrap();
+        v["entidades"].as_array().unwrap().len()
+    };
+    unsafe {
+        assert_eq!(
+            ef_projeto_criar(e, pai.as_ptr(), pai.len(), "Jogo".as_ptr(), 4),
+            EF_OK
+        );
+        let mut id = 0u64;
+        assert_eq!(ef_criar(e, 10.0, 20.0, &mut id), EF_OK);
+        assert_eq!(ef_salvar(e, std::ptr::null(), 0), EF_OK);
+        assert_eq!(cena_criar(e, "fase2", 0), EF_OK);
+        assert_eq!(ef_criar(e, 1.0, 1.0, &mut id), EF_OK);
+        assert_eq!(ef_criar(e, 2.0, 2.0, &mut id), EF_OK);
+        let (jogar, entregar) = (format!("{pai}/jogar"), format!("{pai}/entregar"));
+        assert_eq!(ef_exportar(e, jogar.as_ptr(), jogar.len()), EF_OK);
+        assert_eq!(
+            ef_exportar_jogo(e, entregar.as_ptr(), entregar.len()),
+            EF_OK
+        );
+        assert_eq!((quantas(&jogar), quantas(&entregar)), (2, 1));
+        ef_liberar(e);
+    }
+}
