@@ -49,7 +49,7 @@ class Escala extends StatelessWidget {
 /// Larguras dos painéis e lugar da barra. Só apresentação: nada disso vai para o projeto.
 class Arrumacao {
   double esquerda = 230;
-  double direita = 280;
+  double direita = 300;
   String barra = 'cabecalho';
   bool nomes = true;
   double escala = 0;
@@ -146,6 +146,71 @@ class _BotaoIconeState extends State<BotaoIcone> {
       ),
     );
   }
+}
+
+/// As abas do painel da esquerda.
+class AbasPainel extends StatelessWidget {
+  const AbasPainel(this.abas, {super.key});
+
+  /// (chave, nome, dica, ativa, ao tocar)
+  final List<(String, String, String, bool, VoidCallback)> abas;
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 36,
+        color: Cores.painel,
+        padding: const EdgeInsets.symmetric(horizontal: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (final (chave, nome, dica, ativa, aoTocar) in abas)
+            Flexible(
+              child: Tooltip(
+                message: dica,
+                waitDuration: const Duration(milliseconds: 600),
+                child: GestureDetector(
+                  key: ValueKey(chave),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: aoTocar,
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 6),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(border: Border(bottom: BorderSide(width: 2, color: ativa ? Cores.texto : Colors.transparent))),
+                      child: Text(nome,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ativa ? Cores.texto : Cores.fraco)),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
+}
+
+/// A ação principal do editor.
+class BotaoJogar extends StatelessWidget {
+  const BotaoJogar({super.key, required this.onPressed});
+  final VoidCallback onPressed;
+  @override
+  Widget build(BuildContext context) => Tooltip(
+        message: 'Jogar (F5): abre o jogo em outra janela',
+        waitDuration: const Duration(milliseconds: 500),
+        child: GestureDetector(
+          onTap: onPressed,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              height: 30,
+              padding: const EdgeInsets.only(left: 8, right: 14),
+              decoration: BoxDecoration(color: Cores.acento, borderRadius: BorderRadius.circular(6)),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.play_arrow, size: 18, color: Cores.sobreAcento),
+                const SizedBox(width: 4),
+                Text('Jogar', style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: Cores.sobreAcento)),
+              ]),
+            ),
+          ),
+        ),
+      );
 }
 
 /// No título dos inspetores: troca entre o modo simples e o completo.
@@ -285,7 +350,7 @@ class _DialogoEscolhaState extends State<DialogoEscolha> {
                       for (final c in categorias) ...[
                         Padding(
                           padding: const EdgeInsets.fromLTRB(8, 8, 8, 2),
-                          child: Text(c.toUpperCase(), style: rotulo()),
+                          child: Text(c, style: rotulo()),
                         ),
                         for (final o in lista)
                           if (o.categoria == c) _item(o),
@@ -315,15 +380,14 @@ class Aba extends StatelessWidget {
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
           child: Container(
-            height: 30,
-            margin: const EdgeInsets.only(right: 2, top: 4),
+            height: 34,
+            alignment: Alignment.center,
             padding: EdgeInsets.only(left: 10, right: aoFechar == null ? 12 : 4),
             decoration: BoxDecoration(
-              color: ativa ? Cores.viewport : Cores.painel,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(8)),
+              color: ativa ? Cores.viewport : Colors.transparent,
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(icone, size: 14, color: ativa ? Cores.acento : Cores.fraco),
+              Icon(icone, size: 14, color: ativa ? Cores.texto : Cores.fraco),
               const SizedBox(width: 6),
               Text(texto, style: TextStyle(fontSize: 12, color: ativa ? Cores.texto : Cores.fraco)),
               if (aoFechar != null) ...[

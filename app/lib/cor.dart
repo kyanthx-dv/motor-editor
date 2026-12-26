@@ -61,7 +61,7 @@ class CampoCor extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(v == null ? vazio : hexDaCor(v), style: mono(11, v == null ? Cores.fraco : Cores.texto))),
+                  Expanded(child: Text(v == null ? vazio : hexDaCor(v), style: letra(11.5, v == null ? Cores.fraco : Cores.texto))),
                 ]),
               ),
             ),
@@ -147,7 +147,7 @@ class _DialogoCorState extends State<DialogoCor> {
                 child: TextField(
                   key: const ValueKey('cor-hex'),
                   controller: _hex,
-                  style: mono(12),
+                  style: letra(12.5),
                   decoration: decoracaoCampo(),
                   onChanged: (t) {
                     final c = corDoHex(t);

@@ -514,7 +514,7 @@ class PintorUi extends CustomPainter {
           ..strokeWidth = 1
           ..color = Cores.acento.withValues(alpha: 0.7));
     final t = TextPainter(
-      text: TextSpan(text: '$nome   ${tela.width.round()}×${tela.height.round()}', style: mono(10, Cores.acento, FontWeight.w700)),
+      text: TextSpan(text: '$nome   ${tela.width.round()}×${tela.height.round()}', style: letra(11.5, Cores.acento, FontWeight.w700)),
       textDirection: TextDirection.ltr,
     )..layout();
     t.paint(canvas, moldura.topLeft - const Offset(0, 16));

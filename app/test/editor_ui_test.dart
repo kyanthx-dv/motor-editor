@@ -77,11 +77,11 @@ void main() {
     testWidgets('troca o editor inteiro e volta', (t) async {
       await abrir(t);
       expect(find.byType(EditorUi), findsOneWidget);
-      expect(find.text('OBJETOS'), findsNothing);
+      expect(find.byKey(const ValueKey('painel-objetos')), findsNothing);
       await t.tap(find.byKey(const ValueKey('modo-mapa')));
       await t.pumpAndSettle();
       expect(find.byType(EditorUi), findsNothing);
-      expect(find.text('OBJETOS'), findsOneWidget);
+      expect(find.byKey(const ValueKey('painel-objetos')), findsOneWidget);
       await fim(t);
     });
 
@@ -222,7 +222,7 @@ void main() {
       await criar(t, 'joystick');
       await t.tap(find.byKey(const ValueKey('ui-parte-joystick-bola')));
       await t.pumpAndSettle();
-      expect(find.text('PARTE'), findsOneWidget);
+      expect(find.text('Parte'), findsOneWidget);
       await t.enterText(find.descendant(of: find.byKey(const ValueKey('ui-bola_tamanhoTamanho %-null-0')), matching: find.byType(TextField)), '150');
       await t.testTextInput.receiveAction(TextInputAction.done);
       await t.pumpAndSettle();
@@ -243,7 +243,7 @@ void main() {
       await t.pumpAndSettle();
       await t.sendKeyEvent(LogicalKeyboardKey.escape);
       await t.pumpAndSettle();
-      expect(find.text('ELEMENTO'), findsOneWidget);
+      expect(find.text('Elemento'), findsOneWidget);
       await t.sendKeyEvent(LogicalKeyboardKey.delete);
       await t.pumpAndSettle();
       expect(elementos(), isEmpty);

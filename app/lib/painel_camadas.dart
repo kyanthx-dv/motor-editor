@@ -200,7 +200,7 @@ class _PainelCamadasState extends State<PainelCamadas> {
                     fontWeight: id == mundo ? FontWeight.w700 : FontWeight.w500,
                     color: on ? Cores.acento : (some ? Cores.fraco : Cores.texto))),
           ),
-          if (dentro.isNotEmpty) Text('${dentro.length}', style: mono(10, Cores.fraco)),
+          if (dentro.isNotEmpty) Text('${dentro.length}', style: letra(11.5, Cores.fraco)),
           const SizedBox(width: 2),
           _icone('camada-cadeado-$id', travada ? Icons.lock : Icons.lock_open, travada ? 'Trancada: o clique no mapa passa por ela' : 'Trancar os objetos dela',
               travada ? Cores.acento : Cores.fraco.withValues(alpha: 0.6), () => widget.aoTravar(id)),
@@ -367,11 +367,11 @@ class _PainelCamadasState extends State<PainelCamadas> {
     return Material(
       color: Cores.painel,
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        TituloPainel('Camadas',
+        TituloPainel('Da frente para o fundo',
             direita: BotaoIcone(Icons.add, key: const ValueKey('camada-nova'), dica: 'Nova camada', onPressed: widget.habilitado && widget.camadas.length < 32 ? _nova : null)),
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 7, 10, 5),
-          child: Text('Em cima fica na frente. Arraste para mudar a ordem ou para pôr um objeto noutra camada.',
+          child: Text('Arraste para mudar a ordem ou para pôr um objeto noutra camada.',
               style: TextStyle(fontSize: 11, color: Cores.fraco, height: 1.35)),
         ),
         Expanded(

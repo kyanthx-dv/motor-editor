@@ -138,7 +138,7 @@ class EditorUi extends StatefulWidget {
     this.refazer,
     this.salvar,
     this.aoMudarVista,
-    this.trilho,
+    this.abas,
     this.arquivos,
     this.abasDosScripts = const [],
     this.centro,
@@ -179,7 +179,7 @@ class EditorUi extends StatefulWidget {
   final double larguraEsquerda, larguraDireita;
 
   /// Trilho da esquerda (elementos ou arquivos) e, quando escolhido, o painel de arquivos.
-  final Widget? trilho, arquivos;
+  final Widget? abas, arquivos;
   final List<Widget> abasDosScripts;
 
   /// Um script aberto, no lugar da tela.
@@ -599,7 +599,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
                   Padding(
                     padding: const EdgeInsets.symmetric(vertical: 3),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      SizedBox(width: 124, child: Text(a.$1, style: mono(11.5, Cores.acento))),
+                      SizedBox(width: 124, child: Text(a.$1, style: letra(12, Cores.acento))),
                       Expanded(child: Text(a.$2, style: const TextStyle(fontSize: 12))),
                     ]),
                   ),
@@ -915,7 +915,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             const SizedBox(width: 10),
             Expanded(child: Text(t, style: const TextStyle(fontSize: 12.5))),
             const SizedBox(width: 16),
-            Text(atalho, style: mono(10, Cores.fraco)),
+            Text(atalho, style: letra(11.5, Cores.fraco)),
           ]),
         );
     final base = Overlay.of(context).context.findRenderObject()! as RenderBox;
@@ -1263,7 +1263,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
             decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.acento)),
-            child: Text(_rotuloDe(e), style: mono(11.5, Cores.acento)),
+            child: Text(_rotuloDe(e), style: letra(12, Cores.acento)),
           ),
         ),
         child: GestureDetector(
@@ -1490,7 +1490,7 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             for (final n in _m.interfaces.keys) _linhaInterface(n),
           ]),
         ),
-        TituloPainel('Elementos', direita: Text('${quantos(_m.raiz)}', style: mono(10, Cores.fraco))),
+        TituloPainel('Elementos', direita: Text('${quantos(_m.raiz)}', style: letra(11.5, Cores.fraco))),
         if (_m.controlesAntigos) _avisoControles(),
         Expanded(
           child: DragTarget<List<int>>(
@@ -2450,8 +2450,10 @@ class _EditorUiState extends State<EditorUi> with SingleTickerProviderStateMixin
             focusNode: _foco,
             autofocus: true,
             child: Row(children: [
-              if (widget.trilho != null) widget.trilho!,
-              SizedBox(width: widget.larguraEsquerda, child: widget.arquivos ?? _esquerda()),
+              SizedBox(
+                width: widget.larguraEsquerda,
+                child: Column(children: [if (widget.abas != null) widget.abas!, Expanded(child: widget.arquivos ?? _esquerda())]),
+              ),
               Container(width: 1, color: Cores.linha),
               Expanded(
                 child: Column(children: [

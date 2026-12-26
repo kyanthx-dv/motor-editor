@@ -158,7 +158,7 @@ class FormComponente extends StatelessWidget {
         ],
       ],
       _numero('massa', 'massa', 0),
-      Text('massa 0 = parado (chão, parede)', style: mono(9.5, Cores.fraco)),
+      Text('massa 0 = parado (chão, parede)', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       _numero('elasticidade', 'quica', 0.3, max: 1),
       _raro(['amortecimento'], _numero('amortecimento', 'freio', 0)),
       _simNao('sensor', 'Só avisa (sensor)'),
@@ -206,7 +206,7 @@ class FormComponente extends StatelessWidget {
             if (p != null && p.isNotEmpty) _por('pontos', p);
           },
         ),
-        Text('x,y; x,y', style: mono(9.5, Cores.fraco)),
+        Text('x,y; x,y', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
         _numero('esperar', 'espera (s)', 0, max: 60),
       ],
     ];
@@ -230,7 +230,7 @@ class FormComponente extends StatelessWidget {
     List<int>? cor(Object? c) => c is List && c.length == 3 ? [for (final x in c) (x as num).round()] : null;
     return [
       _texto('texto', 'texto', padrao: ''),
-      Text('{pontos} mostra a variável', style: mono(9.5, Cores.fraco)),
+      Text('{pontos} mostra a variável', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       _numero('tamanho', 'tamanho', 16, min: 4, max: 200),
       _raro(['dy'], _numero('dy', 'sobe/desce', 0, min: -2000, max: 2000)),
       _raro(['abreviar'], _opcoes([('abreviar', 'Números curtos (1K): ${m['abreviar'] == true ? 'sim' : 'não'}')], (_) => m['abreviar'] == true,
@@ -310,7 +310,7 @@ class FormComponente extends StatelessWidget {
             ),
           ]),
         ),
-      Text('abre', style: mono(9.5, Cores.fraco)),
+      Text('abre', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       _opcoes([('tecla', 'Tecla E'), ('toque', 'Toque nele'), ('botao', 'Botão na tela'), ('aproximacao', 'Ao chegar perto')], chamar.contains, (c) {
         if (chamar.contains(c) && chamar.length == 1) return;
         _por('chamar', chamar.contains(c) ? [for (final x in chamar) if (x != c) x] : [...chamar, c]);
@@ -329,7 +329,7 @@ class FormComponente extends StatelessWidget {
       if (todas.isEmpty)
         Text('Crie as armas no menu ☰ → Armas…', style: TextStyle(fontSize: 11.5, color: Cores.fraco))
       else ...[
-        Text('tem estas armas', style: mono(9.5, Cores.fraco)),
+        Text('tem estas armas', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
         _opcoes([for (final a in todas) (a, a)], tem.contains, (a) {
           tem.contains(a) ? tem.remove(a) : tem.add(a);
           final n = _m..['tem'] = tem;
@@ -337,7 +337,7 @@ class FormComponente extends StatelessWidget {
           onMudar(n);
         }),
       ],
-      Text('mira', style: mono(9.5, Cores.fraco)),
+      Text('mira', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
       _opcoes([('anda', 'Para onde anda'), ('ponto', 'Mouse ou toque'), ('mais_proximo', 'O mais perto')], (v) => v == modo, (v) {
         if (v == 'ponto') ['mouse_x', 'mouse_y'].forEach(aoPrecisar ?? (_) {});
         _por('mira', switch (v) {

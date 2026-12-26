@@ -73,7 +73,7 @@ class DialogoErros extends StatelessWidget {
           constraints: const BoxConstraints(maxHeight: 460),
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ERROS DO ÚLTIMO PLAY', style: rotulo(Cores.acento)),
+            Text('Erros do último jogo', style: tituloDialogo()),
             const SizedBox(height: 6),
             Text(
               erros.temErros
@@ -92,7 +92,7 @@ class DialogoErros extends StatelessWidget {
                   final e = erros.itens[i];
                   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text(
-                      '${e.origem.toUpperCase()} · cena “${e.cena}” · ${e.contagem}×',
+                      '${e.origem} · cena “${e.cena}” · ${e.contagem}×',
                       style: TextStyle(fontSize: 11, color: Cores.erro, fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),

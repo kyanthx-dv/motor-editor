@@ -200,7 +200,7 @@ class _DialogoPlay extends StatelessWidget {
           width: 420,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ALTERAÇÕES NÃO SALVAS', style: rotulo(Cores.acento)),
+            Text('Alterações não salvas', style: tituloDialogo()),
             const SizedBox(height: 10),
             Text(
               'A cena “$cena” tem alterações que ainda não foram gravadas.\n'
@@ -242,10 +242,10 @@ class _DialogoSprite extends StatelessWidget {
           width: 420,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ESCOLHER SPRITE', style: rotulo(Cores.acento)),
+            Text('Escolher sprite', style: tituloDialogo()),
             const SizedBox(height: 10),
             if (assets.isEmpty)
-              Text('Nenhum PNG em assets/ ainda. Importe um.', style: mono(11, Cores.fraco))
+              Text('Nenhum PNG em assets/ ainda. Importe um.', style: letra(11.5, Cores.fraco))
             else
               ConstrainedBox(
                 constraints: const BoxConstraints(maxHeight: 260),
@@ -262,7 +262,7 @@ class _DialogoSprite extends StatelessWidget {
                           alignment: Alignment.centerLeft,
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
-                          child: Text(a, style: mono(11.5, Cores.texto)),
+                          child: Text(a, style: letra(12, Cores.texto)),
                         ),
                       ),
                     ),
@@ -306,17 +306,17 @@ class _DialogoNomeState extends State<_DialogoNome> {
           width: 380,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(widget.titulo.toUpperCase(), style: rotulo(Cores.acento)),
+            Text(widget.titulo, style: tituloDialogo()),
             const SizedBox(height: 10),
             TextField(
               controller: _c,
               autofocus: true,
-              style: mono(12, Cores.texto),
+              style: letra(12.5, Cores.texto),
               decoration: decoracaoCampo().copyWith(hintText: widget.dica ?? 'nome-da-cena'),
               onSubmitted: (_) => _ok(),
             ),
             const SizedBox(height: 6),
-            Text(widget.nota ?? 'Vira o arquivo cenas/<nome>.json', style: mono(10, Cores.fraco)),
+            Text(widget.nota ?? 'Vira o arquivo cenas/<nome>.json', style: letra(11.5, Cores.fraco)),
             const SizedBox(height: 14),
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               Botao('Cancelar', onPressed: () => Navigator.of(context).pop()),
@@ -339,7 +339,7 @@ class _DialogoConfirmar extends StatelessWidget {
           width: 400,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(titulo, style: rotulo(Cores.acento)),
+            Text(titulo, style: tituloDialogo()),
             const SizedBox(height: 10),
             Text(texto, style: const TextStyle(fontSize: 13)),
             const SizedBox(height: 16),
@@ -367,7 +367,7 @@ class _DialogoNaoSalvo extends StatelessWidget {
           width: 400,
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('ALTERAÇÕES NÃO SALVAS', style: rotulo(Cores.acento)),
+            Text('Alterações não salvas', style: tituloDialogo()),
             const SizedBox(height: 10),
             Text(
               texto ??
@@ -906,8 +906,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Row(children: [
-        SizedBox(width: 46, child: Text('Camada', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
-        const SizedBox(width: 4),
+        SizedBox(width: _larguraRotulo, child: Text('Camada', overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
         Expanded(
           child: Builder(
             builder: (c) => GestureDetector(
@@ -917,7 +916,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               child: Container(
                 height: 26,
                 padding: const EdgeInsets.only(left: 8, right: 4),
-                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
                 child: Row(children: [
                   Icon(agora == mundo ? Icons.public : Icons.layers_outlined, size: 14, color: Cores.fraco),
                   const SizedBox(width: 6),
@@ -1033,7 +1032,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             Icon(aberta ? Icons.folder_open : Icons.folder, size: 15, color: Cores.acento),
             const SizedBox(width: 8),
             Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
-            Text('$quantos', style: mono(10, Cores.fraco)),
+            Text('$quantos', style: letra(11.5, Cores.fraco)),
           ]),
         ),
       ),
@@ -1249,7 +1248,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           child: Row(children: [
             Miniatura('${ed.projetoTexto(1)}/assets/${sp.arquivo}', lado: 56),
             const SizedBox(width: 8),
-            Expanded(child: Text(sp.arquivo, style: mono(11, Cores.texto))),
+            Expanded(child: Text(sp.arquivo, style: letra(11.5, Cores.texto))),
           ]),
         ),
       ),
@@ -1572,6 +1571,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Cada componente é uma seção, como as do próprio editor.
+  /// O essencial de um componente, para se ver com a seção fechada.
+  static String _resumoFechado(String nome, Object? v) {
+    if (v is! Map) return '';
+    return switch (nome) {
+      'Body' => [
+          if (v['raio'] is num) 'Círculo' else if (v.containsKey('pontos') || v.containsKey('forma')) 'Polígono' else 'Retângulo',
+          if (v['sensor'] == true) 'só avisa',
+        ].join(', '),
+      'Luz' => v['raio'] is num ? 'Alcance ${v['raio']}' : '',
+      'vida' => v['atual'] is num ? '${v['atual']}' : '',
+      _ => '',
+    };
+  }
+
   List<Widget> _blocoComponentes(int s, bool habil) => [
         for (final e in _componentesDe(s).entries)
           // `Aparencia`, `Contorno`, `Brilho` e `Script` têm a própria seção.
@@ -1581,7 +1594,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               child: Text('Cópia do modelo “${(e.value as Map)['nome']}”', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
             )
           else if (!const {'Aparencia', 'Contorno', 'Brilho', 'Script', 'Camada'}.contains(e.key)) ...[
-            TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, acoes: [
+            TituloSecao('rec:${e.key}', _nomesDosRecursos[e.key] ?? e.key, _iconesComponente[e.key] ?? Icons.extension_outlined, palavras: e.key, resumo: _resumoFechado(e.key, e.value), acoes: [
               if (modoCompleto.value || !temFormulario(e.key))
                 BotaoIcone(Icons.code, key: ValueKey('editar-${e.key}'), dica: 'Ver código', onPressed: habil ? () => _editarComponente(s, e.key, e.value) : null),
               BotaoIcone(Icons.close,
@@ -1602,7 +1615,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                 onMudar: (v) => _tentar(() => ed.definirComponente(s, e.key, jsonEncode(v)), nomesTambem: true),
               )
             else
-              Text(resumo(e.value), maxLines: 2, overflow: TextOverflow.ellipsis, style: mono(10, Cores.fraco)),
+              Text(resumo(e.value), maxLines: 2, overflow: TextOverflow.ellipsis, style: letra(11.5, Cores.fraco)),
             if (e.key == 'Body' && e.value is Json) _acoesDaHitbox(s, e.value as Json, habil),
           ],
       ];
@@ -1729,7 +1742,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _DialogoConfirmar(
-        titulo: 'REMOVER DO ELEMENTO',
+        titulo: 'Remover do elemento?',
         texto: fora.isEmpty
             ? '$script só lê “$id”. Onde ele é lido, fica 0.'
             : 'Saem de $script:\n${fora.take(8).join('\n')}${fora.length > 8 ? '\n… e mais ${fora.length - 8}' : ''}\n'
@@ -1982,7 +1995,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       desfazer: ed.podeDesfazer ? _desfazer : null,
       refazer: ed.podeRefazer ? _refazer : null,
       salvar: _salvar,
-      trilho: _trilho(),
+      abas: _abasEsquerda(),
       arquivos: abaArquivos ? _painelEsquerdo() : null,
       abasDosScripts: _abasDosScripts(),
       centro: _scriptAtual == null ? null : _editorDoScript(_scriptAtual!),
@@ -2126,7 +2139,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (ed.alterado || abertos.any((x) => x.alterado)) {
       final ok = await showDialog<bool>(
         context: context,
-        builder: (_) => _DialogoConfirmar(titulo: 'SALVAR ANTES', texto: 'Para $acao, a cena e os scripts abertos precisam ser salvos.', rotuloOk: 'Salvar e continuar'),
+        builder: (_) => _DialogoConfirmar(titulo: 'Salvar antes?', texto: 'Para $acao, a cena e os scripts abertos precisam ser salvos.', rotuloOk: 'Salvar e continuar'),
       );
       if (ok != true || !mounted) return false;
       if (!_gravarScripts()) return false;
@@ -2196,7 +2209,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _DialogoConfirmar(
-        titulo: 'APAGAR ARQUIVO',
+        titulo: 'Apagar arquivo?',
         texto: '${l.isEmpty ? 'Nada usa “$nome”.' : '“$nome” é usado em: ${l.join(', ')}. Vai deixar de ser.'}\n'
             'O arquivo vai para a pasta .lixeira do projeto.',
         rotuloOk: 'Apagar',
@@ -2529,7 +2542,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                       alignment: Alignment.bottomLeft,
                       padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
                       decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Cores.linha))),
-                      child: Text(it.rotulo.toUpperCase(), overflow: TextOverflow.ellipsis, style: rotulo()),
+                      child: Text(it.rotulo, overflow: TextOverflow.ellipsis, style: rotulo()),
                     )
                   else
                     InkWell(
@@ -2555,7 +2568,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                               style: TextStyle(fontSize: 13, color: it.ativo ? Cores.texto : Cores.fraco),
                             ),
                           ),
-                          if (it.atalho != null) Text(it.atalho!, style: mono(10, Cores.fraco)),
+                          if (it.atalho != null) Text(it.atalho!, style: letra(11.5, Cores.fraco)),
                         ]),
                       ),
                     ),
@@ -2852,7 +2865,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _DialogoConfirmar(
-        titulo: 'EXCLUIR CENA',
+        titulo: 'Excluir cena?',
         texto: 'Excluir a cena “$nome”?\nO arquivo cenas/$nome.json será apagado e não há como desfazer.',
         rotuloOk: 'Excluir',
       ),
@@ -3234,7 +3247,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final confirmar = await showDialog<bool>(
       context: context,
       builder: (_) => _DialogoConfirmar(
-        titulo: varios ? 'APAGAR OBJETOS' : 'APAGAR OBJETO',
+        titulo: varios ? 'Apagar objetos?' : 'Apagar objeto?',
         texto: varios
             ? 'Apagar os ${marca.length} objetos selecionados e seus dependentes? Essa ação poderá ser desfeita de uma vez.'
             : 'Apagar o objeto selecionado e seus dependentes? Essa ação poderá ser desfeita.',
@@ -3317,7 +3330,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (_modelos().contains(nome)) {
       trocar = await showDialog<bool>(
             context: context,
-            builder: (_) => _DialogoConfirmar(titulo: 'TROCAR O MODELO', texto: 'Já existe o modelo “$nome”. Trocar por este objeto?', rotuloOk: 'Trocar'),
+            builder: (_) => _DialogoConfirmar(titulo: 'Trocar o modelo?', texto: 'Já existe o modelo “$nome”. Trocar por este objeto?', rotuloOk: 'Trocar'),
           ) ??
           false;
       if (!trocar || !mounted) return;
@@ -3340,7 +3353,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _DialogoConfirmar(
-        titulo: 'ATUALIZAR AS CÓPIAS',
+        titulo: 'Atualizar as cópias?',
         texto: 'Refazer ${n == 1 ? 'a cópia' : 'as $n cópias'} de “$nome” desta cena como o modelo é agora?\n'
             'Cada uma fica com o nome e o lugar dela. O que você mudou só nelas volta a ser como o modelo.',
         rotuloOk: 'Atualizar',
@@ -3379,7 +3392,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         final ok = await showDialog<bool>(
           context: context,
           builder: (_) => _DialogoConfirmar(
-            titulo: 'EXCLUIR MODELO',
+            titulo: 'Excluir modelo?',
             texto: 'Excluir o modelo “$nome”?\nAs cópias que estão no mapa ficam. Blocos e scripts que criam “$nome” deixam de funcionar.',
             rotuloOk: 'Excluir',
           ),
@@ -3637,7 +3650,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       BotaoIcone(Icons.brush_outlined,
           key: const ValueKey('pintar'),
           dica: 'Pintar o mapa (tiles)',
-          nome: nomes ? 'Mapa' : null,
+          nome: nomes ? 'Pintar' : null,
           ativo: _pintura,
           onPressed: livre && ed.projetoAtivo ? _pintarMapa : null),
       BotaoIcone(Icons.undo, key: const ValueKey('desfazer'), dica: 'Desfazer (Ctrl+Z)', onPressed: livre && ed.podeDesfazer ? _desfazer : null),
@@ -3746,11 +3759,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               child: Container(
                 height: 26,
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                decoration: BoxDecoration(color: ativo ? Cores.acento : null, borderRadius: BorderRadius.circular(5)),
+                decoration: BoxDecoration(color: ativo ? Cores.ligado : null, borderRadius: BorderRadius.circular(5)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(i, size: 15, color: ativo ? Cores.sobreAcento : Cores.fraco),
+                  Icon(i, size: 15, color: ativo ? Cores.texto : Cores.fraco),
                   const SizedBox(width: 6),
-                  Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: ativo ? Cores.sobreAcento : Cores.fraco)),
+                  Text(nome, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ativo ? Cores.texto : Cores.fraco)),
                 ]),
               ),
             ),
@@ -3758,10 +3771,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         );
     return Container(
       padding: const EdgeInsets.all(2),
-      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(7), border: Border.all(color: Cores.linha)),
+      decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(7), border: Border.all(color: Cores.bordaCampo)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         lado('modo-mapa', Icons.map_outlined, 'Mapa', 'Editar o mapa e os objetos', !modoUI, () => _trocarModo(false)),
-        lado('modo-ui', Icons.gamepad_outlined, 'UI', 'Editar botões, joystick, textos e telas do jogo', modoUI, () => _trocarModo(true)),
+        lado('modo-ui', Icons.gamepad_outlined, 'Interface', 'Editar botões, joystick, textos e telas do jogo', modoUI, () => _trocarModo(true)),
       ]),
     );
   }
@@ -3782,7 +3795,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             ),
           ),
-          if (ed.alterado) Text(' ●', style: mono(11, Cores.acento)),
+          if (ed.alterado) Text(' ●', style: letra(11.5, Cores.acento)),
           const SizedBox(width: 16),
           _chaveDeModo(),
           const SizedBox(width: 12),
@@ -3801,11 +3814,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   _playCelular(_local(caixa.localToGlobal(Offset(0, caixa.size.height))));
                 }),
           ),
-          BotaoIcone(Icons.play_arrow,
-              key: const ValueKey('play'),
-              dica: 'Jogar (F5): abre o jogo em outra janela',
-              cor: Cores.acento,
-              onPressed: () => _play()),
+          const SizedBox(width: 6),
+          BotaoJogar(key: const ValueKey('play'), onPressed: () => _play()),
         ]),
       );
 
@@ -4051,7 +4061,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(fontSize: 12.5, color: x.aberta ? Cores.acento : Cores.texto)),
             ),
-            if (x.inicial) Text('INICIAL', style: mono(9, Cores.fraco)),
+            if (x.inicial) Text('Inicial', style: letra(10.5, Cores.fraco)),
             Builder(
               builder: (c) => BotaoIcone(Icons.more_horiz,
                   key: ValueKey('menu-cena-${x.nome}'), dica: 'Mais', cor: Cores.fraco, onPressed: () => _menuCena(_embaixoDe(c))),
@@ -4123,7 +4133,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               style: TextStyle(fontSize: 12.5, color: s || m ? Cores.acento : Cores.texto)),
         ),
         if (filhosDiretos > 0 && recolhidos.contains(id))
-          Text('+$filhosDiretos', style: mono(10, Cores.fraco)),
+          Text('+$filhosDiretos', style: letra(11.5, Cores.fraco)),
         if (!previa && scriptsDe[id] != null)
           Tooltip(
             message: 'Abrir ${scriptsDe[id]}',
@@ -4178,7 +4188,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(color: Cores.painel, border: Border.all(color: Cores.acento)),
-                child: Text(nome, style: mono(11.5, Cores.acento)),
+                child: Text(nome, style: letra(12, Cores.acento)),
               ),
             ),
             childWhenDragging: Opacity(opacity: 0.4, child: alvo),
@@ -4262,11 +4272,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return Container(
       color: Cores.painel,
       child: Column(children: [
-        TituloPainel(
-          'Objetos',
-          direita: Row(mainAxisSize: MainAxisSize.min, children: [
-            Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: mono(10, Cores.fraco)),
-            const SizedBox(width: 6),
+        Padding(
+          key: const ValueKey('painel-objetos'),
+          padding: const EdgeInsets.only(right: 6),
+          child: Row(children: [
+            Expanded(child: CampoProcurar(chave: 'campo-busca', dica: 'Procurar', aoMudar: (t) => setState(() => busca = t))),
+            Text(_todos.length > 1 ? '${_todos.length}/$n' : '$n', style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+            const SizedBox(width: 4),
             BotaoIcone(Icons.add, key: const ValueKey('objeto-novo'), dica: 'Criar objeto', onPressed: previa ? null : () => _criarObjeto()),
             Builder(
               builder: (c) => BotaoIcone(Icons.more_horiz,
@@ -4274,7 +4286,6 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             ),
           ]),
         ),
-        CampoProcurar(chave: 'campo-busca', dica: 'Procurar por nome, id ou script', aoMudar: (t) => setState(() => busca = t)),
         if (escondidos > 0)
           GestureDetector(
             key: const ValueKey('ver-decoracao'),
@@ -4285,8 +4296,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
               child: Row(children: [
                 Icon(Icons.park_outlined, size: 14, color: Cores.fraco),
                 const SizedBox(width: 6),
-                Expanded(child: Text('Decoração ($escondidos)', style: mono(11, Cores.fraco))),
-                Text(verDecoracao ? 'esconder' : 'mostrar', style: mono(10.5, Cores.acento)),
+                Expanded(child: Text('Decoração ($escondidos)', style: TextStyle(fontSize: 12, color: Cores.fraco))),
+                Text(verDecoracao ? 'esconder' : 'mostrar', style: TextStyle(fontSize: 11.5, color: Cores.acento)),
               ]),
             ),
           ),
@@ -4427,7 +4438,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   TituloSecao _secao(String t, [String palavras = '', bool avancada = false]) =>
       TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras, avancada: avancada);
 
-  Widget _par(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 6), Expanded(child: b)]);
+  static const _larguraRotulo = 78.0;
+
+  /// Dois números com um nome só: posição x e y, largura e altura.
+  Widget _dupla(String nome, Widget a, Widget b) => Row(children: [
+        SizedBox(
+          width: _larguraRotulo,
+          child: Padding(padding: const EdgeInsets.only(bottom: 5), child: Text(nome, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+        ),
+        Expanded(child: a),
+        const SizedBox(width: 8),
+        Expanded(child: b),
+      ]);
 
   Widget _inspetor() {
     final p = prop, s = sel;
@@ -4456,7 +4478,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       Widget num(String k, String rotulo, double v, void Function(double) f, {bool lado = false}) => CampoNum(
             key: ValueKey('$k$s'),
             rotulo: rotulo,
-            largura: 46,
+            largura: 14,
             valor: v,
             inteiro: lado,
             min: lado ? 1 : null,
@@ -4466,34 +4488,36 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           );
       corpo = Inspetor(
         alvo: s,
-        rodape: BotaoIcone(Icons.add,
-            key: const ValueKey('adicionar-recurso'),
-            dica: 'Física, vida, IA, coletável, animação…',
-            nome: 'Adicionar componente',
-            cor: Cores.acento,
-            onPressed: habil ? () => _novoComponente(s, _componentesDe(s).keys.toSet()) : null),
+        rodape: SizedBox(
+          width: double.infinity,
+          child: Botao('Adicionar componente',
+              key: const ValueKey('adicionar-recurso'),
+              dica: 'Física, vida, IA, coletável, animação…',
+              onPressed: habil ? () => _novoComponente(s, _componentesDe(s).keys.toSet()) : null),
+        ),
         itens: [
           CampoTexto(
             key: ValueKey('nome$s'),
             rotulo: 'Nome',
-            largura: 46,
+            largura: _larguraRotulo,
             valor: nome,
             habilitado: habil,
             onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
           ),
           _campoCamada(s, habil),
           _secao('Transform', 'x y largura altura'),
-          _par(num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
-          _par(
-            num('w', 'largura', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),
-            num('h', 'altura', p.h, (v) => _mudarTamanho(s, p.w.round(), v.round()), lado: true),
+          _dupla('Posição', num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
+          _dupla(
+            'Tamanho',
+            num('w', 'L', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),
+            num('h', 'A', p.h, (v) => _mudarTamanho(s, p.w.round(), v.round()), lado: true),
           ),
           ..._blocoSprite(s, habil),
           ..._blocoAparencia(s, p, habil),
           ..._blocoScript(s, nome, habil),
           ..._blocoComponentes(s, habil),
           _secao('Velocidade', 'vx vy', p.vx == 0 && p.vy == 0),
-          _par(num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
+          _dupla('Velocidade', num('vx', 'x', p.vx, (v) => _tentar(() => ed.velocidade(s, v, p.vy))), num('vy', 'y', p.vy, (v) => _tentar(() => ed.velocidade(s, p.vx, v)))),
         ],
       );
     }
@@ -4614,36 +4638,17 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ]);
   }
 
-  /// Trilho da esquerda: troca entre os objetos da cena e os arquivos do projeto.
-  Widget _trilho() => Container(
-        width: 40,
-        color: Cores.painel,
-        child: Column(children: [
-          const SizedBox(height: 6),
-          BotaoIcone(Icons.account_tree_outlined,
-              key: const ValueKey('aba-objetos'),
-              dica: modoUI ? 'Interfaces e elementos' : 'Objetos da cena',
-              ativo: !abaArquivos && (modoUI || !abaCamadas),
-              onPressed: () => setState(() => abaArquivos = abaCamadas = false)),
-          const SizedBox(height: 4),
-          if (!modoUI) ...[
-            BotaoIcone(Icons.layers_outlined,
-                key: const ValueKey('aba-camadas'),
-                dica: 'Camadas: ordem, paralaxe e fundo',
-                ativo: !abaArquivos && abaCamadas,
-                onPressed: () => setState(() {
-                      abaArquivos = false;
-                      abaCamadas = true;
-                    })),
-            const SizedBox(height: 4),
-          ],
-          BotaoIcone(Icons.folder_outlined,
-              key: const ValueKey('aba-arquivos'),
-              dica: 'Arquivos: cenas, scripts, imagens e sons',
-              ativo: abaArquivos,
-              onPressed: () => setState(() => abaArquivos = true)),
-        ]),
-      );
+  /// Abas da esquerda: os objetos da cena, as camadas e os arquivos do projeto.
+  Widget _abasEsquerda() => AbasPainel([
+        ('aba-objetos', modoUI ? 'Elementos' : 'Objetos', modoUI ? 'Interfaces e elementos' : 'Objetos da cena', !abaArquivos && (modoUI || !abaCamadas),
+            () => setState(() => abaArquivos = abaCamadas = false)),
+        if (!modoUI)
+          ('aba-camadas', 'Camadas', 'Ordem, paralaxe e fundo', !abaArquivos && abaCamadas, () => setState(() {
+                abaArquivos = false;
+                abaCamadas = true;
+              })),
+        ('aba-arquivos', 'Arquivos', 'Cenas, scripts, imagens e sons', abaArquivos, () => setState(() => abaArquivos = true)),
+      ]);
 
   Future<void> _verImagem(String rel) async {
     final usar = await showDialog<bool>(
@@ -4695,18 +4700,18 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   Widget _barraStatus() => Container(
-        height: 24,
-        padding: const EdgeInsets.symmetric(horizontal: 8),
+        height: 28,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
         decoration: BoxDecoration(color: Cores.painel, border: Border(top: BorderSide(color: Cores.linha))),
         child: Row(children: [
-          Tooltip(message: arquivo ?? '', child: Text(arquivo?.split(RegExp(r'[\\/]')).last ?? 'sem arquivo', style: mono(10.5, Cores.fraco))),
-          if (ed.alterado) Text('  ● não salvo', style: mono(10.5, Cores.acento)),
+          Tooltip(message: arquivo ?? '', child: Text(arquivo?.split(RegExp(r'[\\/]')).last ?? 'sem arquivo', style: letraCampo(Cores.fraco, 11.5))),
+          if (ed.alterado) Text('   Não salvo', style: letraCampo(Cores.texto, 11.5)),
           const SizedBox(width: 16),
           Expanded(
             child: Text(
               status,
               overflow: TextOverflow.ellipsis,
-              style: mono(10.5, statusErro ? Cores.erro : Cores.texto),
+              style: letraCampo(statusErro ? Cores.erro : Cores.fraco, 11.5),
             ),
           ),
           if (_playJaRodou) ...[
@@ -4718,7 +4723,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ],
           Text(
             cursor == null ? '' : 'x ${cursor!.dx.round()}  y ${cursor!.dy.round()}   ',
-            style: mono(10.5, Cores.fraco),
+            style: letraCampo(Cores.fraco, 11.5),
           ),
           Botao('−', onPressed: () => _zoomBotao(1 / 1.25), dica: 'Reduzir (roda do mouse)'),
           GestureDetector(
@@ -4727,7 +4732,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             onTap: () => _naUi ? vpUi.aoEnquadrar?.call() : _enquadrar(),
             child: SizedBox(
               width: 46,
-              child: Text('${((_naUi ? vpUi : vp).zoom * 100).round()}%', textAlign: TextAlign.center, style: mono(10.5, Cores.fraco)),
+              child: Text('${((_naUi ? vpUi : vp).zoom * 100).round()}%', textAlign: TextAlign.center, style: letraCampo(Cores.fraco, 11.5)),
             ),
           ),
           Botao('+', onPressed: () => _zoomBotao(1.25), dica: 'Ampliar (roda do mouse)'),
@@ -4749,8 +4754,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             _barra(),
             if (modoUI && !previa) Expanded(child: _modoUI()) else Expanded(
               child: Row(children: [
-                _trilho(),
-                SizedBox(width: arr.esquerda, child: _painelEsquerdo()),
+                SizedBox(width: arr.esquerda, child: Column(children: [_abasEsquerda(), Expanded(child: _painelEsquerdo())])),
                 Divisor(
                   key: const ValueKey('divisor-esquerdo'),
                   aoArrastar: (dx) => setState(() => arr.esquerda =

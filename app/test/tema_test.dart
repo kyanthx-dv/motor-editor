@@ -35,6 +35,6 @@ void main() {
 
     temaAtual.value = paletas.first;
     carregarTema(arquivo);
-    expect(Cores.painel, paletas[2].painel);
+    expect(Cores.painel, paletas.firstWhere((p) => p.id == 'claro').painel);
   });
 }

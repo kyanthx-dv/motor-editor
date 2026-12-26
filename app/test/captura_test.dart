@@ -264,7 +264,7 @@ void main() {
     await foto('8b-blocos-valor');
     await t.tapAt(const Offset(1360, 760));
     await t.pumpAndSettle();
-    trocarTema(paletas[2]);
+    trocarTema(paletas.firstWhere((p) => p.id == 'claro'));
     await foto('8c-blocos-claro');
     trocarTema(paletas.first);
     await t.tap(find.byKey(const ValueKey('script-ana.luau')));

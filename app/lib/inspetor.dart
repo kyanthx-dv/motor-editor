@@ -12,8 +12,11 @@ final Set<String> secoesFechadas = {'Velocidade'};
 
 /// Começo de uma seção: tudo o que vem depois, até o próximo título, é dela.
 class TituloSecao extends StatelessWidget {
-  const TituloSecao(this.id, this.titulo, this.icone, {super.key, this.acoes = const [], this.palavras = '', this.avancada = false});
+  const TituloSecao(this.id, this.titulo, this.icone, {super.key, this.acoes = const [], this.palavras = '', this.resumo = '', this.avancada = false});
   final String id, titulo;
+
+  /// O que se vê à direita do título com a seção fechada.
+  final String resumo;
   final IconData icone;
   final List<Widget> acoes;
 
@@ -78,11 +81,8 @@ class _InspetorState extends State<Inspetor> {
 
   Widget _secao(TituloSecao t, List<Widget> campos, bool aberta) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Container(
-          height: 30,
-          decoration: BoxDecoration(
-            color: Color.alphaBlend(Cores.texto.withValues(alpha: 0.05), Cores.painel),
-            border: Border(top: BorderSide(color: Cores.linha)),
-          ),
+          height: 34,
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: Cores.linha))),
           child: Row(children: [
             Expanded(
               child: GestureDetector(
@@ -97,9 +97,11 @@ class _InspetorState extends State<Inspetor> {
                     const SizedBox(width: 6),
                     Icon(aberta ? Icons.expand_more : Icons.chevron_right, size: 17, color: Cores.fraco),
                     const SizedBox(width: 4),
-                    Icon(t.icone, size: 15, color: Cores.acento),
+                    Icon(t.icone, size: 15, color: Cores.fraco),
                     const SizedBox(width: 7),
-                    Expanded(child: Text(t.titulo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700))),
+                    Expanded(child: Text(t.titulo, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600))),
+                    if (!aberta && t.resumo.isNotEmpty)
+                      Padding(padding: const EdgeInsets.only(right: 6), child: Text(t.resumo, style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
                   ]),
                 ),
               ),
@@ -110,7 +112,7 @@ class _InspetorState extends State<Inspetor> {
         ),
         if (aberta && campos.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.fromLTRB(12, 9, 10, 10),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             child: Campos(t.id, campos),
           ),
       ]);
@@ -219,9 +221,9 @@ class LinhaScript extends StatelessWidget {
                 child: Container(
                   height: 30,
                   padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.linha)),
+                  decoration: BoxDecoration(color: Cores.campo, borderRadius: BorderRadius.circular(6), border: Border.all(color: Cores.bordaCampo)),
                   child: Row(children: [
-                    Icon(Icons.description_outlined, size: 15, color: Cores.acento),
+                    Icon(Icons.description_outlined, size: 15, color: Cores.fraco),
                     const SizedBox(width: 7),
                     Expanded(child: Text(nome, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5))),
                     Icon(Icons.open_in_new, size: 13, color: Cores.fraco),
