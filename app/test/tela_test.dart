@@ -317,6 +317,39 @@ void main() {
     expect(ed.cenas().map((c) => c.nome), ['menu']);
   });
 
+  testWidgets('filho: x e y contam a partir do pai, e o mapa deixa movê-lo', (t) async {
+    t.view.physicalSize = const Size(1280, 720);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final ed = EditorNativo.abrirBiblioteca(caminho: lib);
+    ed.abrir('test/cena-jogo.json');
+    await t.pumpWidget(MaterialApp(home: TelaEditor(editor: ed)));
+    await t.pump();
+    await t.tap(find.text('espada'));
+    await t.pumpAndSettle();
+    // heroi em 100, 250; a espada em 118, 250
+    expect(find.textContaining('A partir de heroi'), findsOneWidget);
+    Finder campo(String k) => find.descendant(of: find.byKey(ValueKey('$k${'12'}')), matching: find.byType(TextField));
+    String valor(String k) => t.widget<TextField>(campo(k)).controller!.text;
+    expect((valor('x'), valor('y')), ('18', '0'));
+    await t.enterText(campo('y'), '-30');
+    await t.testTextInput.receiveAction(TextInputAction.done);
+    await t.pumpAndSettle();
+    expect((ed.propriedades(12).x, ed.propriedades(12).y), (118, 220));
+    final mapa = find.byWidgetPredicate((w) => w is CustomPaint && w.painter is PintorViewport);
+    final vp = (t.widget<CustomPaint>(mapa).painter! as PintorViewport).vp;
+    final g = await t.startGesture(t.getTopLeft(mapa) + vp.tela(const Offset(118, 220)), kind: PointerDeviceKind.mouse, buttons: kPrimaryButton);
+    await g.moveBy(Offset(10 * vp.zoom, 20 * vp.zoom));
+    await g.up();
+    await t.pumpAndSettle();
+    expect((ed.propriedades(12).x, ed.propriedades(12).y), (128, 240));
+    expect((valor('x'), valor('y')), ('28', '-10'));
+    // Mover o pai leva o filho, e o que se vê no filho não muda.
+    ed.mover(11, 0, 0);
+    expect((ed.propriedades(12).x, ed.propriedades(12).y), (28, -10));
+    await t.pump(const Duration(milliseconds: 400));
+  });
+
   testWidgets('duplicar: filho vira irmão (mesmo Pai) e raiz leva a hierarquia', (t) async {
     t.view.physicalSize = const Size(1280, 720);
     t.view.devicePixelRatio = 1;

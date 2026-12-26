@@ -136,6 +136,16 @@ void main() {
     await foto('5b-menu');
     await t.tapAt(const Offset(1000, 600));
     await t.pumpAndSettle();
+    await t.tap(find.text('espada'));
+    await t.pumpAndSettle();
+    ed.definirComponente(12, 'Ritmo', '{"valor": 0.5}');
+    await t.tap(find.text('bloco_a'));
+    await t.pumpAndSettle();
+    await t.tap(find.text('espada'));
+    await t.pumpAndSettle();
+    await foto('5c-filho');
+    await t.tap(find.text('bloco_a'));
+    await t.pumpAndSettle();
     for (final p in paletas.skip(1)) {
       trocarTema(p);
       // O tema e, depois dele, a cor dos textos mudam em animações seguidas.
@@ -372,6 +382,14 @@ void main() {
     await t.tap(find.byKey(const ValueKey('nova-espingarda')));
     await t.pumpAndSettle();
     await foto('9f-menus');
+    await t.ensureVisible(find.byKey(const ValueKey('arma-imagem')));
+    await t.tap(find.byKey(const ValueKey('arma-imagem')));
+    await t.pumpAndSettle();
+    await t.tap(find.textContaining('.png').last);
+    await t.pumpAndSettle();
+    await t.ensureVisible(find.byKey(const ValueKey('apagar-arma')));
+    await t.pumpAndSettle();
+    await foto('9j-arma-na-mao');
     // Noite com luzes e neon, e o modo simples.
     await t.tapAt(const Offset(5, 760));
     await t.pumpAndSettle();

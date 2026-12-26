@@ -275,6 +275,9 @@ final Map<String, Definicao> definicoes = {
     'f': ('força {}%', Campo(Tipo.valor, padrao: 100)),
     'p': ('pulsando a cada {} s', Campo(Tipo.valor, padrao: 1)),
   }),
+  'ritmo': const Definicao('objeto', 'pôr {o} a {p}% da velocidade', {'o': _eu, 'p': Campo(Tipo.valor, padrao: 50)}, extras: {
+    's': ('por {} s', Campo(Tipo.valor, padrao: 2)),
+  }),
   'animar': const Definicao('objeto', 'tocar a animação {n} em {o}', {
     'n': Campo(Tipo.nome, fonte: 'animacao', padrao: '', rotulo: 'animação'),
     'o': _eu,
@@ -1057,6 +1060,9 @@ class _Gerador {
         p(r, '${variavel(b['n'])} = ${v('v')}');
       case 'var_somar':
         p(r, '${variavel(b['n'])} = ${variavel(b['n'], ler: true)} + ${valor(b['v'], dentro: true)}');
+      case 'ritmo':
+        final dur = b.containsKey('s') ? ', math.max(0.01, ${v('s')})' : '';
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:ritmo(math.clamp(${valor(b['p'], dentro: true)} / 100, 0, 4)$dur)'));
       case 'animar':
         final n = nome(b, 'n', 'a animação');
         comObjeto(r, b['o'], (r, o) => p(r, '$o:animar($n)'));

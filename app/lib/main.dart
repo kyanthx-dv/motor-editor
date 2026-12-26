@@ -182,6 +182,7 @@ const _iconesComponente = <String, IconData>{
   'Luz': Icons.lightbulb_outline,
   'Armas': Icons.gavel,
   'Falar': Icons.forum_outlined,
+  'Ritmo': Icons.slow_motion_video,
 };
 
 enum _Escolha { salvar, descartar, cancelar }
@@ -1582,6 +1583,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ].join(', '),
       'Luz' => v['raio'] is num ? 'Alcance ${v['raio']}' : '',
       'vida' => v['atual'] is num ? '${v['atual']}' : '',
+      'Ritmo' => v['valor'] is num ? '${((v['valor'] as num) * 100).round()}%' : '',
       _ => '',
     };
   }
@@ -3493,10 +3495,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           if (extras.remove(id) && sel != null) extras.add(sel!);
           sel = id;
           _revelar(id);
-          // arrastar leva o grupo: só quem não tem Pai (os filhos acompanham o pai)
+          // arrastar leva o grupo; quem tem o pai também selecionado vai com ele
           _inicio.clear();
           for (final m in _raizesSel()) {
-            if (ed.pai(m) != 0) continue;
             final pr = ed.propriedades(m);
             _inicio[m] = Offset(pr.x, pr.y);
           }
@@ -3954,6 +3955,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             PaginaConfig('armas', 'Armas', Icons.gavel, (_) => PainelArmas(
                   ler: () => ler('armas'),
                   sons: _nomesParaBlocos('som'),
+                  pedirImagem: ed.projetoAtivo ? _pedirAsset : null,
                   aoMudar: (m) => _tentar(() {
                     ed.definirEstado('armas', m.isEmpty ? '' : jsonEncode(armasParaOJogo(m)));
                     // Sem isto a arma existe mas nenhuma tecla ataca.
@@ -3981,6 +3983,26 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         },
       );
 
+  /// `assets/icone.png` do projeto: o `.exe` exportado sai com ele.
+  Future<void> _escolherIcone() async {
+    if (!ed.projetoAtivo) return _msg('O ícone fica guardado no projeto: crie ou abra um.', erro: true);
+    final arq = await escolherPng();
+    if (arq == null || !mounted) return;
+    try {
+      final img = await decodeImageFromList(await File(arq).readAsBytes());
+      final (w, h) = (img.width, img.height);
+      img.dispose();
+      if (!mounted) return;
+      if (w > 4096 || h > 4096) return _msg('Imagem grande demais para ícone ($w×$h): o máximo é 4096.', erro: true);
+      final destino = File([ed.projetoTexto(1), 'assets', 'icone.png'].join(Platform.pathSeparator));
+      destino.parent.createSync(recursive: true);
+      File(arq).copySync(destino.path);
+      _msg(w == h ? 'Ícone guardado. Exporte o jogo para o ver.' : 'Ícone guardado. Não é quadrada ($w×$h): sobra espaço vazio dos lados.');
+    } catch (e) {
+      _msg('Não deu para usar essa imagem: $e', erro: true);
+    }
+  }
+
   /// O jogo pronto para mandar a alguém: um `.exe` só, ou a pasta.
   Future<void> _exportarJogo() async {
     if (previa || !_gravarScripts()) return;
@@ -3988,11 +4010,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       context: context,
       builder: (_) => const DialogoEscolha(titulo: 'Exportar jogo', opcoes: [
         Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined),
+        Opcao('icone', 'Ícone do jogo', 'Escolha um PNG quadrado, de 256 ou mais. Sem ele, o .exe sai com o da Veyra', 'Computador', Icons.image_outlined),
         Opcao('pasta', 'Pasta do jogo', 'cena.json e assets, para abrir no player', 'Outros', Icons.folder_outlined),
         Opcao('apk', 'Android (APK)', '', 'Celular', Icons.android, motivo: 'Ainda não: o APK precisa ser assinado fora do editor'),
       ]),
     );
     if (como == null || !mounted) return;
+    if (como == 'icone') return _escolherIcone();
     if (como == 'pasta') {
       final p = await escolherPasta('Exportar aqui');
       if (p == null || !mounted) return;
@@ -4016,6 +4040,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       r.exitCode == 0
           ? _msg('Jogo exportado: $saida (${(File(saida).lengthSync() / 1048576).toStringAsFixed(1)} MB)')
           : _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
+      if (r.exitCode == 0 && '${r.stderr}'.contains('ícone')) _msg('Jogo exportado, mas sem o ícone: ${'${r.stderr}'.trim()}', erro: true);
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     } on IOException catch (e) {
@@ -4425,6 +4450,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     'Prop': 'Decoração',
     'Luz': 'Luz',
     'Falar': 'Falar',
+    'Ritmo': 'Velocidade do tempo',
   };
 
   static const _nomesDasSecoes = {
@@ -4438,6 +4464,23 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   TituloSecao _secao(String t, [String palavras = '', bool avancada = false]) =>
       TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras, avancada: avancada);
+
+  Offset _posicaoDe(int id) {
+    try {
+      final p = ed.propriedades(id);
+      return Offset(p.x, p.y);
+    } on ErroEditor {
+      return Offset.zero;
+    }
+  }
+
+  String _nomeDe(int id) {
+    final q = quadro;
+    for (var i = 0; q != null && i < nomes.length && i < q.n; i++) {
+      if (q.id(i) == id && nomes[i].isNotEmpty) return nomes[i];
+    }
+    return 'objeto $id';
+  }
 
   Widget _inspetor() {
     final p = prop, s = sel;
@@ -4463,6 +4506,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     } else {
       final i = [for (var k = 0; k < (quadro?.n ?? 0); k++) k].firstWhere((k) => quadro!.id(k) == s, orElse: () => -1);
       final nome = (i >= 0 && i < nomes.length) ? nomes[i] : '';
+      // Num filho, x e y contam a partir do pai.
+      final pai = ed.pai(s), base = pai == 0 ? Offset.zero : _posicaoDe(pai);
+      final doPai = pai == 0 ? null : _nomeDe(pai);
       Widget num(String k, String rotulo, double v, void Function(double) f, {bool lado = false}) => CampoNum(
             key: ValueKey('$k$s'),
             rotulo: rotulo,
@@ -4493,8 +4539,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             onValor: (t) => _tentar(() => ed.nome(s, t), nomesTambem: true),
           ),
           _campoCamada(s, habil),
-          _secao('Transform', 'x y largura altura'),
-          DuplaCampos('Posição', num('x', 'x', p.x, (v) => _tentar(() => ed.mover(s, v, p.y))), num('y', 'y', p.y, (v) => _tentar(() => ed.mover(s, p.x, v)))),
+          _secao('Transform', 'x y largura altura pai'),
+          DuplaCampos('Posição', num('x', 'x', p.x - base.dx, (v) => _tentar(() => ed.mover(s, base.dx + v, p.y))),
+              num('y', 'y', p.y - base.dy, (v) => _tentar(() => ed.mover(s, p.x, base.dy + v)))),
+          if (doPai != null)
+            Padding(
+              key: const ValueKey('posicao-no-pai'),
+              padding: const EdgeInsets.only(left: DuplaCampos.larguraRotulo, bottom: 6),
+              child: Text('A partir de $doPai: 0, 0 é o meio dele.', style: TextStyle(fontSize: 11, color: Cores.fraco)),
+            ),
           DuplaCampos(
             'Tamanho',
             num('w', 'L', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),

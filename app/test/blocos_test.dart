@@ -127,6 +127,8 @@ List<Bloco> todos() => [
         b('particulas', {'o': {'o': 'nome', 'n': 'alvo'}}),
         b('particulas_em', {'n': 'confete'}),
         b('animar', {'n': 'auto'}),
+        b('ritmo', {'p': 50, 's': 0.05}),
+        b('ritmo', {'o': {'o': 'nome', 'n': 'alvo'}, 'p': 100}),
         b('pausar'),
         b('cena', {'n': 'fase2', 'f': 'circulo'}),
         b('recomecar'),

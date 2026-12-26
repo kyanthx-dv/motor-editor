@@ -229,7 +229,6 @@ fn entrada_invalida_e_recusada_sem_mudar_nada() {
     assert!(d.definir_tamanho(1, 10, 1001).is_err());
     assert!(d.definir_velocidade(1, f64::NAN, 0.0).is_err());
     assert!(d.mover(1, f64::INFINITY, 0.0).is_err());
-    assert!(d.mover(12, 1.0, 1.0).unwrap_err().contains("tem Pai"));
     assert!(d.mover(999, 1.0, 1.0).unwrap_err().contains("não existe"));
     assert!(d.definir_nome(1, "").is_err());
     assert!(d.criar_retangulo(&"x".repeat(65), 0.0, 0.0).is_err());
@@ -475,5 +474,37 @@ fn irmao_com_pai_que_gira_ajusta_o_offset_pela_rotacao_inversa() {
         xy(&c),
         (20.0, 5.0),
         "Transform recebe o deslocamento de mundo"
+    );
+}
+
+#[test]
+fn mover_um_filho_muda_a_distancia_ao_pai_e_leva_os_dele() {
+    let mut d = Documento::abrir(&fixture()).unwrap();
+    let pai = d.criar_retangulo("pai", 100.0, 100.0).unwrap();
+    let filho = d.criar_retangulo("filho", 110.0, 100.0).unwrap();
+    let neto = d.criar_retangulo("neto", 115.0, 100.0).unwrap();
+    d.definir_pai(filho, Some(pai)).unwrap();
+    d.definir_pai(neto, Some(filho)).unwrap();
+    d.mover(filho, 130.0, 80.0).unwrap();
+    let ent = |d: &Documento, id: u64| -> serde_json::Value {
+        let j: serde_json::Value = serde_json::from_str(&d.para_texto()).unwrap();
+        let l = j["entidades"].as_array().unwrap().clone();
+        l.into_iter().find(|e| e["id"] == id).unwrap()
+    };
+    let f = ent(&d, filho);
+    assert_eq!(
+        (f["Pai"]["dx"].as_f64(), f["Pai"]["dy"].as_f64()),
+        (Some(30.0), Some(-20.0))
+    );
+    assert_eq!(f["Transform"]["x"].as_f64(), Some(130.0));
+    let n = ent(&d, neto);
+    assert_eq!(n["Transform"]["x"].as_f64(), Some(135.0));
+    assert_eq!(n["Pai"]["dx"].as_f64(), Some(5.0));
+    // O pai anda e o filho mantém a distância.
+    d.mover(pai, 0.0, 0.0).unwrap();
+    let f = ent(&d, filho);
+    assert_eq!(
+        (f["Transform"]["x"].as_f64(), f["Pai"]["dx"].as_f64()),
+        (Some(30.0), Some(30.0))
     );
 }

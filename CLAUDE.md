@@ -48,4 +48,4 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 
 ## Próximo
 
-Arma na mão que gira com a mira; velocidade por objeto; ícone no `.exe` exportado. Depois: APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.
+APK (assinatura é do usuário), gamepad num aparelho, medir a luz no Redmi 13C.

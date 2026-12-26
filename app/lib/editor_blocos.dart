@@ -26,7 +26,7 @@ const _simboloBloco = <String, IconData>{
   'tocar': Icons.compress, 'cada': Icons.timer_outlined, 'tecla': Icons.keyboard_outlined, 'tela': Icons.touch_app, 'aviso': Icons.campaign_outlined,
   'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
   'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'camada': Icons.layers_outlined, 'destruir': Icons.delete_outline,
-  'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined,
+  'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined, 'ritmo': Icons.slow_motion_video,
   'luz': Icons.lightbulb_outline, 'neon': Icons.blur_on, 'escurecer': Icons.dark_mode_outlined,
   'ir': Icons.moving, 'seguir': Icons.near_me_outlined, 'angulo': Icons.explore_outlined, 'controle': Icons.gamepad_outlined, 'parado': Icons.pan_tool_outlined,
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,

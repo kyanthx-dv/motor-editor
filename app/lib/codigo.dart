@@ -137,7 +137,7 @@ const _metodos = [
 /// Só em Luau.
 const _camposLua = [..._campos, 'vars', 'toque_x', 'toque_y'];
 const _metodosLua = [
-  ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar',
+  ..._metodos, 'avisar', 'ir_para', 'reiniciar_cena', 'pausar', 'salvar_jogo', 'dialogo', 'tremer', 'efeito', 'particulas', 'camera_seguir', 'camera_zoom', 'animar', 'ritmo',
   'perto', 'sorteado', 'todos', 'contar', 'guardar', 'guardado', 'ultima_copia', 'lembrar', 'lembrado', 'criar', 'pintar', 'pintar_celula', 'tamanho_do_mapa', 'tile_em', 'tecla', 'tela_apertada', 'tocar', 'musica', 'parar_musica',
 ];
 const _eventos = ['botao', 'tocar', 'clicado', 'comecar', 'passo', 'tecla', 'tela', 'acao', 'aviso', 'evento'];
@@ -174,6 +174,7 @@ const ajudas = <String, (String, String)>{
   'particulas': ('particulas("faisca", x, y)', 'faisca, explosao, fumaca, poeira, brilho, folhas, confete'),
   'camera_seguir': ('camera_seguir("objeto")', 'a câmera segue o objeto; sem nome, para'),
   'camera_zoom': ('camera_zoom(vezes, segundos)', 'aproxima ou afasta'),
+  'ritmo': ('ritmo(0.5, segundos)', 'velocidade do tempo só deste objeto: 0 a 4, 1 é o normal'),
   'animar': ('animar("animação")', 'toca uma animação do objeto'),
   'perto': ('perto("nome ou etiqueta", distância)', 'o objeto mais perto, ou nil'),
   'sorteado': ('sorteado("nome ou etiqueta")', 'um objeto qualquer, ou nil'),

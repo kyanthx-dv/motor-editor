@@ -9,7 +9,7 @@ import 'nivel.dart';
 import 'tema.dart';
 import 'ui_modelo.dart' show Json, numero, redondo;
 
-const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas', 'Luz', 'Falar'};
+const _comFormulario = {'Body', 'Controller', 'IA', 'vida', 'Coletavel', 'Etiquetas', 'Texto', 'Armas', 'Luz', 'Falar', 'Ritmo'};
 
 bool temFormulario(String nome) => _comFormulario.contains(nome);
 
@@ -369,6 +369,20 @@ class FormComponente extends StatelessWidget {
           _numero('atual', 'vida', 100),
           _numero('max', 'máximo', 100, min: 1),
           _simNao('invencivel', 'Invencível'),
+        ],
+      'Ritmo' => [
+          CampoNum(
+            key: ValueKey('campo-$chave-valor'),
+            rotulo: 'velocidade %',
+            largura: 78,
+            valor: numero(_m['valor'], 1) * 100,
+            min: 0,
+            max: 400,
+            habilitado: habilitado,
+            onValor: (v) => _por('valor', redondo(v) / 100),
+          ),
+          Text('100 é o normal, 50 é câmera lenta, 0 fica parado. Vale só para este objeto: movimento, animação, IA e script.',
+              style: TextStyle(fontSize: 11, color: Cores.fraco, height: 1.35)),
         ],
       'Etiquetas' => [
           CampoTexto(
