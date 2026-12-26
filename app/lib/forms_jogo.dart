@@ -31,10 +31,13 @@ const armasProntas = <(String, String, IconData, Json)>[
 
 /// `estado.armas`: lista à esquerda, os números da escolhida à direita.
 class PainelArmas extends StatefulWidget {
-  const PainelArmas({super.key, required this.ler, required this.aoMudar, this.sons = const []});
+  const PainelArmas({super.key, required this.ler, required this.aoMudar, this.sons = const [], this.pedirImagem});
   final Json Function() ler;
   final void Function(Json) aoMudar;
   final List<String> sons;
+
+  /// Escolhe uma imagem do projeto; nulo quando não há projeto.
+  final Future<String?> Function()? pedirImagem;
   @override
   State<PainelArmas> createState() => _PainelArmasState();
 }
@@ -71,6 +74,17 @@ class _PainelArmasState extends State<PainelArmas> {
 
     final bala = a['projetil'] is Map ? Json.from(a['projetil'] as Map) : <String, dynamic>{};
     void porBala(String k, Object? v) => por('projetil', {...bala, k: v});
+    final mao = a['na_mao'] is Map ? Json.from(a['na_mao'] as Map) : <String, dynamic>{};
+    final imagem = mao['imagem'] is String ? mao['imagem'] as String : '';
+    Widget daMao(String k, String rotulo, double padrao, {double min = 0, double max = 200}) => CampoNum(
+          key: ValueKey('arma-$id-mao-$k'),
+          rotulo: rotulo,
+          largura: 150,
+          valor: numero(mao[k], padrao),
+          min: min,
+          max: max,
+          onValor: (v) => por('na_mao', {...mao, k: _redondo(v)}),
+        );
     Widget num_(String k, String rotulo, double padrao, {double min = 0, double max = 2000, bool daBala = false}) => CampoNum(
           key: ValueKey('arma-$id-$k'),
           rotulo: rotulo,
@@ -154,6 +168,37 @@ class _PainelArmasState extends State<PainelArmas> {
         ],
         som('som_disparo', 'Som do ataque'),
         som('som_acerto', 'Som ao acertar'),
+        const SizedBox(height: 10),
+        Text('Na mão', style: tituloDialogo()),
+        const SizedBox(height: 3),
+        Text('O desenho gira com a mira. A imagem deve olhar para a direita; se não, acerte no giro (espada em pé: 90).',
+            style: TextStyle(fontSize: 11.5, color: Cores.fraco)),
+        const SizedBox(height: 6),
+        Row(children: [
+          SizedBox(width: 150, child: Text('Imagem', style: TextStyle(fontSize: 11.5, color: Cores.fraco))),
+          Flexible(
+            child: Botao(imagem.isEmpty ? 'Escolher…' : imagem.split('/').last,
+                key: const ValueKey('arma-imagem'),
+                dica: widget.pedirImagem == null ? 'Precisa de um projeto' : 'PNG da arma',
+                onPressed: widget.pedirImagem == null
+                    ? null
+                    : () async {
+                        final i = await widget.pedirImagem!();
+                        if (i != null && i.isNotEmpty && mounted) por('na_mao', {...mao, 'imagem': i});
+                      }),
+          ),
+          if (imagem.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            Botao('Tirar', key: const ValueKey('arma-sem-imagem'), onPressed: () => por('na_mao', null)),
+          ],
+        ]),
+        const SizedBox(height: 6),
+        if (imagem.isNotEmpty) ...[
+          daMao('distancia', 'Distância do corpo', 14),
+          daMao('altura', 'Sobe ou desce', 0, min: -200),
+          daMao('escala', 'Tamanho (vezes)', 1, min: 0.05, max: 20),
+          daMao('giro', 'Giro (graus)', 0, min: -360, max: 360),
+        ],
         const SizedBox(height: 8),
         Align(
           alignment: Alignment.centerLeft,

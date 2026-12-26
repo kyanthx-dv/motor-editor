@@ -545,21 +545,36 @@ impl Documento {
     }
 
     /// Move a entidade para `(x, y)`; os dependentes (`Pai`) andam o mesmo deslocamento, para o arquivo continuar coerente.
-    /// Uma entidade que tem `Pai` não se move sozinha (o runtime a recalcula a partir do pai): mova o pai.
+    /// Num filho muda também `Pai.dx/dy`, que é de onde o runtime tira a posição dele a cada passo.
     pub fn mover(&mut self, id: u64, x: f64, y: f64) -> R<()> {
         finito("x", x)?;
         finito("y", y)?;
+        // Onde está o pai e quanto está girado (se `Pai.girar`); um pai que já não existe não conta.
+        let do_pai = match self.pai(id)? {
+            Some(p) => self.posicao(p).ok().map(|(px, py)| (px, py, self.giro(p))),
+            None => None,
+        };
         let (ox, oy) = {
             let e = self.ent_mut(id)?;
-            if e.contains_key("Pai") {
-                return Err(format!("a entidade {id} tem Pai: mova o pai"));
-            }
             let t = e
                 .get("Transform")
                 .and_then(Value::as_object)
                 .ok_or_else(|| format!("a entidade {id} não tem Transform"))?;
             (num(t, "x"), num(t, "y"))
         };
+        if let Some((px, py, rot)) = do_pai {
+            if let Some(Value::Object(p)) = self.ent_mut(id)?.get_mut("Pai") {
+                let (wx, wy) = (x - px, y - py);
+                let girar = matches!(p.get("girar"), Some(Value::Bool(true)));
+                let (c, s) = if girar {
+                    (rot.cos(), rot.sin())
+                } else {
+                    (1.0, 0.0)
+                };
+                p.insert("dx".into(), json!(wx * c + wy * s));
+                p.insert("dy".into(), json!(-wx * s + wy * c));
+            }
+        }
         let (dx, dy) = (x - ox, y - oy);
         for d in self.com_descendentes(id) {
             let e = self.ent_mut(d)?;
@@ -575,6 +590,14 @@ impl Documento {
         }
         self.tocou();
         Ok(())
+    }
+
+    fn giro(&self, id: u64) -> f64 {
+        self.ents()
+            .iter()
+            .find(|e| Self::id_de(e) == Some(id))
+            .and_then(|e| e["Transform"]["rot"].as_f64())
+            .unwrap_or(0.0)
     }
 
     pub fn definir_nome(&mut self, id: u64, nome: &str) -> R<()> {
