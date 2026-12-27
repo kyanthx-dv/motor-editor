@@ -162,12 +162,170 @@ Map<String, String> _mundo(bool v) {
   });
 }
 
+/// "Guarda-Noturno": a lanterna aponta para o mouse no PC e para o joystick da direita no celular. O mesmo jogo serve nos
+/// dois, sem blocos à parte.
+Map<String, String> _guardaNoturno(bool _) {
+  const w = 800.0, h = 450.0, muro = [58, 64, 84];
+  Bloco jogo(String n) => {'v': 'var', 'onde': 'jogo', 'n': n};
+  Bloco sorteio(num a, num b) => {'v': 'sorteio', 'a': a, 'b': b};
+  Bloco cmp(Object a, String op, Object b) => {'v': 'cmp', 'op': op, 'a': a, 'b': b};
+  const alvo = {'o': 'var', 'onde': 'local', 'n': 'alvo'};
+  const jogador = {'o': 'nome', 'n': 'jogador'};
+  const botao = {'cor': [36, 28, 10], 'estilo': {'cor': [255, 214, 90], 'raio': 10}};
+  _Obj controle(String id, double x, bool mover) => {
+        'id': id, 'tipo': 'joystick', 'x': x, 'y': h - 150, 'w': 120, 'h': 120, 'mover': mover, 'so_em': 'celular',
+        if (!mover) 'vars': {'forca': 'mirando'},
+      };
+  _Obj centro(String id, String t, num y, num tam) =>
+      {'id': id, 'tipo': 'texto', 'texto': t, 'ancora': 'topo', 'y': y, 'fonte': 'motor/padrao.ttf', 'tamanho': tam, 'cor': [255, 255, 255]};
+  final arvores = const [(130, 110), (250, 330), (390, 120), (560, 340), (670, 150), (700, 300), (110, 260), (470, 230)];
+  return _projeto({
+    'tipo': 'rpg',
+    'filtro_imagem': 'nitido',
+    'ordenar_por_y': true,
+    'luz': {'escuro': 0.93, 'cor': [14, 20, 52]},
+    'vars': {'moedas': 0, 'recorde': 0, 'tempo': 60, 'vidas': 3, 'acabou': false, 'protegido': false, 'mirando': 0},
+    // Só o recorde passa de uma partida para a outra.
+    'persistir': ['recorde'],
+    'scripts': ['scripts/partida.luau'],
+    'sons': {'pegar': 'sons/pegar.wav', 'dano': 'sons/dano.wav', 'vitoria': 'sons/vitoria.wav'},
+    'camadas': [
+      {'id': 'chao', 'fator': 1, 'itens': [{'x': 0, 'y': 0, 'w': w, 'h': h, 'cor': [70, 104, 78]}]},
+    ],
+    'interface': [
+      _texto('placar', 'Moedas: {moedas}', 24, 22),
+      _texto('vidas', 'Vidas: {vidas}', 24, 50, 18),
+      centro('relogio', '{tempo}', 20, 30),
+      {'id': 'luz', 'tipo': 'botao', 'texto': 'Luz', 'x': w - 100, 'y': 24, 'w': 76, 'h': 44, 'fonte': 'motor/padrao.ttf', 'so_em': 'celular', ...botao},
+      controle('andar', 30, true),
+      controle('mira', w - 150, false),
+    ],
+    'interfaces': {
+      'fim': {
+        'elementos': [
+          {
+            'id': 'painel_fim', 'tipo': 'painel', 'ancora': 'centro', 'w': 360, 'h': 240,
+            'estilo': {'cor': [28, 34, 58], 'raio': 14, 'borda': {'largura': 2, 'cor': [255, 214, 90]}},
+            'filhos': [
+              centro('titulo_fim', 'Amanheceu!', 22, 30),
+              centro('moedas_fim', 'Moedas: {moedas}', 74, 22),
+              centro('recorde_fim', 'Recorde: {recorde}', 106, 22),
+              {'id': 'de_novo', 'tipo': 'botao', 'texto': 'Jogar de novo', 'ancora': 'topo', 'y': 160, 'w': 190, 'h': 52, 'fonte': 'motor/padrao.ttf', ...botao},
+            ],
+          },
+        ],
+      },
+    },
+  }, [
+    _obj(1, 'jogador', w / 2, h / 2, 24, 24, [255, 255, 255], {
+      ..._imagem('jogador'), 'Etiquetas': ['jogador'], 'Body': {'w': 14, 'h': 10, 'massa': 1}, ..._andar, ..._script('jogador'),
+    }),
+    // A lanterna é filha do jogador: anda com ele.
+    _obj(2, 'lanterna', w / 2 + 6, h / 2 - 8, 6, 6, [255, 226, 150], {
+      'Pai': {'id': 1, 'dx': 6, 'dy': -8},
+      'Luz': {'raio': 260, 'abertura': 62, 'aponta': 'mouse', 'cor': [255, 232, 180], 'forca': 1.2},
+    }),
+    _obj(3, 'muro', w / 2, 8, w, 16, muro, _fixo(w, 16)),
+    _obj(4, 'muro', w / 2, h - 8, w, 16, muro, _fixo(w, 16)),
+    _obj(5, 'muro', 8, h / 2, 16, h, muro, _fixo(16, h)),
+    _obj(6, 'muro', w - 8, h / 2, 16, h, muro, _fixo(16, h)),
+    _obj(7, 'moeda', 560, 150, 24, 24, [255, 255, 255], {
+      ..._imagem('moeda', pe: 0.5), 'Etiquetas': ['moedas'], 'Body': {'w': 18, 'h': 18, 'massa': 0, 'sensor': true},
+      'Brilho': {'cor': [255, 206, 84], 'tamanho': 10, 'forca': 0.5}, ..._script('moeda'),
+    }),
+    _obj(8, 'lobo', 90, 80, 24, 24, [255, 255, 255], {
+      ..._imagem('lobo'), 'Etiquetas': ['lobos'], 'Body': {'w': 14, 'h': 10, 'massa': 1}, ..._andar, ..._script('lobo'),
+    }),
+    for (final (i, p) in arvores.indexed) _obj(20 + i, 'pinheiro', p.$1, p.$2, 24, 42, [255, 255, 255], {..._imagem('pinheiro'), ..._fixo(10, 6)}),
+  ], false, {
+    'partida': [
+      _b('comecar', {}, [
+        _b('nota', {'texto': 'Este script é da cena: cuida das moedas, do relógio e do fim.'}),
+        _b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': cmp(jogo('recorde'), '==', 0), 'b': {'v': 'tem_save'}}}, [
+          _b('jogo_carregar'),
+          _b('parar'),
+        ]),
+        _b('repetir', {'n': 4}, [_b('copia', {'n': 'moeda', 'x': sorteio(60, 740), 'y': sorteio(70, 390)})]),
+      ]),
+      _b('cada', {'s': 1}, [
+        _b('se', {'c': jogo('acabou')}, [_b('parar')]),
+        _b('var_somar', {'n': jogo('tempo'), 'v': -1}),
+        _b('se', {'c': cmp(jogo('tempo'), '<=', 0)}, [_b('avisar', {'n': 'fim'})]),
+      ]),
+      _b('cada', {'s': 12}, [
+        _b('nota', {'texto': 'Cada 12 segundos chega mais um lobo.'}),
+        _b('se', {'c': {'v': 'nao', 'a': jogo('acabou')}}, [_b('copia', {'n': 'lobo', 'x': 740, 'y': sorteio(80, 380)})]),
+      ]),
+      _b('aviso', {'n': 'fim'}, [
+        _b('se', {'c': jogo('acabou')}, [_b('parar')]),
+        _b('var_mudar', {'n': jogo('acabou'), 'v': true}),
+        _b('som', {'n': 'vitoria', 'v': 60}),
+        _b('escurecer', {'v': 0, 's': 1.5}),
+        _b('se', {'c': cmp(jogo('moedas'), '>', jogo('recorde'))}, [
+          _b('var_mudar', {'n': jogo('recorde'), 'v': jogo('moedas')}),
+          _b('jogo_salvar'),
+        ]),
+        _b('se', {'c': cmp(jogo('vidas'), '<=', 0)}, [_b('texto_ui', {'id': 'titulo_fim', 'v': 'Os lobos te pegaram'})]),
+        _b('interface', {'f': 'abrir', 'n': 'fim'}),
+      ]),
+      _b('botao', {'id': 'de_novo'}, [
+        _b('se', {'c': {'v': 'tem_save'}}, [_b('jogo_carregar')], [_b('recomecar')]),
+      ]),
+    ],
+    'jogador': [
+      _b('quadro', {}, [
+        _b('se', {'c': jogo('acabou')}, [_b('parado')], [_b('controle', {'v': 130})]),
+      ]),
+      _b('tecla', {'k': 'F'}, [_b('usar', {'n': 'luz'})]),
+      _b('botao', {'id': 'luz'}, [_b('usar', {'n': 'luz'})]),
+      _b('definir', {'n': 'luz'}, [
+        _b('nota', {'texto': 'A lanterna já segue o mouse, ou o joystick da direita no celular. Veja "Luz" no inspetor dela.'}),
+        _b('ligar', {'l': 'trocar', 'p': 'luz', 'o': {'o': 'filho', 'n': 'lanterna'}}),
+      ]),
+    ],
+    'moeda': [
+      _b('tocar', {'quem': 'jogador'}, [
+        _b('var_somar', {'v': 1, 'n': jogo('moedas')}),
+        _b('som', {'n': 'pegar', 'v': 60}),
+        _b('particulas', {'n': 'brilho', 'q': 14}),
+        _b('copia', {'n': 'moeda', 'x': sorteio(60, 740), 'y': sorteio(70, 390)}),
+        _b('destruir'),
+      ]),
+    ],
+    'lobo': [
+      _b('quadro', {}, [
+        _b('guardar', {'o': {'o': 'perto', 'f': 'jogador', 'd': 230}, 'g': {'onde': 'local', 'n': 'alvo'}}),
+        _b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': {'v': 'existe', 'o': alvo}, 'b': {'v': 'nao', 'a': jogo('acabou')}}},
+            [_b('seguir', {'o': alvo, 'v': 62, 'd': 6})], [_b('parado')]),
+      ]),
+      _b('tocar', {'quem': 'jogador'}, [
+        _b('se', {'c': {'v': 'e_ou', 'op': 'or', 'a': jogo('protegido'), 'b': jogo('acabou')}}, [_b('parar')]),
+        _b('var_mudar', {'n': jogo('protegido'), 'v': true}),
+        _b('var_somar', {'v': -1, 'n': jogo('vidas')}),
+        _b('som', {'n': 'dano'}),
+        _b('tremer', {'f': 6, 's': 0.3}),
+        _b('clarao', {'c': '#D02020', 's': 0.3}),
+        _b('piscar', {'o': jogador, 's': 1.2}),
+        _b('se', {'c': cmp(jogo('vidas'), '<=', 0)}, [_b('avisar', {'n': 'fim'})]),
+        _b('esperar', {'s': 1.2}),
+        _b('var_mudar', {'n': jogo('protegido'), 'v': false}),
+      ]),
+    ],
+  });
+}
+
 final modelosDeProjeto = <ModeloProjeto>[
   ModeloProjeto('vazio', 'Vazio', 'Uma cena em branco. Você põe tudo.', (v) => v ? _projeto({}, [], true) : const {}),
   ModeloProjeto('cima', 'Visão de cima', 'Andar para todos os lados, juntar moedas, árvores que tapam.', _deCima,
       arquivos: const {'jogador.png': 'sprites', 'moeda.png': 'sprites', 'pinheiro.png': 'sprites'}),
   ModeloProjeto('plataforma', 'Plataforma', 'Correr e pular, com gravidade e fundo que anda.', _plataforma,
       arquivos: const {'jogador.png': 'sprites', 'moeda.png': 'sprites'}),
+  ModeloProjeto('guarda', 'Guarda-Noturno', 'Lanterna no escuro, moedas, lobos, relógio e recorde. PC e celular.', _guardaNoturno,
+      arquivos: const {
+        'jogador.png': 'sprites', 'moeda.png': 'sprites', 'lobo.png': 'sprites', 'pinheiro.png': 'sprites', //
+        'pegar.wav': 'sons', 'dano.wav': 'sons', 'vitoria.wav': 'sons',
+      },
+      emPe: false),
   ModeloProjeto('mundo', 'Mundo gerado', 'Água, areia, grama e pedra feitos por uma semente.', _mundo),
   ModeloProjeto('exemplo', nomeDoExemplo, 'Jogo completo só com blocos: lobos, conversa e uma caverna.', (_) => textosDoExemplo(),
       arquivos: arquivosDoExemplo, emPe: false),

@@ -88,7 +88,7 @@ const categorias = <String, (String, int)>{
 /// Pouco usados por quem começa: no modo simples ficam atrás de "Mais". A busca acha todos.
 const categoriasRaras = {'listas', 'mapa', 'meus', 'ajuda'};
 const blocosRaros = {
-  'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'ligar', 'angulo',
+  'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'angulo',
   'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'recado', 'missao', 'missao_fim', 'cam_parar', 'clarao', 'particulas_em', 'avisar', 'sem_musica',
 };
 
@@ -130,6 +130,10 @@ const _maisSuave = {
   'vv': ('{}', Campo(Tipo.marca, padrao: true, rotulo: 'ir e voltar')),
 };
 const _partes = {'aparencia': 'cor e imagem', 'contorno': 'contorno', 'luz': 'luz', 'brilho': 'neon'};
+/// Para onde se vira ou atira. A mira é o mouse no PC e o joystick no celular.
+const _paraOnde = {'mira': 'o mouse (ou joystick)', 'anda': 'onde ele anda', 'frente': 'a frente dele'};
+/// O que dá para perguntar se está ligado.
+const partesLigadas = {'luz': 'a luz', 'brilho': 'o neon'};
 const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
 const _lista = Campo(Tipo.nome, fonte: 'lista', padrao: '', rotulo: 'lista');
 const _particulas = Campo(Tipo.nome, fonte: 'particulas', padrao: 'faisca', rotulo: 'partículas');
@@ -264,7 +268,7 @@ final Map<String, Definicao> definicoes = {
   }),
   'para_objeto': const Definicao('objeto', 'para cada objeto {f}', {'f': _quem}, corpo: true),
   'ligar': const Definicao('objeto', '{l} {p} de {o}', {
-    'l': Campo(Tipo.opcao, padrao: 'desligar', opcoes: {'ligar': 'ligar', 'desligar': 'desligar'}),
+    'l': Campo(Tipo.opcao, padrao: 'desligar', opcoes: {'ligar': 'ligar', 'desligar': 'desligar', 'trocar': 'ligar ou desligar'}),
     'p': Campo(Tipo.opcao, padrao: 'contorno', opcoes: _partes),
     'o': _eu,
   }),
@@ -285,6 +289,29 @@ final Map<String, Definicao> definicoes = {
   'animar': const Definicao('objeto', 'tocar a animação {n} em {o}', {
     'n': Campo(Tipo.nome, fonte: 'animacao', padrao: '', rotulo: 'animação'),
     'o': _eu,
+  }),
+  'virar': const Definicao('objeto', 'virar {o} para {p}', {
+    'o': _eu,
+    'p': Campo(Tipo.opcao, padrao: 'mira', opcoes: _paraOnde),
+  }, extras: {
+    'j': ('usando o joystick {}', _elemento),
+    'g': ('mais {}°', Campo(Tipo.valor, padrao: 90)),
+  }),
+  'virar_para': const Definicao('objeto', 'virar {o} para o objeto {d}', {
+    'o': _eu,
+    'd': Campo(Tipo.objeto, padrao: {'o': 'nome', 'n': ''}),
+  }, extras: {
+    'g': ('mais {}°', Campo(Tipo.valor, padrao: 90)),
+  }),
+  'atirar': const Definicao('objeto', 'atirar {n} de {o} para {p} a {v} de velocidade', {
+    'n': Campo(Tipo.nome, fonte: 'copiavel', padrao: '', rotulo: 'objeto ou modelo'),
+    'o': _eu,
+    'p': Campo(Tipo.opcao, padrao: 'mira', opcoes: _paraOnde),
+    'v': Campo(Tipo.valor, padrao: 300),
+  }, extras: {
+    'j': ('usando o joystick {}', _elemento),
+    'd': ('a {} de distância', Campo(Tipo.valor, padrao: 24)),
+    'g': ('e guardar em {}', _guarda),
   }),
   // --- Mover
   'ir': const Definicao('mover', 'levar {o} até x {x} y {y} em {s} s {e}', {
@@ -447,6 +474,34 @@ final Map<String, Definicao> definicoes = {
   'nota': const Definicao('ajuda', 'nota: {texto}', {'texto': Campo(Tipo.texto, padrao: 'escreva aqui')}),
 };
 
+/// Menor e maior valor que uma conta simples pode dar; `null` = depende do jogo.
+(double, double)? _faixa(Object? v) {
+  if (v is num) return (v.toDouble(), v.toDouble());
+  if (v is Map && v['v'] == 'sorteio' && v['a'] is num && v['b'] is num) {
+    final a = (v['a'] as num).toDouble(), b = (v['b'] as num).toDouble();
+    return a <= b ? (a, b) : (b, a);
+  }
+  return null;
+}
+
+/// Por que um bloco certo pode não fazer nada nesta cena: falta Física para encostar, ou a cópia nasce fora da tela.
+/// [tela] = `null` quando a câmera anda (aí o mapa pode ser maior).
+String? avisoDaCena(Bloco b, {required List<String> donosSemFisica, required Set<String> semFisica, (double, double)? tela}) {
+  switch (b['t']) {
+    case 'tocar':
+      if (donosSemFisica.isNotEmpty) return '${donosSemFisica.first} não tem Física, por isso nada encosta nele. Adicione-a no inspetor';
+      final quem = '${b['quem'] ?? ''}'.trim();
+      return semFisica.contains(quem) ? '$quem não tem Física, por isso não dá para encostar nele. Adicione-a no inspetor' : null;
+    case 'copia' || 'copia_de' || 'criar' when tela != null:
+      final x = _faixa(b['x']), y = _faixa(b['y']);
+      // Nascer um pouco fora e entrar a andar é de propósito.
+      if (b.containsKey('vx') || b.containsKey('vy')) return null;
+      if (x != null && (x.$2 < 0 || x.$1 > tela.$1)) return 'nasce fora da tela: x vai de 0 a ${tela.$1.round()}';
+      if (y != null && (y.$2 <= 0 && y.$1 < 0 || y.$1 > tela.$2)) return 'nasce fora da tela: y vai de 0 (em cima) a ${tela.$2.round()} (embaixo)';
+  }
+  return null;
+}
+
 /// Tipo do que está num encaixe (ou da pílula que se arrasta).
 Cabe tipoDe(Object? v) {
   if (v is num) return Cabe.numero;
@@ -456,12 +511,15 @@ Cabe tipoDe(Object? v) {
   return switch (v['v']) {
     'lista' => Cabe.lista,
     'juntar' || 'abreviar' => Cabe.texto,
-    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' => Cabe.logico,
+    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' || 'celular' || 'ligado' => Cabe.logico,
     'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
     'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
     _ => Cabe.numero,
   };
 }
+
+/// Uma comparação com verdadeiro/falso de um dos lados.
+bool comparaLogico(Map<dynamic, dynamic> v) => tipoDe(v['a']) == Cabe.logico || tipoDe(v['b']) == Cabe.logico;
 
 /// O que um campo do bloco aceita; `null` = não recebe pílula.
 Cabe? cabeEm(Campo c) => switch (c.tipo) {
@@ -571,6 +629,7 @@ const _reservadas = {
   // nomes que o Lua gerado usa
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
   'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'ler_desenho', 'ler_ui', 'cada',
+  'sim', 'acesa', 'andando', 'rumo', 'angulo_ate', 'virar', 'atirar',
   'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
@@ -747,12 +806,26 @@ class _Gerador {
         return 'math.random(${valor(v['a'])}, ${valor(v['b'])})';
       case 'juntar':
         return par('tostring(${valor(v['a'])}) .. tostring(${valor(v['b'])})');
+      case 'cmp' when comparaLogico(v):
+        // "Maior que verdadeiro" não existe: vale como "igual a", e uma variável vazia conta como falso.
+        if (!const {'==', '~='}.contains(v['op'])) problema('verdadeiro e falso não têm maior nem menor: use "igual a"');
+        return par('${condicao(v['a'], dentro: true)} ${v['op'] == '~=' ? '~=' : '=='} ${condicao(v['b'], dentro: true)}');
       case 'cmp':
         return par('${valor(v['a'], dentro: true)} ${v['op']} ${valor(v['b'], dentro: true)}');
       case 'e_ou':
-        return par('${valor(v['a'], dentro: true)} ${v['op']} ${valor(v['b'], dentro: true)}');
+        return par('${condicao(v['a'], dentro: true)} ${v['op']} ${condicao(v['b'], dentro: true)}');
       case 'nao':
-        return par('not ${valor(v['a'], dentro: true)}');
+        return par('not ${condicao(v['a'], dentro: true)}');
+      case 'celular':
+        return 'e:no_celular()';
+      case 'ligado':
+        final o = objeto(v['o']) ?? 'e:objeto(e.id)';
+        return v['p'] == 'brilho' ? 'acesa($o, "Brilho", "ligado")' : 'acesa($o, "Luz", "ligada")';
+      case 'mira':
+        return 'math.deg(e:mira() or 0)';
+      case 'angulo_ate':
+        final o = objeto(v['o']);
+        return o == null ? '0' : 'angulo_ate(e, $o)';
       case 'distancia':
         final o = objeto(v['o']);
         return o == null ? '0' : 'distancia(e, $o)';
@@ -791,6 +864,16 @@ class _Gerador {
     }
     return '0';
   }
+
+  /// Um valor como verdadeiro ou falso: para o Lua 0 é verdadeiro, mas quem deixou a variável em 0 quer dizer falso.
+  String condicao(Object? v, {bool dentro = false}) => tipoDe(v) == Cabe.logico ? valor(v, dentro: dentro) : 'sim(${valor(v)})';
+
+  /// Direção em radianos, dentro de um bloco que já tem `alvo`; `nil` se ainda não há.
+  String direcao(Bloco b, String o) => switch (b['p']) {
+        'anda' => 'andando($o)',
+        'frente' => '$o.giro',
+        _ => 'e:mira(${b.containsKey('j') ? nome(b, 'j', 'o joystick') : 'nil'}, $o.x, $o.y)',
+      };
 
   /// Escreve algo que usa um objeto; os que podem não existir ganham a conferência.
   void comObjeto(int r, Object? o, void Function(int r, String alvo) f) {
@@ -994,6 +1077,20 @@ class _Gerador {
         p(r, 'end');
       case 'destruir':
         comObjeto(r, b['o'], (r, o) => p(r, '$o:destruir()'));
+      case 'virar':
+        comObjeto(r, b['o'], (r, o) => p(r, 'virar($o, ${direcao(b, o)}${b.containsKey('g') ? ', math.rad(${valor(b['g'])})' : ''})'));
+      case 'virar_para':
+        final d = objeto(b['d']);
+        if (d == null) return problema('escolha outro objeto');
+        comObjeto(r, b['o'], (r, o) => p(r, 'virar($o, rumo($o, $d)${b.containsKey('g') ? ', math.rad(${valor(b['g'])})' : ''})'));
+      case 'atirar':
+        final n = nome(b, 'n', 'o que atirar');
+        comObjeto(r, b['o'], (r, o) => p(r, 'atirar(e, $n, $o, ${direcao(b, o)}, ${v('v')}, ${b.containsKey('d') ? v('d') : '0'})'));
+        guardarNovo(b, r);
+      case 'ligar' when b['l'] == 'trocar':
+        final c = const {'luz': ('mudar_luz', 'Luz', 'ligada'), 'brilho': ('mudar_brilho', 'Brilho', 'ligado')}[b['p']];
+        if (c == null) return problema('"ligar ou desligar" serve para a luz e o neon; aqui escolha ligar ou desligar');
+        comObjeto(r, b['o'], (r, o) => p(r, '$o:${c.$1}{${c.$3} = not acesa(${o == 'e' ? 'e:objeto(e.id)' : o}, "${c.$2}", "${c.$3}")}'));
       case 'ligar':
         final sim = b['l'] == 'ligar';
         comObjeto(
@@ -1046,7 +1143,7 @@ class _Gerador {
         p(r, 'e.vx = 0');
         p(r, 'e.vy = 0');
       case 'se' || 'chance':
-        p(r, b['t'] == 'se' ? 'if ${v('c')} then' : 'if math.random() * 100 < ${valor(b['p'], dentro: true)} then');
+        p(r, b['t'] == 'se' ? 'if ${condicao(b['c'])} then' : 'if math.random() * 100 < ${valor(b['p'], dentro: true)} then');
         corpo(b['corpo'], r + 1);
         if (b['senao'] is List) {
           p(r, 'else');
@@ -1058,7 +1155,7 @@ class _Gerador {
         repetido(b, r + 1);
         p(r, 'end');
       case 'repetir_ate':
-        p(r, 'while not (${v('c')}) do');
+        p(r, 'while not (${condicao(b['c'])}) do');
         repetido(b, r + 1);
         atual = b;
         quadro(r + 1);
@@ -1076,7 +1173,7 @@ class _Gerador {
       case 'esperar':
         espera(r, v('s'));
       case 'esperar_ate':
-        podeEsperar ? p(r, 'esperar_ate(function() return ${v('c')} end)') : espera(r, '0');
+        podeEsperar ? p(r, 'esperar_ate(function() return ${condicao(b['c'])} end)') : espera(r, '0');
       case 'lenta':
         p(r, 'e:velocidade(${valor(b['p'], dentro: true)} / 100, ${v('s')})');
       case 'var_mudar':
@@ -1273,6 +1370,26 @@ class _Gerador {
     'distancia(e': 'local function distancia(e, o) return o and math.dist(e.x, e.y, o.x, o.y) or 0 end',
     'ler_vel(': 'local function ler_vel(o, k) return o and o:atributo("Velocity", k) or 0 end',
     'ler_desenho(': 'local function ler_desenho(o, k, n) return o and o[k] or n end',
+    'sim(': 'local function sim(v) return v ~= nil and v ~= false and v ~= 0 and v ~= "" end',
+    'acesa(': 'local function acesa(o, c, k)\n'
+        '    if not o then return false end\n'
+        '    local v = o:atributo(c, k)\n'
+        '    if v == nil then return o:atributo(c, "raio") ~= nil or o:atributo(c, "cor") ~= nil end\n'
+        '    return v == true\n'
+        'end',
+    'andando(': 'local function andando(o)\n'
+        '    local x, y = o.vx or o:atributo("Velocity", "vx") or 0, o.vy or o:atributo("Velocity", "vy") or 0\n'
+        '    if math.abs(x) + math.abs(y) > 5 then return math.atan2(y, x) end\n'
+        '    return nil\n'
+        'end',
+    'rumo(': 'local function rumo(a, b) return b and math.atan2(b.y - a.y, b.x - a.x) end',
+    'angulo_ate(': 'local function angulo_ate(e, o) return o and math.deg(math.atan2(o.y - e.y, o.x - e.x)) or 0 end',
+    'virar(': 'local function virar(o, a, mais) if a then o:interpolar("Sprite.rot", a + (mais or 0), 0) end end',
+    'atirar(': 'local function atirar(e, n, o, a, v, d)\n'
+        '    a = a or o.giro\n'
+        '    local x, y = math.cos(a), math.sin(a)\n'
+        '    e:clonar(n, o.x + x * d, o.y + y * d, x * v, y * v)\n'
+        'end',
     'ler_ui(e': 'local function ler_ui(e, id, k) return e:ler_ui(id, k) or 0 end',
     'andar_ate(e': 'local function andar_ate(e, o, v, perto)\n'
         '    local d = o and math.dist(e.x, e.y, o.x, o.y) or 0\n'

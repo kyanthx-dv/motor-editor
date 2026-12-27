@@ -273,7 +273,7 @@ class FormComponente extends StatelessWidget {
       _porcento('forca', 'força %', 1, max: 200),
       if (cone) ...[
         _numero('abertura', 'abertura °', 60, min: 5, max: 180),
-        _opcoes([('anda', 'Para onde anda'), ('mouse', 'Para o mouse'), ('fixa', 'Fixa')], (v) => v == aponta, (v) => _por('aponta', v)),
+        _opcoes([('anda', 'Para onde anda'), ('mouse', 'Mouse ou joystick'), ('fixa', 'Fixa')], (v) => v == aponta, (v) => _por('aponta', v)),
         if (aponta != 'mouse') _raro(aponta == 'fixa' ? ['aponta'] : ['angulo'], _numero('angulo', 'ângulo °', 0, min: -360, max: 360)),
       ],
       _raro(['tremor'], _porcento('tremor', 'treme %', 0)),

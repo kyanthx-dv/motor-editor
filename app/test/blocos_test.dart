@@ -22,6 +22,18 @@ List<Bloco> todos() => [
         b('esperar', {'s': 0.05}),
         b('var_mudar', {'n': va('jogo', 'largo'), 'v': {'v': 'attr', 'a': 'largura', 'o': {'o': 'eu'}}}),
         b('var_mudar', {'n': va('jogo', 'largo_ui'), 'v': {'v': 'ui', 'a': 'w', 'n': 'total'}}),
+        b('virar', {'g': 90}),
+        b('virar', {'o': {'o': 'nome', 'n': 'chao'}, 'p': 'anda'}),
+        b('virar_para', {'d': {'o': 'nome', 'n': 'chao'}}),
+        b('atirar', {'n': 'alvo', 'p': 'frente', 'd': 5}),
+        b('luz', {'r': 60}),
+        b('esperar', {'s': 0.05}),
+        b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}, 'b': {'v': 'nao', 'a': {'v': 'celular'}}}}, [
+          b('ligar', {'l': 'trocar', 'p': 'luz'}),
+        ]),
+        b('esperar', {'s': 0.05}),
+        b('var_mudar', {'n': va('jogo', 'apagou'), 'v': cmp({'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}, '==', false)}),
+        b('var_mudar', {'n': va('jogo', 'angulos'), 'v': conta({'v': 'mira'}, '*', {'v': 'angulo_ate', 'o': {'o': 'nome', 'n': 'chao'}})}),
         b('jogo_salvar'),
         b('se', {'c': {'v': 'tem_save'}}, [b('jogo_carregar'), b('jogo_novo')]),
         b('somar', {'a': 'opaco', 'v': -10}),
@@ -259,6 +271,33 @@ void main() {
     final t = lua({'a': 'h', 'v': 5, 's': 2, 'c': 'quica', 'r': 3, 'vv': true, 'e': true});
     expect(t, contains('e:interpolar("ui." .. "barra" .. ".h", 5, 2, {curva = "quica", repetir = 3, vai_e_volta = true})'));
     expect(t, contains('esperar(2 * 3 * 2)'));
+  });
+
+  test('verdadeiro e falso: "maior que" avisa e vale como igual; variável vazia é falso', () {
+    Gerado g(Object c) => gerarLua([
+          b('comecar', {}, [b('se', {'c': c}, [b('jogo_salvar')])])
+        ]);
+    final ruim = g(cmp(va('objeto', 'lanterna'), '>', true));
+    expect(ruim.problemas.values.single, contains('igual a'));
+    expect(ruim.texto, contains('if sim((e.vars.lanterna or 0)) == true then'));
+    expect(g(cmp(va('jogo', 'x'), '==', false)).problemas, isEmpty);
+    expect(g(va('jogo', 'x')).texto, contains('if sim(jogo.x) then'));
+    expect(g(cmp(va('jogo', 'x'), '>', 3)).texto, contains('if jogo.x > 3 then'));
+  });
+
+  test('avisa quando a cena não deixa o bloco funcionar', () {
+    String? aviso(Bloco x, {List<String> donos = const [], Set<String> sem = const {}, (double, double)? tela = (800, 450)}) =>
+        avisoDaCena(x, donosSemFisica: donos, semFisica: sem, tela: tela);
+    expect(aviso(b('tocar', {'quem': 'jogador'}), donos: ['Moeda']), contains('Moeda não tem Física'));
+    expect(aviso(b('tocar', {'quem': 'jogador'}), sem: {'jogador'}), contains('jogador não tem Física'));
+    expect(aviso(b('tocar', {'quem': 'jogador'})), isNull);
+    Bloco copia(Object x, Object y, [Map<String, dynamic> mais = const {}]) => b('copia', {'n': 'Moeda', 'x': x, 'y': y, ...mais});
+    Bloco sorteio(num a, num c) => {'v': 'sorteio', 'a': a, 'b': c};
+    expect(aviso(copia(sorteio(0, 50), sorteio(0, -20))), contains('fora da tela'));
+    expect(aviso(copia(900, 10)), contains('x vai de 0 a 800'));
+    expect(aviso(copia(sorteio(0, 50), sorteio(0, 20))), isNull);
+    expect(aviso(copia(-20, 100, {'vx': 50})), isNull, reason: 'entra a andar');
+    expect(aviso(copia(900, 10), tela: null), isNull, reason: 'a câmera anda');
   });
 
   test('guarda e lê igual, mesmo com o fim do comentário dentro de um texto', () {

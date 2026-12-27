@@ -374,7 +374,7 @@ void main() {
     expect(ed.alterado, isTrue);
 
     // heroi (raiz): leva a hierarquia (heroi, espada e a cópia da espada = 3 novas entidades)
-    await t.tap(find.text('heroi'));
+    await t.tap(find.text('heroi').first);
     await t.pump();
     await comCtrl(t, LogicalKeyboardKey.keyD);
     await t.pump();

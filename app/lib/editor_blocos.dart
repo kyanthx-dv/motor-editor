@@ -32,7 +32,7 @@ const _simboloBloco = <String, IconData>{
   'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
   'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'camada': Icons.layers_outlined, 'destruir': Icons.delete_outline,
   'piscar': Icons.flare, 'guardar': Icons.bookmark_border, 'para_objeto': Icons.loop, 'ligar': Icons.power_settings_new, 'animar': Icons.movie_outlined, 'ritmo': Icons.slow_motion_video,
-  'luz': Icons.lightbulb_outline, 'neon': Icons.blur_on, 'escurecer': Icons.dark_mode_outlined,
+  'luz': Icons.lightbulb_outline, 'virar': Icons.rotate_right, 'virar_para': Icons.rotate_right, 'atirar': Icons.north_east, 'neon': Icons.blur_on, 'escurecer': Icons.dark_mode_outlined,
   'ir': Icons.moving, 'seguir': Icons.near_me_outlined, 'angulo': Icons.explore_outlined, 'controle': Icons.gamepad_outlined, 'parado': Icons.pan_tool_outlined,
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
   'sair': Icons.logout, 'parar': Icons.stop_circle_outlined, 'esperar': Icons.hourglass_empty, 'esperar_ate': Icons.hourglass_empty,
@@ -116,7 +116,11 @@ class EditorBlocos extends StatefulWidget {
     required this.aoCriarVariavel,
     this.aoCriarLista,
     this.semObjeto = false,
+    this.avisoDe,
   });
+
+  /// O que falta na cena para um bloco funcionar (ver `avisoDaCena`).
+  final String? Function(Bloco)? avisoDe;
 
   /// O script só roda na cena: "este objeto" não existe.
   final bool semObjeto;
@@ -198,11 +202,23 @@ class _EditorBlocosState extends State<EditorBlocos> {
   @override
   void didUpdateWidget(EditorBlocos antes) {
     super.didUpdateWidget(antes);
-    if (antes.semObjeto != widget.semObjeto) _problemas = _conferir();
+    _problemas = _conferir();
   }
 
   Map<Bloco, String> _conferir() {
     final p = gerarLua(_blocos).problemas;
+    if (widget.avisoDe case final aviso?) {
+      void ver(List<dynamic> l) {
+        for (final b in l) {
+          if (aviso(b as Bloco) case final t?) p.putIfAbsent(b, () => t);
+          for (final k in const ['corpo', 'senao']) {
+            if (b[k] is List) ver(b[k] as List);
+          }
+        }
+      }
+
+      ver(_blocos);
+    }
     if (!widget.semObjeto) return p;
     void ver(List<dynamic> l) {
       for (final b in l) {
@@ -628,6 +644,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
       no('existe', 'o objeto … existe', Icons.visibility_outlined, () => {'v': 'existe', 'o': {'o': 'var', 'onde': 'local', 'n': ''}}),
       no('tecla', 'a tecla … está apertada', Icons.keyboard_outlined, () => {'v': 'tecla', 'k': 'espaco'}),
       no('tela', 'a tela está apertada', Icons.touch_app_outlined, () => {'v': 'tela'}),
+      no('ligado', 'a luz de … está ligada', Icons.lightbulb_outline, () => {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
+      no('celular', 'está no celular', Icons.phone_android, () => {'v': 'celular'}),
       no('tem-save', 'tem jogo salvo', Icons.save_outlined, () => {'v': 'tem_save'}),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
     ];
@@ -657,6 +675,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3)
                 no('attr-${a.key}', a.value.$1, Icons.category_outlined, () => {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             no('ui', 'opacidade, posição ou tamanho de um elemento da interface', Icons.web_asset, () => {'v': 'ui', 'a': 'opaco', 'n': ''}),
+            no('mira', 'ângulo da mira (mouse ou joystick)', Icons.my_location, () => {'v': 'mira'}),
+            no('angulo-ate', 'ângulo até um objeto', Icons.architecture, () => {'v': 'angulo_ate', 'o': {'o': 'nome', 'n': ''}}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
             no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(_ruido)),
             for (final q in doTile.entries)
@@ -923,11 +943,15 @@ class _EditorBlocosState extends State<EditorBlocos> {
       final t = v is num ? numeroCurto(v) : (v is bool ? (v ? 'verdadeiro' : 'falso') : '“$v”');
       return _encaixe(_ficha(chave, Text(t), fundo, abrir, forma: tipo), cabe, v, dono, por, chave: chave);
     }
-    void parte(String k, Object? x) => _mudar(() => v[k] = x);
+    void parte(String k, Object? x) => _mudar(() {
+          v[k] = x;
+          // Com verdadeiro ou falso só faz sentido "igual" ou "diferente".
+          if (v['v'] == 'cmp' && k != 'op' && comparaLogico(v) && v['op'] != '~=') v['op'] = '==';
+        });
     Widget dentro(String k, Cabe c) => _valor('$chave.$k', v[k], nivel + 1, c, (x) => parte(k, x), dono: v);
     final sub = Color.lerp(fundo, letraSobre(fundo), 0.16)!;
     Widget op(String k, Map<String, String> l) =>
-        _opcoes('$chave.$k', v[k], l, sub, (x) => parte(k, x), sinais: _tema.simbolos && identical(l, comparacoes) ? simbolos : const {});
+        _opcoes('$chave.$k', v[k], l, sub, (x) => parte(k, x), sinais: _tema.simbolos && (identical(l, comparacoes) || v['v'] == 'cmp') ? simbolos : const {});
     Widget obj() => _objeto('$chave.o', v['o'], nivel + 1, (x) => parte('o', x), dono: v);
     Widget t(String s) => Text(s);
     Widget lista() => _listaNoEncaixe('$chave.n', v['n'], nivel + 1, v, (x) => parte('n', x));
@@ -936,7 +960,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'attr' => [op('a', {for (final a in atributos.entries) if (a.value.$3) a.key: a.value.$1}), t('de'), obj()],
       'param' => [const Icon(Icons.input, size: 13), t('valor recebido')],
       'conta' => [dentro('a', Cabe.numero), op('op', operacoes), dentro('b', Cabe.numero)],
-      'cmp' => [dentro('a', Cabe.tudo), op('op', comparacoes), dentro('b', Cabe.tudo)],
+      'cmp' => [dentro('a', Cabe.tudo), op('op', comparaLogico(v) ? const {'==': 'igual a', '~=': 'diferente de'} : comparacoes), dentro('b', Cabe.tudo)],
       'e_ou' => [dentro('a', Cabe.logico), op('op', const {'and': 'e', 'or': 'ou'}), dentro('b', Cabe.logico)],
       'nao' => [t('não'), dentro('a', Cabe.logico)],
       'fun' => [op('f', funcoes), dentro('a', Cabe.numero)],
@@ -950,6 +974,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
         ],
       'abreviar' => [t('abreviar'), dentro('a', Cabe.numero)],
       'distancia' => [t('distância até'), obj()],
+      'angulo_ate' => [t('ângulo até'), obj()],
+      'mira' => [const Icon(Icons.my_location, size: 13), t('ângulo da mira')],
+      'celular' => [const Icon(Icons.phone_android, size: 13), t('está no celular')],
+      'ligado' => [op('p', partesLigadas), t('de'), obj(), t('ligada')],
       'existe' => [obj(), t('existe')],
       'ruido' => [t('ruído em'), dentro('x', Cabe.numero), dentro('y', Cabe.numero), t('manchas de'), dentro('s', Cabe.numero)],
       'do_tile' => [const Icon(Icons.grid_on, size: 13), op('q', doTile)],
@@ -1302,6 +1330,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
             ('ui', 'opacidade do elemento', {'v': 'ui', 'a': 'opaco', 'n': ''}),
             ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('mira', 'ângulo da mira', {'v': 'mira'}),
+            ('angulo-ate', 'ângulo até', {'v': 'angulo_ate', 'o': {'o': 'perto', 'f': '', 'd': null}}),
             ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
             ('ruido', 'ruído', _ruido),
             for (final q in doTile.entries) ('do-tile-${q.key}', q.value, {'v': 'do_tile', 'q': q.key}),
@@ -1326,6 +1356,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('tem', 'a lista tem …', {'v': 'lista_tem', 'n': '', 'a': 'chave'}),
             ('tecla', 'tecla … apertada', {'v': 'tecla', 'k': 'espaco'}),
             ('tela', 'tela apertada', {'v': 'tela'}),
+            ('ligado', 'luz ligada', {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
+            ('celular', 'está no celular', {'v': 'celular'}),
             ('tem-save', 'tem jogo salvo', {'v': 'tem_save'}),
             ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
           ],

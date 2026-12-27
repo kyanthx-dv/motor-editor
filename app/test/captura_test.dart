@@ -340,6 +340,25 @@ void main() {
     await t.tap(find.byKey(const ValueKey('cat-mapa')));
     await t.pumpAndSettle();
     await foto('9g-mundo');
+    late final EditorNativo guarda;
+    await t.runAsync(() async {
+      guarda = EditorNativo.abrirBiblioteca(caminho: lib);
+      await criarDeModelo(guarda, tmp.path, 'Guarda', modelosDeProjeto.firstWhere((m) => m.id == 'guarda'));
+    });
+    await t.pumpWidget(ValueListenableBuilder<Paleta>(
+      valueListenable: temaAtual,
+      builder: (_, __, ___) => MaterialApp(theme: temaEditor(), home: TelaEditor(key: const ValueKey('guarda'), editor: guarda)),
+    ));
+    await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 400)));
+    await t.pumpAndSettle();
+    await t.tap(find.text('lanterna').first);
+    await t.pumpAndSettle(const Duration(milliseconds: 400));
+    await foto('37-guarda-familia');
+    await t.tap(find.byKey(const ValueKey('aba-arquivos')));
+    await t.pump();
+    await t.tap(find.byKey(const ValueKey('script-partida.luau')));
+    await t.pumpAndSettle();
+    await foto('38-guarda-blocos');
     // Jogo de exemplo
     late final EditorNativo exemplo;
     await t.runAsync(() async {
