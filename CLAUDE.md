@@ -23,6 +23,8 @@ Junte o trabalho: cada volta do CI leva uns 5 minutos. Flutter só compila no CI
 - Objeto ou componente pronto: `lib/prontos.dart`; refaça `test/cena-prontos.json` com `PRONTOS_SAIDA=1`. O CI abre essa cena no player (Animação e Script ficam de fora).
 - Exportação: `ef_exportar` começa na cena aberta (Jogar) e `ef_exportar_jogo` na inicial (o que se entrega). `preparar_progresso` (`varias_cenas.rs`) põe no jogo o `id_jogo` do `exportar.json` e o que se guarda. O `exportar.json` vai com o projeto; a assinatura (`.pem`) fica na pasta do usuário e nunca entra no projeto, no repositório nem em registros.
 - APK: o `base.apk` do pacote sai de `motor-runtime/examples/player_nativo/android/base.sh` (job `apk-base`, guardado por versão do motor); quem o completa e assina é o player.
+- Mapa: `_sob(p)` lista o que está sob o ponteiro (o filho antes do pai); um clique escolhe o primeiro e outro no mesmo lugar passa ao seguinte. `_familia` é a seção Pai e filhos do inspetor.
+- `avisoDaCena` (`blocos.dart`): avisos que dependem da cena (falta Física, cópia fora da tela). Verdadeiro/falso passa por `condicao` no gerador: variável vazia ou 0 vale falso.
 - Campo de componente: `lib/campos.dart`; o nome tem de existir no motor, senão o jogo não abre.
 
 ## Onde está cada coisa (`app/lib`)

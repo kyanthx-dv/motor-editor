@@ -25,6 +25,7 @@ class PintorViewport extends CustomPainter {
     required this.telaH,
     required this.previa,
     this.extras = const {},
+    this.familia = const {},
     this.caixa,
     this.sprites = const {},
     this.imagens = const {},
@@ -53,6 +54,9 @@ class PintorViewport extends CustomPainter {
   final bool previa;
   /// Outros ids selecionados (além de `sel`) e a caixa de seleção em curso (coordenadas de mundo).
   final Set<int> extras;
+
+  /// O pai e os filhos diretos do escolhido: ganham um contorno discreto.
+  final Set<int> familia;
   final Rect? caixa;
   /// Sprites por id de entidade e as imagens já decodificadas (por caminho em `assets/`). Sem imagem, vale o retângulo.
   final Map<int, InfoSprite> sprites;
@@ -257,6 +261,17 @@ class PintorViewport extends CustomPainter {
         final r = _r(c.left, c.top, c.width, c.height);
         canvas.drawRect(r, Paint()..color = const Color(0x55FFFFFF));
         canvas.drawRect(r, linha);
+      }
+    }
+
+    if (q != null && !previa && familia.isNotEmpty && guia == null) {
+      final traco = Paint()
+        ..isAntiAlias = false
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1
+        ..color = Cores.fraco.withValues(alpha: 0.7);
+      for (var i = 0; i < q.n; i++) {
+        if (familia.contains(q.id(i))) canvas.drawRect(_r(q.x(i), q.y(i), q.w(i), q.h(i)).inflate(1).deflate(0.5), traco);
       }
     }
 

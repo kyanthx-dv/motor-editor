@@ -205,8 +205,8 @@ impl Projeto {
         }
         e.insert("id_jogo".into(), json!(id));
         e.entry("salvar_ao_trocar").or_insert(json!(false));
-        // Com várias cenas, `exportar_outras_cenas` já escolheu o que dá para guardar.
-        if !e.contains_key("cenas") {
+        // Com várias cenas, `exportar_outras_cenas` já escolheu o que dá para guardar; e o jogo pode escolher ele mesmo.
+        if !e.contains_key("cenas") && !e.contains_key("persistir") {
             let nomes = |chave: &str| -> Vec<String> {
                 let m = e.get(chave).and_then(Value::as_object);
                 m.into_iter()

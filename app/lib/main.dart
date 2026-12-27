@@ -17,7 +17,7 @@ import 'aparencia.dart';
 import 'avancado.dart';
 import 'camadas.dart';
 import 'painel_camadas.dart';
-import 'blocos.dart' show doElemento, fraseCurta, soltarElemento, particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
+import 'blocos.dart' show Bloco, avisoDaCena, doElemento, fraseCurta, soltarElemento, particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
 import 'campos.dart';
 import 'codigo.dart';
 import 'configuracoes.dart';
@@ -487,6 +487,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   bool _enquadrado = false;
   Offset? cursor;
   bool _panning = false;
+
+  /// Onde o botão desceu, enquanto ainda pode ser só um clique; e onde foi o último clique.
+  Offset? _cliqueEm, _ultimoClique;
   bool _arrastando = false;
 
   late final Ticker _ticker;
@@ -762,27 +765,51 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     return false;
   }
 
-  /// O objeto do mapa sob o ponto, sem os que têm cadeado.
-  int? _escolher(Offset p) {
+  /// Tudo o que está sob o ponto e se pode escolher, a começar pelo que o clique escolhe: o que está à frente, mas um filho
+  /// ganha do pai que o tapa.
+  List<int> _sob(Offset p) {
     final q = quadro;
-    if (camadaDe.isNotEmpty && q != null) {
-      // Vale o que se vê: a camada da frente primeiro.
-      final ordem = [for (final c in ordemVisual(lerCamadas(camadas))) c == mundo ? null : c];
-      for (final c in ordem) {
-        for (var i = q.n - 1; i >= 0; i--) {
-          final id = q.id(i);
-          if (camadaDe[id] == c && Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(id)) return id;
-        }
+    if (q == null) return const [];
+    final achados = <int>[];
+    final ordem = camadaDe.isEmpty ? const <String?>[null] : [for (final c in ordemVisual(lerCamadas(camadas))) c == mundo ? null : c];
+    for (final c in ordem) {
+      for (var i = q.n - 1; i >= 0; i--) {
+        final id = q.id(i);
+        if (camadaDe[id] == c && Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(id)) achados.add(id);
       }
-      return null;
     }
-    final id = ed.escolher(p.dx, p.dy);
-    if (id == null || !_trancado(id) || q == null) return id;
-    for (var i = q.n - 1; i >= 0; i--) {
-      if (Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && !_trancado(q.id(i))) return q.id(i);
+    final pai = {for (var i = 0; i < pais.length && i < q.n; i++) q.id(i): pais[i]};
+    bool dentroDe(int id, int de) {
+      var x = pai[id] ?? 0;
+      for (var k = 0; x != 0 && k < 64; k++) {
+        if (x == de) return true;
+        x = pai[x] ?? 0;
+      }
+      return false;
     }
-    return null;
+
+    final saida = <int>[];
+    for (final id in achados) {
+      // Entra antes do primeiro antepassado que já lá está.
+      final onde = saida.indexWhere((s) => dentroDe(id, s));
+      saida.insert(onde < 0 ? saida.length : onde, id);
+    }
+    return saida;
   }
+
+  /// Só há objetos trancados sob o ponto? Diz qual, para o clique não parecer avariado.
+  void _avisarTrancado(Offset p) {
+    final q = quadro;
+    if (q == null) return;
+    for (var i = q.n - 1; i >= 0; i--) {
+      if (Rect.fromLTWH(q.x(i), q.y(i), q.w(i), q.h(i)).contains(p) && _trancado(q.id(i)) && !decor.containsKey(q.id(i)) && !mapas.containsKey(q.id(i))) {
+        return _msg('${_nomeDe(q.id(i))} está trancado: o clique no mapa passa por ele. Destranque no cadeado da lista.');
+      }
+    }
+  }
+
+  /// O objeto do mapa sob o ponto, sem os que têm cadeado.
+  int? _escolher(Offset p) => _sob(p).firstOrNull;
 
   void _lerCadeados() {
     travados.clear();
@@ -2335,6 +2362,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// O que os blocos oferecem em cada campo, tirado da cena aberta.
+  /// O que os blocos não têm como saber sozinhos: a cena. É o que mais faz um jogo "não fazer nada" sem dar erro.
+  String? Function(Bloco) _avisoDoBloco(String script) {
+    final q = quadro;
+    final semFisica = <String>{}, comFisica = <String>{}, donos = <String>[];
+    Json estado = const {};
+    try {
+      estado = _objetoJson(ed.estadoJson());
+      // Uma cena enorme não pode deixar os blocos lentos.
+      for (var i = 0; q != null && i < q.n && i < nomes.length && i < 1500; i++) {
+        final c = _objetoJson(ed.componentesJson(q.id(i)));
+        final dele = [nomes[i], if (c['Etiquetas'] case final List l) ...[for (final x in l) '$x']];
+        (c.containsKey('Body') ? comFisica : semFisica).addAll(dele);
+        if (scriptsDe[q.id(i)] == script && !c.containsKey('Body')) donos.add(nomes[i]);
+      }
+    } on ErroEditor {
+      return (_) => null;
+    }
+    return (b) => avisoDaCena(b,
+        donosSemFisica: donos, semFisica: semFisica.difference(comFisica), tela: estado['camera'] == null ? (telaW, telaH) : null);
+  }
+
   List<String> _nomesParaBlocos(String fonte) {
     if (fonte == 'objeto') return [...nomes];
     try {
@@ -2588,8 +2636,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   /// Converte uma posição da janela para a do editor (que pode estar ampliado).
   Offset _local(Offset global) => (Navigator.of(context).context.findRenderObject()! as RenderBox).globalToLocal(global);
 
-  Future<void> _menuDe(int id, Offset pos) async {
+  Future<void> _menuDe(int id, Offset pos, {List<int> sob = const []}) async {
     if (previa) return;
+    // No mapa, o menu é o de quem já está escolhido, se estiver debaixo do ponteiro.
+    if (sel != null && sob.contains(sel)) id = sel!;
     if (!_todos.contains(id)) _selecionarId(id); // mantém a seleção de vários
     final tem = ed.pai(id) != 0;
     final script = _arquivoDoScript(_objetoJson(ed.componentesJson(id))['Script']);
@@ -2601,6 +2651,10 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('raiz', 'Remover do pai', ativo: tem, icone: Icons.north_west),
     ];
     var r = await _menuContexto<String>(pos, [
+      if (sob.length > 1) ...[
+        const _ItemMenu.secao('Escolher aqui'),
+        for (final s in sob.take(8)) _ItemMenu('sob-$s', _nomeDe(s), icone: s == id ? Icons.check : icones[s]),
+      ],
       _ItemMenu.secao(_nomeDe(id)),
       if (script != null) ...[
         _ItemMenu('script', 'Abrir o script', icone: Icons.code),
@@ -2615,6 +2669,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     ]);
     if (r == 'mais' && mounted) r = await _menuContexto<String>(pos, [_ItemMenu.secao(_nomeDe(id)), ...raros]);
     if (!mounted || r == null) return;
+    if (r.startsWith('sob-')) {
+      final s = int.parse(r.substring(4));
+      _revelar(s);
+      return _selecionarId(s);
+    }
     switch (r) {
       case 'script':
         _abrirScript(script!);
@@ -2989,7 +3048,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         }
         if (mounted) {
           _msg(c == 0 ? 'Player fechado.' : 'Player saiu com erro $c: ${erro.toString().trim()}', erro: c != 0);
-          if (c != 0 && atual) _mostrarErroDoPlayer(erro.toString().trim());
+          if (c != 0 && atual) {
+            _mostrarErroDoPlayer(erro.toString().trim());
+          } else if (atual && errosJogo.temErros) {
+            unawaited(_mostrarErros());
+          }
         }
         try {
           await b.delete(recursive: true);
@@ -3048,7 +3111,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final novo = ErrosJogo.ler(await f.readAsString());
       if (novo == null || !mounted) return;
       if (novo.total != errosJogo.total || novo.itens.length != errosJogo.itens.length) {
+        final primeiro = !errosJogo.temErros && novo.itens.isNotEmpty;
         setState(() => errosJogo = novo);
+        if (primeiro) _msg('O jogo tem um erro: ${novo.itens.first.mensagem}', erro: true);
       }
     } on IOException {
       // o player pode estar gravando agora: tenta de novo no próximo segundo
@@ -3134,7 +3199,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     }
-    if (id != null) return _menuDe(id, _local(global));
+    if (id != null) return _menuDe(id, _local(global), sob: _sob(mundo));
     final r = await _menuContexto<String>(_local(global), [
       const _ItemMenu('criar', 'Criar objeto aqui…', icone: Icons.add),
       _ItemMenu('colar', 'Colar aqui', ativo: _copiados.isNotEmpty, icone: Icons.content_paste, atalho: 'Ctrl+V'),
@@ -3481,7 +3546,11 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if ((e.buttons & kPrimaryButton) != 0 && !previa) {
       final p = _mundo(e.localPosition);
       try {
-        final id = _escolher(p);
+        final sob = _sob(p);
+        // Quem já está escolhido continua a ser o que se arrasta; o clique (sem arrastar) é que passa ao seguinte.
+        final id = !_mod && sel != null && extras.isEmpty && sob.contains(sel) ? sel : sob.firstOrNull;
+        _cliqueEm = _mod ? null : e.localPosition;
+        if (sob.isEmpty) _avisarTrancado(p);
         if (_mod) {
           // Ctrl/Shift+clique alterna a seleção; no vazio, não perde a seleção atual
           if (id != null) {
@@ -3528,6 +3597,9 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     } else if (_marquee && !previa) {
       setState(() => caixaSel = Rect.fromPoints(_caixaIni, _mundo(e.localPosition)));
     } else if (_arrastando && !previa) {
+      // Um clique treme um pouco: só arrasta depois de sair do lugar.
+      if (_cliqueEm case final c? when (e.localPosition - c).distance < 3) return;
+      _cliqueEm = null;
       final w = _mundo(e.localPosition);
       final d = w - _ancora;
       _tentar(() {
@@ -3567,7 +3639,23 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _atualizar();
     }
     _panning = false;
+    if (_arrastando && _cliqueEm != null) _cliqueNoMapa(_cliqueEm!);
+    _cliqueEm = null;
     _arrastando = false;
+  }
+
+  /// Um clique sem arrastar: o de cima; outro no mesmo lugar passa ao que está por baixo, e assim por diante.
+  void _cliqueNoMapa(Offset tela) {
+    if (extras.isNotEmpty) return;
+    final sob = _sob(_mundo(tela));
+    if (sob.isEmpty) return;
+    final mesmo = _ultimoClique != null && (_ultimoClique! - tela).distance < 5;
+    _ultimoClique = tela;
+    final novo = mesmo ? sob[(sob.indexOf(sel ?? 0) + 1) % sob.length] : sob.first;
+    if (novo == sel) return;
+    sel = novo;
+    _revelar(novo);
+    _atualizar();
   }
 
   void _roda(PointerSignalEvent e) {
@@ -4244,6 +4332,20 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         ),
         if (filhosDiretos > 0 && recolhidos.contains(id))
           Text('+$filhosDiretos', style: letra(11.5, Cores.fraco)),
+        if (!previa && s)
+          Tooltip(
+            message: 'Criar um filho de $nome',
+            waitDuration: const Duration(milliseconds: 400),
+            child: Listener(
+              key: ValueKey('mais-filho-$id'),
+              behavior: HitTestBehavior.opaque,
+              onPointerUp: (_) => _criarObjeto(pai: id),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+                child: Icon(Icons.add, size: 15, color: Cores.acento),
+              ),
+            ),
+          ),
         if (!previa && scriptsDe[id] != null)
           Tooltip(
             message: 'Abrir ${scriptsDe[id]}',
@@ -4442,6 +4544,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         quadro: quadro,
         sel: soMapa ? null : sel,
         extras: soMapa ? const {} : extras,
+        familia: soMapa ? const {} : _familiaDe(sel),
         caixa: soMapa ? null : caixaSel,
         vp: vista,
         telaW: telaW,
@@ -4543,11 +4646,64 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     'Aparência': ('Aparência', Icons.palette_outlined),
     'Velocidade': ('Velocidade', Icons.speed),
     'Script': ('Script', Icons.extension_outlined),
+    'Família': ('Pai e filhos', Icons.account_tree_outlined),
     'Cena': ('Luz da cena', Icons.dark_mode_outlined),
   };
 
   TituloSecao _secao(String t, [String palavras = '', bool avancada = false]) =>
       TituloSecao(t, _nomesDasSecoes[t]!.$1, _nomesDasSecoes[t]!.$2, palavras: palavras, avancada: avancada);
+
+  Set<int> _familiaDe(int? s) {
+    final q = quadro;
+    if (s == null || q == null || previa) return const {};
+    final f = <int>{};
+    for (var i = 0; i < pais.length && i < q.n; i++) {
+      if (pais[i] == s) f.add(q.id(i));
+      if (q.id(i) == s && pais[i] != 0) f.add(pais[i]);
+    }
+    return f;
+  }
+
+  /// Pai e filhos do objeto, cada um a um clique.
+  List<Widget> _familia(int s, int pai, bool habil) {
+    final q = quadro;
+    final filhos = [for (var i = 0; i < pais.length && i < (q?.n ?? 0); i++) if (pais[i] == s) q!.id(i)];
+    Widget linha(int id, String chave, IconData icone, {bool soltar = false}) => Row(children: [
+          Expanded(
+            child: InkWell(
+              key: ValueKey(chave),
+              onTap: () {
+                _revelar(id);
+                _selecionarId(id);
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+                child: Row(children: [
+                  Icon(icone, size: 14, color: Cores.fraco),
+                  const SizedBox(width: 6),
+                  Expanded(child: Text(_nomeDe(id), overflow: TextOverflow.ellipsis, style: letra(12.5, Cores.acento))),
+                ]),
+              ),
+            ),
+          ),
+          if (soltar && habil)
+            BotaoIcone(Icons.link_off, key: ValueKey('soltar-$chave'), dica: 'Soltar: deixa de ser filho', onPressed: () => _reparentar(chave == 'pai' ? s : id, 0)),
+        ]);
+    return [
+      _secao('Família', 'pai filhos filho', pai == 0 && filhos.isEmpty),
+      if (pai != 0) ...[
+        Text('Está dentro de', style: letra(11.5, Cores.fraco)),
+        linha(pai, 'pai', Icons.north_west, soltar: true),
+      ],
+      if (filhos.isNotEmpty) Text(filhos.length == 1 ? 'Filho' : 'Filhos', style: letra(11.5, Cores.fraco)),
+      for (final f in filhos.take(20)) linha(f, 'filho-$f', icones[f] ?? Icons.subdirectory_arrow_right, soltar: true),
+      if (filhos.length > 20) Text('e mais ${filhos.length - 20} na lista', style: letra(11.5, Cores.fraco)),
+      Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Botao('Criar filho', key: const ValueKey('criar-filho'), onPressed: habil ? () => _criarObjeto(pai: s) : null),
+      ),
+    ];
+  }
 
   Offset _posicaoDe(int id) {
     try {
@@ -4629,6 +4785,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
             num('w', 'L', p.w, (v) => _mudarTamanho(s, v.round(), p.h.round()), lado: true),
             num('h', 'A', p.h, (v) => _mudarTamanho(s, p.w.round(), v.round()), lado: true),
           ),
+          ..._familia(s, pai, habil),
           ..._blocoSprite(s, habil),
           ..._blocoAparencia(s, p, habil),
           ..._blocoScript(s, nome, habil),
@@ -4720,6 +4877,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           nomes: _nomesParaBlocos,
           aoCriarVariavel: _garantirVariavel,
           aoCriarLista: (n) => _garantirNoEstado('dados', n, const []),
+          avisoDe: _avisoDoBloco(script.nome),
           semObjeto: !scriptsDe.containsValue(script.nome) && _scriptsDaCena().contains(script.nome),
         )
       : EditorScript(
