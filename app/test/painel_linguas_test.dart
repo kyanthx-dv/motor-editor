@@ -58,6 +58,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('lingua-es')));
     await t.pump();
     expect(find.text('0 de 2 traduzidos'), findsOneWidget);
+    await t.ensureVisible(find.byKey(const ValueKey('lingua-jogar')));
     await t.tap(find.byKey(const ValueKey('lingua-jogar')));
     expect(jogou, 'es');
     expect(t.takeException(), isNull);

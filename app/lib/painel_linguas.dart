@@ -120,9 +120,8 @@ class _PainelLinguasState extends State<PainelLinguas> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Text('O jogo abre na língua de quem joga. O que não tiver tradução aparece como está.', style: fraco),
       const SizedBox(height: 12),
-      Row(children: [
+      Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
         Text('O jogo está em', style: fraco),
-        const SizedBox(width: 8),
         SizedBox(
           width: 120,
           child: Escolha(
@@ -136,16 +135,12 @@ class _PainelLinguasState extends State<PainelLinguas> {
             },
           ),
         ),
-        const SizedBox(width: 18),
-        Text('Traduzir para', style: fraco),
-        const SizedBox(width: 8),
-        for (final l in _outras) ...[
+        Padding(padding: const EdgeInsets.only(left: 10), child: Text('Traduzir para', style: fraco)),
+        for (final l in _outras)
           Botao(nomesDasLinguas[l]!, key: ValueKey('lingua-$l'), ativo: l == _lingua, onPressed: () {
             _lingua = l;
             _filtrar(_soFalta);
           }),
-          const SizedBox(width: 4),
-        ],
       ]),
       const SizedBox(height: 14),
       if (todos.isEmpty)
