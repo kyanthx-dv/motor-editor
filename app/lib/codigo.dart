@@ -149,6 +149,7 @@ const _math = [
 const _palavrasLua = [
   'function', 'end', 'local', 'if', 'then', 'else', 'elseif', 'for', 'while', 'return', 'true', 'false', 'nil', 'and', 'not',
   'math', 'dados', 'jogo', 'quando', 'a_cada', 'esperar', 'esperar_quadro', 'esperar_ate', 'falar', 'perguntar', 'a_cada_passo', 'ao_iniciar', 'ao_colidir',
+  'traduzir', 'lingua', 'na_app', 'tem_internet', 'nome_do_jogador', 'enviar_pontos', 'mostrar_ranking', 'guardar_na_nuvem', 'ler_da_nuvem',
 ];
 const _palavrasRhai = [
   'fn', 'let', 'if', 'else', 'for', 'while', 'return', 'true', 'false', 'math', 'dados', 'a_cada_passo', 'ao_iniciar',
@@ -164,6 +165,15 @@ const ajudas = <String, (String, String)>{
   'esperar_ate': ('esperar_ate(function() return ... end)', 'até a resposta ser verdadeira'),
   'falar': ('falar("Ana", "Olá!")', 'abre a caixa de fala e espera fechar'),
   'perguntar': ('perguntar("Ana", "Vamos?", "Sim", "Não")', 'devolve o número da resposta escolhida'),
+  'traduzir': ('traduzir("Boa!")', 'o texto na língua de quem joga'),
+  'lingua': ('lingua()', '"pt", "en", "es"…'),
+  'na_app': ('na_app()', 'o jogo foi aberto na app da Veyra?'),
+  'tem_internet': ('tem_internet()', 'a app tem internet agora?'),
+  'nome_do_jogador': ('nome_do_jogador()', 'o nome de quem joga na app'),
+  'enviar_pontos': ('enviar_pontos("Recorde", jogo.pontos)', 'só fica o melhor de cada jogador'),
+  'mostrar_ranking': ('mostrar_ranking("Recorde")', 'abre o ranking; o jogo espera'),
+  'guardar_na_nuvem': ('guardar_na_nuvem("nível", jogo.nivel)', 'guarda para este jogador, em qualquer aparelho'),
+  'ler_da_nuvem': ('ler_da_nuvem("nível")', 'o que foi guardado, ou nil'),
   'ir_para': ('ir_para("cena", "circulo", segundos)', 'troca de cena'),
   'reiniciar_cena': ('reiniciar_cena()', 'recomeça a cena'),
   'pausar': ('pausar()', 'abre o menu de pausa'),

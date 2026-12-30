@@ -32,6 +32,8 @@ import 'exportar.dart';
 import 'ffi.dart';
 import 'forms_jogo.dart';
 import 'painel_linguas.dart';
+import 'painel_rankings.dart';
+import 'rankings.dart';
 import 'inspetor.dart';
 import 'interface.dart';
 import 'hitbox.dart';
@@ -2331,6 +2333,21 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
   }
 
   /// Cria a variável do jogo se ela ainda não existe (senão o script dá erro a cada passo).
+  String? _garantirRanking(String nome) {
+    if (!ed.projetoAtivo) {
+      _msg('Os rankings precisam de um projeto: crie um ou abra o seu.', erro: true);
+      return null;
+    }
+    final n = nomeDeRanking(nome);
+    try {
+      if (garantirRanking(ed.projetoTexto(1), n)) return n;
+      _msg('No máximo $maxRankings rankings por jogo.', erro: true);
+    } on FileSystemException catch (e) {
+      _msg(e.message, erro: true);
+    }
+    return null;
+  }
+
   void _garantirVariavel(String nome) => _garantirNoEstado('vars', nome, 0);
 
   void _garantirNoEstado(String chave, String nome, Object valor) {
@@ -2395,6 +2412,8 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         return a is Map ? [for (final k in a.keys) '$k'] : const [];
       }
       if (fonte == 'imagem') return ed.assets();
+      if (fonte == 'ranking') return ed.projetoAtivo ? lerRankings(ed.projetoTexto(1)).keys.toList() : const [];
+      if (fonte == 'nuvem') return nomesDaNuvem([for (final n in _scriptsDoProjeto()) ed.lerScript(n)]).toList();
       if (fonte == 'camada') return [for (final c in lerCamadas(_camadasDaCena())) c['id'] as String];
       if (fonte == 'script') return [for (final n in ed.scripts()) 'scripts/$n'];
       final estado = _objetoJson(ed.estadoJson());
@@ -3934,6 +3953,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('armas', 'Armas…', ativo: livre, icone: Icons.gavel),
       _ItemMenu('dialogos', 'Diálogos…', ativo: livre, icone: Icons.forum_outlined),
       _ItemMenu('missoes', 'Missões…', ativo: livre, icone: Icons.assignment_outlined),
+      _ItemMenu('rankings', 'Rankings…', ativo: livre && projeto, icone: Icons.leaderboard_outlined),
       _ItemMenu('linguas', 'Línguas…', ativo: livre && projeto, icone: Icons.translate),
       _ItemMenu('tela', 'Tela e renderer…', ativo: livre, icone: Icons.smartphone),
       if (modoCompleto.value) ...raros,
@@ -3969,7 +3989,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _abrirEstado();
       case 'tela':
         _abrirTelaControles();
-      case 'menus' || 'armas' || 'dialogos' || 'missoes' || 'linguas':
+      case 'menus' || 'armas' || 'dialogos' || 'missoes' || 'rankings' || 'linguas':
         await _configurarJogo(acao);
       case 'exportar':
         await _exportarJogo();
@@ -4076,6 +4096,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   aoPrecisar: _garantirVariavel,
                   aoMudar: (m) => _tentar(() => ed.definirEstado('quests', m.isEmpty ? '' : jsonEncode(m))),
                 )),
+            if (ed.projetoAtivo) PaginaConfig('rankings', 'Rankings', Icons.leaderboard_outlined, (_) => PainelRankings(raiz: ed.projetoTexto(1), aviso: _msg)),
             if (ed.projetoAtivo)
               PaginaConfig('linguas', 'Línguas', Icons.translate,
                   (_) => PainelLinguas(raiz: ed.projetoTexto(1), cena: ed.cenaJson, aviso: _msg, aoJogar: (l) => Navigator.of(janela).pop(l))),
@@ -4924,6 +4945,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           nomes: _nomesParaBlocos,
           aoCriarVariavel: _garantirVariavel,
           aoCriarLista: (n) => _garantirNoEstado('dados', n, const []),
+          aoCriarRanking: _garantirRanking,
           avisoDe: _avisoDoBloco(script.nome),
           semObjeto: !scriptsDe.containsValue(script.nome) && _scriptsDaCena().contains(script.nome),
         )

@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'blocos.dart' show temLetras;
+import 'rankings.dart';
 
 /// As línguas da app da Veyra; o motor aceita qualquer uma.
 const nomesDasLinguas = {'pt': 'Português', 'en': 'Inglês', 'es': 'Espanhol'};
@@ -199,6 +200,11 @@ Set<String> textosDoProjeto(String raiz) {
   }
   for (final f in arquivos(['assets', 'scripts'], ['.luau', '.lua'])) {
     achados.addAll(textosDoScript(f.readAsStringSync()));
+  }
+  try {
+    achados.addAll(lerRankings(raiz).keys.where(temLetras));
+  } on FileSystemException {
+    // a página dos rankings já se queixa
   }
   return achados;
 }

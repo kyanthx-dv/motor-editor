@@ -37,6 +37,7 @@ const _simboloBloco = <String, IconData>{
   'se': Icons.call_split, 'chance': Icons.casino_outlined, 'repetir': Icons.repeat, 'repetir_ate': Icons.repeat, 'sempre': Icons.all_inclusive,
   'sair': Icons.logout, 'parar': Icons.stop_circle_outlined, 'esperar': Icons.hourglass_empty, 'esperar_ate': Icons.hourglass_empty,
   'lenta': Icons.slow_motion_video, 'var_mudar': Icons.edit_outlined, 'var_somar': Icons.exposure, 'para_cada': Icons.loop, 'para_tile': Icons.loop,
+  'ranking_enviar': Icons.emoji_events_outlined, 'ranking_mostrar': Icons.leaderboard_outlined, 'nuvem_guardar': Icons.cloud_upload_outlined, 'nuvem_ler': Icons.cloud_download_outlined,
   'cena': Icons.movie_filter_outlined, 'recomecar': Icons.replay, 'pausar': Icons.pause, 'jogo_salvar': Icons.save_outlined, 'jogo_carregar': Icons.play_circle_outline, 'jogo_novo': Icons.restart_alt, 'interface': Icons.web_asset, 'musica': Icons.music_note,
   'sem_musica': Icons.music_off, 'som': Icons.volume_up_outlined, 'avisar': Icons.campaign_outlined, 'fim': Icons.sports_score, 'texto_ui': Icons.title,
   'ui_mudar': Icons.tune, 'ui_ver': Icons.visibility_outlined, 'nota': Icons.sticky_note_2_outlined,
@@ -44,7 +45,7 @@ const _simboloBloco = <String, IconData>{
 };
 const _simboloCategoria = <String, IconData>{
   'listas': Icons.format_list_bulleted, 'conversa': Icons.chat_bubble_outline, 'mapa': Icons.grid_on, 'camera': Icons.videocam_outlined, 'meus': Icons.extension_outlined,
-  'interface': Icons.web_asset,
+  'interface': Icons.web_asset, 'app': Icons.cloud_outlined,
 };
 
 /// Um encaixe da mesa, para copiar e colar com o mouse em cima.
@@ -114,7 +115,7 @@ class EditorBlocos extends StatefulWidget {
     required this.aoVirarLua,
     required this.nomes,
     required this.aoCriarVariavel,
-    this.aoCriarLista,
+    this.aoCriarLista, this.aoCriarRanking,
     this.semObjeto = false,
     this.avisoDe,
   });
@@ -134,6 +135,9 @@ class EditorBlocos extends StatefulWidget {
   final List<String> Function(String fonte) nomes;
   final void Function(String nome) aoCriarVariavel;
   final void Function(String nome)? aoCriarLista;
+
+  /// Guarda um ranking novo no projeto; devolve o nome como ficou, ou nulo se não coube.
+  final String? Function(String nome)? aoCriarRanking;
   @override
   State<EditorBlocos> createState() => _EditorBlocosState();
 }
@@ -646,6 +650,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
       no('tela', 'a tela está apertada', Icons.touch_app_outlined, () => {'v': 'tela'}),
       no('ligado', 'a luz de … está ligada', Icons.lightbulb_outline, () => {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
       no('celular', 'está no celular', Icons.phone_android, () => {'v': 'celular'}),
+      no('na-app', 'está na app da Veyra', Icons.sports_esports_outlined, () => {'v': 'na_app'}),
+      no('internet', 'tem internet', Icons.wifi, () => {'v': 'internet'}),
       no('tem-save', 'tem jogo salvo', Icons.save_outlined, () => {'v': 'tem_save'}),
       no('acao', 'botão de ação apertado', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'acao'}),
     ];
@@ -692,6 +698,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           ('Texto e controle', [
             no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
             no('traduzir', 'traduzir …', Icons.translate, () => {'v': 'traduzir', 'a': guardado}),
+            no('nome-jogador', 'nome do jogador', Icons.person_outline, () => {'v': 'nome_jogador'}),
             no('lingua', 'língua do jogo (pt, en, es)', Icons.language, () => {'v': 'lingua'}),
             no('abreviar', 'abreviar … (1000 vira 1K)', Icons.compress, () => {'v': 'abreviar', 'a': guardado}),
             no('controle-x', 'controle para os lados (−1 a 1)', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'x'}),
@@ -782,9 +789,19 @@ class _EditorBlocosState extends State<EditorBlocos> {
     final l = switch (campo.fonte) {
       'tecla' => _teclas,
       'aviso' || 'bloco' => usados(_blocos, campo.fonte).toList(),
+      'nuvem' => {...usados(_blocos, 'nuvem'), ...widget.nomes('nuvem')}.toList(),
       final f => widget.nomes(f).toSet().toList(),
     };
     void aceitar(String t) {
+      if (campo.fonte == 'ranking') {
+        if (t.trim().isEmpty) return;
+        final n = widget.aoCriarRanking?.call(t);
+        return n == null ? null : por(n);
+      }
+      if (campo.fonte == 'nuvem') {
+        final n = t.trim();
+        return por(n.length > 40 ? n.substring(0, 40).trim() : n);
+      }
       if (!definindo) return por(t);
       // Trocar o nome do bloco troca também onde ele é usado.
       final antes = b['n'];
@@ -979,6 +996,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'angulo_ate' => [t('ângulo até'), obj()],
       'traduzir' => [const Icon(Icons.translate, size: 13), t('traduzir'), dentro('a', Cabe.tudo)],
       'lingua' => [const Icon(Icons.language, size: 13), t('língua do jogo')],
+      'nome_jogador' => [const Icon(Icons.person_outline, size: 13), t('nome do jogador')],
+      'na_app' => [const Icon(Icons.sports_esports_outlined, size: 13), t('está na app da Veyra')],
+      'internet' => [const Icon(Icons.wifi, size: 13), t('tem internet')],
       'mira' => [const Icon(Icons.my_location, size: 13), t('ângulo da mira')],
       'celular' => [const Icon(Icons.phone_android, size: 13), t('está no celular')],
       'ligado' => [op('p', partesLigadas), t('de'), obj(), t('ligada')],
@@ -1347,7 +1367,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
             ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
           ],
-        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000}), ('traduzir', 'traduzir …', {'v': 'traduzir', 'a': 'texto'}), ('lingua', 'língua do jogo', {'v': 'lingua'})],
+        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000}), ('traduzir', 'traduzir …', {'v': 'traduzir', 'a': 'texto'}), ('lingua', 'língua do jogo', {'v': 'lingua'}), ('nome-jogador', 'nome do jogador', {'v': 'nome_jogador'})],
         Cabe.logico => [
             ('verdadeiro', 'verdadeiro', true),
             ('falso', 'falso', false),
@@ -1362,6 +1382,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('tela', 'tela apertada', {'v': 'tela'}),
             ('ligado', 'luz ligada', {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
             ('celular', 'está no celular', {'v': 'celular'}),
+            ('na-app', 'está na app da Veyra', {'v': 'na_app'}),
+            ('internet', 'tem internet', {'v': 'internet'}),
             ('tem-save', 'tem jogo salvo', {'v': 'tem_save'}),
             ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
           ],

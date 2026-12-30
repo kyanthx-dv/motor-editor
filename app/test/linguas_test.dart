@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:motor_editor_app/blocos.dart';
 import 'package:motor_editor_app/linguas.dart';
+import 'package:motor_editor_app/rankings.dart';
 
 void main() {
   test('acha os textos de uma cena, e nunca o nome dos objetos', () {
@@ -73,5 +74,23 @@ end)''';
   test('avisa quando a tradução perde uma variável', () {
     expect(variaveisDiferentes('Moedas: {moedas}', 'Coins: {moedas}'), '');
     expect(variaveisDiferentes('Moedas: {moedas}', 'Coins: {coins}'), 'falta {moedas}; {coins} não existe');
+  });
+
+  test('rankings do projeto', () {
+    final d = Directory.systemTemp.createTempSync('rankings_');
+    expect(lerRankings(d.path), isEmpty);
+    expect(garantirRanking(d.path, 'Recorde'), isTrue);
+    gravarRankings(d.path, {...lerRankings(d.path), 'Tempo': false});
+    expect(lerRankings(d.path), {'Recorde': true, 'Tempo': false});
+    for (var i = 0; i < 12; i++) {
+      garantirRanking(d.path, 'r$i');
+    }
+    expect(lerRankings(d.path).length, maxRankings);
+    expect(garantirRanking(d.path, 'mais'), isFalse);
+    expect(nomeDeRanking('  Fase \n "1"  '), 'Fase 1');
+    expect(nomesDaNuvem(['guardar_na_nuvem("nível", 3)', 'if ler_da_nuvem("ouro") ~= nil then']), {'nível', 'ouro'});
+    gravarRankings(d.path, {});
+    expect(File('${d.path}/assets/rankings.json').existsSync(), isFalse);
+    d.deleteSync(recursive: true);
   });
 }
