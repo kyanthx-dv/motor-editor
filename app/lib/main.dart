@@ -17,6 +17,7 @@ import 'aparencia.dart';
 import 'avancado.dart';
 import 'camadas.dart';
 import 'painel_camadas.dart';
+import 'para_veyra.dart';
 import 'blocos.dart' show Bloco, avisoDaCena, doElemento, fraseCurta, soltarElemento, particulasProntas, ehDeBlocos, gravarBlocos, novoBloco, lerBlocos;
 import 'campos.dart';
 import 'codigo.dart';
@@ -4099,11 +4100,15 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (previa || !_gravarScripts()) return;
     final baseApk = _caminhoBaseApk();
     final motivoApk = !ed.projetoAtivo ? 'Abra um projeto primeiro' : (baseApk == null ? 'Falta o base.apk ao lado do editor' : null);
+    // Um jogo feito a partir de um modelo da Veyra só sai para a Veyra, onde o crédito aparece.
+    final credito = ed.projetoAtivo ? creditoDoModelo(ed.projetoTexto(1)) : null;
+    final soNaVeyra = credito == null ? null : 'Feito a partir de $credito: publica-se só na Veyra';
     final como = await showDialog<String>(
       context: context,
       builder: (_) => DialogoEscolha(titulo: 'Exportar jogo', opcoes: [
-        const Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined),
-        Opcao('apk', 'Android (APK)', 'Instala em celulares com Android 7 ou mais novo. As atualizações mantêm o progresso', 'Celular', Icons.android, motivo: motivoApk),
+        const Opcao('veyra', 'Para a Veyra', 'O jogo aparece na app da Veyra deste PC, em Criar, Jogos. Até 20 MB', 'Veyra', Icons.cloud_upload_outlined),
+        Opcao('exe', 'Windows', 'Um arquivo .exe só. Abre em qualquer PC com Windows 10 ou 11', 'Computador', Icons.desktop_windows_outlined, motivo: soNaVeyra),
+        Opcao('apk', 'Android (APK)', 'Instala em celulares com Android 7 ou mais novo. As atualizações mantêm o progresso', 'Celular', Icons.android, motivo: soNaVeyra ?? motivoApk),
         const Opcao('icone', 'Ícone do jogo', 'Escolha um PNG quadrado, de 256 ou mais. Sem ele, o jogo sai com o da Veyra', 'Outros', Icons.image_outlined),
         const Opcao('pasta', 'Pasta do jogo', 'cena.json e assets, para abrir no player', 'Outros', Icons.folder_outlined),
       ]),
@@ -4112,6 +4117,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (como == 'icone') return _escolherIcone();
     if (!await _prepararEntrega()) return;
     if (como == 'apk') return _exportarApk(baseApk!);
+    if (como == 'veyra') return _exportarParaVeyra();
     if (como == 'pasta') {
       final p = await escolherPasta('Exportar aqui');
       if (p == null || !mounted) return;
@@ -4136,6 +4142,38 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
           ? _msg('Jogo exportado: $saida (${(File(saida).lengthSync() / 1048576).toStringAsFixed(1)} MB)')
           : _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
       if (r.exitCode == 0 && '${r.stderr}'.contains('ícone')) _msg('Jogo exportado, mas sem o ícone: ${'${r.stderr}'.trim()}', erro: true);
+    } on ErroEditor catch (e) {
+      _msg(e.mensagem, erro: true);
+    } on IOException catch (e) {
+      _msg('Não deu para exportar: $e', erro: true);
+    } finally {
+      _limpar(base);
+    }
+  }
+
+  /// Um arquivo `.motor` na pasta que a app da Veyra lê. Fora do Windows escolhe-se onde fica.
+  Future<void> _exportarParaVeyra() async {
+    final exe = _caminhoPlayer();
+    if (exe == null) return _msg('Player não encontrado: ponha player.exe ao lado do editor.', erro: true);
+    final nome = '${ed.projetoTexto(0)}.motor';
+    final prontos = pastaProntos();
+    final saida = prontos != null
+        ? '${prontos.path}${Platform.pathSeparator}$nome'
+        : (await getSaveLocation(suggestedName: nome, confirmButtonText: 'Exportar'))?.path;
+    if (saida == null || !mounted) return;
+    Directory? base;
+    try {
+      prontos?.createSync(recursive: true);
+      base = await Directory.systemTemp.createTemp('veyra_exporta_');
+      final pasta = '${base.path}${Platform.pathSeparator}jogo';
+      ed.exportarJogo(pasta);
+      final r = await Process.run(exe, ['--empacotar', pasta, saida], stdoutEncoding: utf8, stderrEncoding: utf8);
+      if (!mounted) return;
+      if (r.exitCode != 0) return _msg('Não deu para exportar: ${'${r.stderr}'.trim()}', erro: true);
+      final mb = File(saida).lengthSync() / 1048576;
+      if (mb > 20 && prontos != null) File(saida).deleteSync();
+      if (mb > 20) return _msg('O jogo tem ${mb.toStringAsFixed(1)} MB e a Veyra aceita até 20 MB. Diminua as imagens ou os sons.', erro: true);
+      _msg(prontos == null ? 'Exportado em $saida' : 'Pronto (${mb.toStringAsFixed(1)} MB). Na app da Veyra: Criar, Jogos, Publicar um jogo');
     } on ErroEditor catch (e) {
       _msg(e.mensagem, erro: true);
     } on IOException catch (e) {
