@@ -81,6 +81,7 @@ const categorias = <String, (String, int)>{
   'camera': ('Câmera e efeitos', 0xFF4B57B8),
   'interface': ('Interface', 0xFF2B7486),
   'jogo': ('Jogo', 0xFFA8447A),
+  'app': ('App', 0xFF2E8A66),
   'meus': ('Meus blocos', 0xFF237A7A),
   'ajuda': ('Ajuda', 0xFF59606E),
 };
@@ -135,6 +136,8 @@ const _paraOnde = {'mira': 'o mouse (ou joystick)', 'anda': 'onde ele anda', 'fr
 /// O que dá para perguntar se está ligado.
 const partesLigadas = {'luz': 'a luz', 'brilho': 'o neon'};
 const _apertou = {'apertou': 'apertada', 'soltou': 'solta'};
+const _ranking = Campo(Tipo.nome, fonte: 'ranking', padrao: '', rotulo: 'ranking');
+const _nuvem = Campo(Tipo.nome, fonte: 'nuvem', padrao: '', rotulo: 'nome');
 const _lista = Campo(Tipo.nome, fonte: 'lista', padrao: '', rotulo: 'lista');
 const _particulas = Campo(Tipo.nome, fonte: 'particulas', padrao: 'faisca', rotulo: 'partículas');
 
@@ -464,6 +467,11 @@ final Map<String, Definicao> definicoes = {
   'som': const Definicao('jogo', 'tocar o som {n}', {'n': Campo(Tipo.nome, fonte: 'som', padrao: '', rotulo: 'som')}, extras: _volume),
   'avisar': const Definicao('jogo', 'enviar o aviso {n}', {'n': Campo(Tipo.nome, fonte: 'aviso', padrao: 'aviso1', rotulo: 'aviso')}),
   'fim': const Definicao('jogo', 'terminar a partida', {}),
+  // --- App da Veyra
+  'ranking_enviar': const Definicao('app', 'enviar {v} para o ranking {n}', {'v': Campo(Tipo.valor, padrao: 0), 'n': _ranking}),
+  'ranking_mostrar': const Definicao('app', 'mostrar o ranking {n}', {'n': _ranking}),
+  'nuvem_guardar': const Definicao('app', 'guardar {v} na nuvem como {k}', {'v': Campo(Tipo.valor, padrao: 0, cabe: Cabe.tudo), 'k': _nuvem}),
+  'nuvem_ler': const Definicao('app', 'ler da nuvem {k} para {n}', {'k': _nuvem, 'n': Campo(Tipo.variavel, padrao: {'v': 'var', 'onde': 'jogo', 'n': ''})}),
   // --- Meus blocos
   'definir': const Definicao('meus', 'Meu bloco: {n}', {'n': Campo(Tipo.nome, fonte: 'bloco', padrao: 'meu bloco', rotulo: 'nome')}, evento: true),
   'usar': const Definicao('meus', 'fazer {n} com {v}', {
@@ -510,8 +518,8 @@ Cabe tipoDe(Object? v) {
   if (v.containsKey('o') && v['v'] == null) return Cabe.objeto;
   return switch (v['v']) {
     'lista' => Cabe.lista,
-    'juntar' || 'abreviar' || 'traduzir' || 'lingua' => Cabe.texto,
-    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' || 'celular' || 'ligado' => Cabe.logico,
+    'juntar' || 'abreviar' || 'traduzir' || 'lingua' || 'nome_jogador' => Cabe.texto,
+    'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' || 'celular' || 'na_app' || 'internet' || 'ligado' => Cabe.logico,
     'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
     'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
     _ => Cabe.numero,
@@ -631,6 +639,7 @@ const _reservadas = {
   'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'ler_desenho', 'ler_ui', 'cada',
   'sim', 'acesa', 'andando', 'rumo', 'angulo_ate', 'virar', 'atirar',
   'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y', 'traduzir', 'lingua',
+  'enviar_pontos', 'mostrar_ranking', 'guardar_na_nuvem', 'ler_da_nuvem', 'na_app', 'tem_internet', 'nome_do_jogador',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
 
@@ -825,6 +834,12 @@ class _Gerador {
         return 'traduzir(${mostrado(v['a'])})';
       case 'lingua':
         return 'lingua()';
+      case 'na_app':
+        return 'na_app()';
+      case 'internet':
+        return 'tem_internet()';
+      case 'nome_jogador':
+        return 'nome_do_jogador()';
       case 'ligado':
         final o = objeto(v['o']) ?? 'e:objeto(e.id)';
         return v['p'] == 'brilho' ? 'acesa($o, "Brilho", "ligado")' : 'acesa($o, "Luz", "ligada")';
@@ -921,7 +936,7 @@ class _Gerador {
   }
 
   /// Valor que o jogo mostra como texto.
-  String texto(Object? v) => v is String || v is Map && const {'juntar', 'abreviar', 'traduzir', 'lingua'}.contains(v['v']) ? mostrado(v) : 'tostring(${valor(v)})';
+  String texto(Object? v) => v is String || v is Map && const {'juntar', 'abreviar', 'traduzir', 'lingua', 'nome_jogador'}.contains(v['v']) ? mostrado(v) : 'tostring(${valor(v)})';
 
   /// Num texto feito de pedaços ("Moedas: " e a variável), cada pedaço escrito traduz-se sozinho: o motor só conhece o
   /// texto inteiro.
@@ -1268,6 +1283,16 @@ class _Gerador {
         p(r, 'e:reiniciar_cena()');
       case 'pausar':
         p(r, 'e:pausar()');
+      case 'ranking_enviar':
+        p(r, 'enviar_pontos(${nome(b, 'n', 'o ranking')}, ${v('v')})');
+      case 'ranking_mostrar':
+        p(r, 'mostrar_ranking(${nome(b, 'n', 'o ranking')})');
+      case 'nuvem_guardar':
+        p(r, 'guardar_na_nuvem(${nome(b, 'k', 'um nome para guardar na nuvem')}, ${v('v')})');
+      case 'nuvem_ler':
+        // Quem joga pela primeira vez não tem nada guardado: a variável fica como está.
+        final x = 'ler_da_nuvem(${nome(b, 'k', 'o nome guardado na nuvem')})';
+        p(r, 'if $x ~= nil then ${variavel(b['n'])} = $x end');
       case 'jogo_salvar':
         p(r, 'e:salvar_jogo()');
       case 'jogo_carregar':
@@ -1485,6 +1510,7 @@ Set<String> usados(List<Bloco> blocos, String tipo) {
     } else if (x is Map) {
       if (tipo == 'aviso' && (x['t'] == 'aviso' || x['t'] == 'avisar')) r.add('${x['n']}');
       if (tipo == 'bloco' && x['t'] == 'definir') r.add('${x['n']}');
+      if (tipo == 'nuvem' && '${x['t']}'.startsWith('nuvem_')) r.add('${x['k']}');
       if (tipo == 'lista' && ('${x['t']}'.startsWith('lista_') || x['t'] == 'para_cada' || '${x['v']}'.startsWith('lista_'))) r.add('${x['n']}');
       if (x['v'] == 'var' && x['onde'] == tipo) r.add('${x['n']}');
       // variáveis de objeto: "guarda:jogo", "guarda:local"…

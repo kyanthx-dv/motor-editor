@@ -96,6 +96,14 @@ List<Bloco> todos() => [
         b('se', {'c': {'v': 'cmp', 'op': '==', 'a': {'v': 'lingua'}, 'b': 'en'}}, [
           b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'traduzir', 'a': 'Boa!'}}),
         ]),
+        b('ranking_enviar', {'v': va('jogo', 'pontos'), 'n': 'Recorde'}),
+        b('nuvem_guardar', {'v': 3, 'k': 'nível'}),
+        b('nuvem_ler', {'k': 'nível', 'n': va('jogo', 'nota')}),
+        b('nuvem_ler', {'k': 'nada', 'n': va('jogo', 'nota')}),
+        b('se', {'c': {'v': 'e_ou', 'op': 'and', 'a': {'v': 'na_app'}, 'b': {'v': 'internet'}}}, [
+          b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'nome_jogador'}}),
+        ]),
+        b('ranking_mostrar', {'n': 'Recorde'}),
         b('texto_ui', {'id': 'total', 'v': {'v': 'juntar', 'a': 'Total: ', 'b': va('jogo', 'pontos')}}),
         b('som', {'n': 'moeda'}),
         b('interface', {'n': 'loja'}),

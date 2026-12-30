@@ -364,6 +364,12 @@ void main() {
     await t.tap(find.text('Línguas…'));
     await t.pumpAndSettle();
     await foto('39-linguas');
+    await t.tap(find.byKey(const ValueKey('config-rankings')));
+    await t.pumpAndSettle();
+    await t.enterText(find.byKey(const ValueKey('ranking-novo')), 'Recorde');
+    await t.tap(find.byKey(const ValueKey('ranking-criar')));
+    await t.pumpAndSettle();
+    await foto('40-rankings');
     expect(t.takeException(), isNull);
     await t.tap(find.byKey(const ValueKey('fechar-config')));
     await t.pumpAndSettle();
