@@ -31,6 +31,7 @@ import 'erros_jogo.dart';
 import 'exportar.dart';
 import 'ffi.dart';
 import 'forms_jogo.dart';
+import 'painel_linguas.dart';
 import 'inspetor.dart';
 import 'interface.dart';
 import 'hitbox.dart';
@@ -2998,7 +2999,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
     if (tamanho != null && mounted) await _play(celular: tamanho);
   }
 
-  Future<void> _play({String? celular}) async {
+  Future<void> _play({String? celular, String? lingua}) async {
     if (previa) _parar();
     if (!_gravarScripts()) return;
     if (ed.alterado) {
@@ -3030,7 +3031,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       final vivo = '${base.path}${Platform.pathSeparator}ao_vivo.json';
       final agora = ed.cenaJson();
       File(vivo).writeAsStringSync(agora);
-      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, '--ao-vivo', vivo, '--pasta-save', '$_pastaDoUsuario${Platform.pathSeparator}testes', if (celular != null) ...['--celular', celular]]);
+      final p = await Process.start(exe, ['--jogo', pasta, hudPlay ? '--hud' : '--sem-hud', '--erros', arqErros, '--ao-vivo', vivo, '--pasta-save', '$_pastaDoUsuario${Platform.pathSeparator}testes', if (celular != null) ...['--celular', celular], if (lingua != null) ...['--lingua', lingua]]);
       _jogo = p;
       _vivo = (arquivo: vivo, cena: ed.projetoAtivo ? ed.cenaAtual : '', texto: agora);
       _iniciarLeituraErros(arqErros);
@@ -3933,6 +3934,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       _ItemMenu('armas', 'Armas…', ativo: livre, icone: Icons.gavel),
       _ItemMenu('dialogos', 'Diálogos…', ativo: livre, icone: Icons.forum_outlined),
       _ItemMenu('missoes', 'Missões…', ativo: livre, icone: Icons.assignment_outlined),
+      _ItemMenu('linguas', 'Línguas…', ativo: livre && projeto, icone: Icons.translate),
       _ItemMenu('tela', 'Tela e renderer…', ativo: livre, icone: Icons.smartphone),
       if (modoCompleto.value) ...raros,
       _ItemMenu('exportar', 'Exportar jogo…', ativo: livre && projeto, icone: Icons.ios_share),
@@ -3967,7 +3969,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         _abrirEstado();
       case 'tela':
         _abrirTelaControles();
-      case 'menus' || 'armas' || 'dialogos' || 'missoes':
+      case 'menus' || 'armas' || 'dialogos' || 'missoes' || 'linguas':
         await _configurarJogo(acao);
       case 'exportar':
         await _exportarJogo();
@@ -4024,9 +4026,12 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
       );
 
   /// Menus e armas da cena aberta, em campos.
-  Future<void> _configurarJogo(String inicial) => showDialog<void>(
+  Future<void> _configurarJogo(String inicial) async {
+    // A página das línguas lê os scripts gravados: sem isto faltava o que se acabou de escrever.
+    if (inicial == 'linguas' && !_gravarScripts()) return;
+    final jogarEm = await showDialog<String>(
         context: context,
-        builder: (_) {
+        builder: (janela) {
           Json ler(String chave) {
             try {
               final v = _objetoJson(ed.estadoJson())[chave];
@@ -4071,9 +4076,13 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
                   aoPrecisar: _garantirVariavel,
                   aoMudar: (m) => _tentar(() => ed.definirEstado('quests', m.isEmpty ? '' : jsonEncode(m))),
                 )),
+            if (ed.projetoAtivo)
+              PaginaConfig('linguas', 'Línguas', Icons.translate,
+                  (_) => PainelLinguas(raiz: ed.projetoTexto(1), cena: ed.cenaJson, aviso: _msg, aoJogar: (l) => Navigator.of(janela).pop(l))),
           ]);
-        },
-      );
+        });
+    if (jogarEm != null && mounted) await _play(lingua: jogarEm);
+  }
 
   /// `assets/icone.png` do projeto: o `.exe` exportado sai com ele.
   Future<void> _escolherIcone() async {

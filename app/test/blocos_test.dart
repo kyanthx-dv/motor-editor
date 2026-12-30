@@ -93,6 +93,9 @@ List<Bloco> todos() => [
         b('parado'),
         b('copia', {'n': 'alvo', 'x': {'v': 'sorteio', 'a': 1, 'b': 9}}),
         b('lenta', {'p': 50, 's': 0.01}),
+        b('se', {'c': {'v': 'cmp', 'op': '==', 'a': {'v': 'lingua'}, 'b': 'en'}}, [
+          b('var_mudar', {'n': va('jogo', 'nota'), 'v': {'v': 'traduzir', 'a': 'Boa!'}}),
+        ]),
         b('texto_ui', {'id': 'total', 'v': {'v': 'juntar', 'a': 'Total: ', 'b': va('jogo', 'pontos')}}),
         b('som', {'n': 'moeda'}),
         b('interface', {'n': 'loja'}),

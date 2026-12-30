@@ -359,6 +359,14 @@ void main() {
     await t.tap(find.byKey(const ValueKey('script-partida.luau')));
     await t.pumpAndSettle();
     await foto('38-guarda-blocos');
+    await t.tap(find.byKey(const ValueKey('menu')));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Línguas…'));
+    await t.pumpAndSettle();
+    await foto('39-linguas');
+    expect(t.takeException(), isNull);
+    await t.tap(find.byKey(const ValueKey('fechar-config')));
+    await t.pumpAndSettle();
     // Jogo de exemplo
     late final EditorNativo exemplo;
     await t.runAsync(() async {
