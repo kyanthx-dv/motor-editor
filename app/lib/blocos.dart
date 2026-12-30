@@ -510,7 +510,7 @@ Cabe tipoDe(Object? v) {
   if (v.containsKey('o') && v['v'] == null) return Cabe.objeto;
   return switch (v['v']) {
     'lista' => Cabe.lista,
-    'juntar' || 'abreviar' => Cabe.texto,
+    'juntar' || 'abreviar' || 'traduzir' || 'lingua' => Cabe.texto,
     'cmp' || 'e_ou' || 'nao' || 'lista_tem' || 'existe' || 'tecla' || 'tela' || 'tem_save' || 'celular' || 'ligado' => Cabe.logico,
     'controle' => v['q'] == 'acao' ? Cabe.logico : Cabe.numero,
     'var' || 'param' || 'item' || 'lista_item' => Cabe.variavel,
@@ -630,9 +630,12 @@ const _reservadas = {
   'e', 'outro', 'valor', 'jogo', 'math', 'quando', 'a_cada', 'esperar', 'esperar_ate', 'esperar_quadro', 'meus', 'alvo', 'i', 'tostring', 'dist',
   'falar', 'perguntar', 'dados', 'item', 'lista', 'tem_na_lista', 'ler_x', 'ler_y', 'ler_vida', 'distancia', 'andar_ate', 'ler_vel', 'ler_desenho', 'ler_ui', 'cada',
   'sim', 'acesa', 'andando', 'rumo', 'angulo_ate', 'virar', 'atirar',
-  'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y',
+  'coluna', 'linha', 'colunas', 'linhas', 'lado', 'mapa_x', 'mapa_y', 'traduzir', 'lingua',
 };
 final _identificador = RegExp(r'^[A-Za-z_][A-Za-z0-9_]*$');
+
+/// Há o que traduzir? Números, sinais e `{variáveis}` não contam.
+bool temLetras(String t) => RegExp(r'\p{L}', unicode: true).hasMatch(t.replaceAll(RegExp(r'\{[^{}]*\}'), ''));
 
 String textoLua(String s) {
   final b = StringBuffer('"');
@@ -818,6 +821,10 @@ class _Gerador {
         return par('not ${condicao(v['a'], dentro: true)}');
       case 'celular':
         return 'e:no_celular()';
+      case 'traduzir':
+        return 'traduzir(${mostrado(v['a'])})';
+      case 'lingua':
+        return 'lingua()';
       case 'ligado':
         final o = objeto(v['o']) ?? 'e:objeto(e.id)';
         return v['p'] == 'brilho' ? 'acesa($o, "Brilho", "ligado")' : 'acesa($o, "Luz", "ligada")';
@@ -914,7 +921,17 @@ class _Gerador {
   }
 
   /// Valor que o jogo mostra como texto.
-  String texto(Object? v) => v is String || v is Map && const {'juntar', 'abreviar'}.contains(v['v']) ? valor(v) : 'tostring(${valor(v)})';
+  String texto(Object? v) => v is String || v is Map && const {'juntar', 'abreviar', 'traduzir', 'lingua'}.contains(v['v']) ? mostrado(v) : 'tostring(${valor(v)})';
+
+  /// Num texto feito de pedaços ("Moedas: " e a variável), cada pedaço escrito traduz-se sozinho: o motor só conhece o
+  /// texto inteiro.
+  String mostrado(Object? v, {bool pedaco = false}) {
+    if (v is Map && v['v'] == 'juntar') {
+      String parte(Object? x) => x is String || x is Map && x['v'] == 'juntar' ? mostrado(x, pedaco: true) : 'tostring(${valor(x)})';
+      return '${parte(v['a'])} .. ${parte(v['b'])}';
+    }
+    return pedaco && v is String && temLetras(v) ? 'traduzir(${textoLua(v)})' : valor(v);
+  }
 
   String corLua(Object? c) {
     final h = int.tryParse('$c'.replaceFirst('#', ''), radix: 16) ?? 0xFFFFFF;
@@ -1260,7 +1277,7 @@ class _Gerador {
       case 'interface':
         p(r, 'e:${b['f']}_interface(${nome(b, 'n', 'a interface')})');
       case 'texto_ui':
-        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", tostring(${v('v')}))');
+        p(r, 'e:mudar_ui(${nome(b, 'id', 'o elemento')}, "texto", ${texto(b['v'])})');
       case 'ui_mudar':
         final id = nome(b, 'id', 'o elemento'), campo = atributosUi[b['a']]!.$2, c = comoMuda(b);
         p(r, c.isEmpty ? 'e:mudar_ui($id, "$campo", ${destino(b)}, ${v('s')})' : 'e:interpolar("ui." .. $id .. ".$campo", ${destino(b)}, ${v('s')}$c)');

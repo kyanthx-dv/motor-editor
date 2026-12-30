@@ -691,6 +691,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
           ]),
           ('Texto e controle', [
             no('juntar', 'juntar … e …', Icons.text_fields, () => {'v': 'juntar', 'a': guardado, 'b': ''}),
+            no('traduzir', 'traduzir …', Icons.translate, () => {'v': 'traduzir', 'a': guardado}),
+            no('lingua', 'língua do jogo (pt, en, es)', Icons.language, () => {'v': 'lingua'}),
             no('abreviar', 'abreviar … (1000 vira 1K)', Icons.compress, () => {'v': 'abreviar', 'a': guardado}),
             no('controle-x', 'controle para os lados (−1 a 1)', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'x'}),
             no('controle-y', 'controle para cima e baixo', Icons.gamepad_outlined, () => {'v': 'controle', 'q': 'y'}),
@@ -975,6 +977,8 @@ class _EditorBlocosState extends State<EditorBlocos> {
       'abreviar' => [t('abreviar'), dentro('a', Cabe.numero)],
       'distancia' => [t('distância até'), obj()],
       'angulo_ate' => [t('ângulo até'), obj()],
+      'traduzir' => [const Icon(Icons.translate, size: 13), t('traduzir'), dentro('a', Cabe.tudo)],
+      'lingua' => [const Icon(Icons.language, size: 13), t('língua do jogo')],
       'mira' => [const Icon(Icons.my_location, size: 13), t('ângulo da mira')],
       'celular' => [const Icon(Icons.phone_android, size: 13), t('está no celular')],
       'ligado' => [op('p', partesLigadas), t('de'), obj(), t('ligada')],
@@ -1343,7 +1347,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
             ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
             ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
           ],
-        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000})],
+        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000}), ('traduzir', 'traduzir …', {'v': 'traduzir', 'a': 'texto'}), ('lingua', 'língua do jogo', {'v': 'lingua'})],
         Cabe.logico => [
             ('verdadeiro', 'verdadeiro', true),
             ('falso', 'falso', false),
