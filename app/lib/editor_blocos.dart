@@ -13,21 +13,9 @@ import 'nivel.dart';
 import 'tema.dart';
 import 'tema_blocos.dart';
 
-final _teclas = [
-  'espaco', 'enter', 'esquerda', 'direita', 'cima', 'baixo', 'W', 'A', 'S', 'D', //
-  for (final l in 'BCEFGHIJKLMNOPQRTUVXYZ'.split('')) l,
-  for (var n = 0; n <= 9; n++) '$n',
-  'shift', 'ctrl', 'tab',
-];
-
-String numeroCurto(num n) => numeroLua(n).replaceFirst('.', ',');
-
-/// Número (aceita vírgula) ou o próprio texto.
-Object lerDigitado(String t) => num.tryParse(t.trim().replaceFirst(',', '.')) ?? t;
-
 /// Símbolo de cada bloco; os outros usam o da categoria.
 const _simboloBloco = <String, IconData>{
-  'comecar': Icons.flag, 'botao': Icons.smart_button, 'clicado': Icons.ads_click, 'criado': Icons.auto_awesome, 'sumiu': Icons.blur_off,
+  'comecar': Icons.flag, 'botao': Icons.smart_button, 'clicado': Icons.ads_click, 'criado': Icons.auto_awesome, 'sumiu': Icons.blur_off, 'destruido': Icons.blur_off, 'cena_fim': Icons.sports_score,
   'tocar': Icons.compress, 'cada': Icons.timer_outlined, 'tecla': Icons.keyboard_outlined, 'tela': Icons.touch_app, 'aviso': Icons.campaign_outlined,
   'quadro': Icons.all_inclusive, 'mudar': Icons.tune, 'somar': Icons.exposure, 'aos_poucos': Icons.trending_up, 'cor': Icons.palette_outlined,
   'copia': Icons.copy, 'copia_de': Icons.copy, 'criar': Icons.add_box_outlined, 'escrever': Icons.title, 'camada': Icons.layers_outlined, 'destruir': Icons.delete_outline,
@@ -333,7 +321,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     }
   }
 
-  void _esvaziar(_Lugar l) => _mudar(() => l.por(copiarJson(_vazio[l.cabe])));
+  void _esvaziar(_Lugar l) => _mudar(() => l.por(copiarJson(vazioDe[l.cabe])));
 
   void _colar() {
     final c = _copiado;
@@ -405,7 +393,6 @@ class _EditorBlocosState extends State<EditorBlocos> {
     return true;
   }
 
-  static const _vazio = {Cabe.numero: 0, Cabe.texto: '', Cabe.logico: true, Cabe.tudo: 0, Cabe.objeto: {'o': 'eu'}, Cabe.lista: ''};
 
   /// Um lugar que recebe pílulas; o que está nele também pode ser arrastado para outro (ou para fora, que tira).
   Widget _encaixe(Widget ficha, Cabe cabe, Object? agora, Object? dono, void Function(Object?) por, {Widget Function()? solta, String chave = ''}) {
@@ -434,7 +421,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
         },
       ),
     );
-    final tudo = agora is! Map || solta == null ? alvo : _levavel(_Pilula(agora, () => por(copiarJson(_vazio[cabe]))), alvo, solta);
+    final tudo = agora is! Map || solta == null ? alvo : _levavel(_Pilula(agora, () => por(copiarJson(vazioDe[cabe]))), alvo, solta);
     return naMesa ? _Sobre(chave: chave, sobre: _sobre, child: tudo) : tudo;
   }
 
@@ -571,8 +558,6 @@ class _EditorBlocosState extends State<EditorBlocos> {
 
   static IconData _iconeVar(Object? onde) =>
       const {'objeto': Icons.category_outlined, 'local': Icons.push_pin_outlined}[onde] ?? Icons.public;
-  static const _ruido = {'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'linha'}, 's': 14};
-  static const _tileEm = {'v': 'tile_em', 'm': '', 'x': {'v': 'attr', 'a': 'x', 'o': {'o': 'eu'}}, 'y': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}};
   static const _ondeVar = {'objeto': 'Deste script', 'jogo': 'Do jogo inteiro', 'local': 'Locais, só neste evento'};
 
   Future<void> _novaVariavel(void Function(Bloco) por) async {
@@ -660,7 +645,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
       [
         if (!simples)
           ('', [
-            no('tirar', 'Tirar daqui', Icons.close, () => copiarJson(_vazio[cabe])),
+            no('tirar', 'Tirar daqui', Icons.close, () => copiarJson(vazioDe[cabe])),
             if (agora['a'] != null && agora['v'] != 'attr') no('tirar-conta', 'Tirar só a conta e deixar o primeiro valor', Icons.undo, () => agora['a']),
           ]),
         if (cond) ('Condição', logica),
@@ -684,10 +669,10 @@ class _EditorBlocosState extends State<EditorBlocos> {
             no('mira', 'ângulo da mira (mouse ou joystick)', Icons.my_location, () => {'v': 'mira'}),
             no('angulo-ate', 'ângulo até um objeto', Icons.architecture, () => {'v': 'angulo_ate', 'o': {'o': 'nome', 'n': ''}}),
             no('distancia', 'distância até um objeto', Icons.straighten, () => {'v': 'distancia', 'o': {'o': 'nome', 'n': ''}}),
-            no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(_ruido)),
+            no('ruido', 'ruído (relevo natural, 0 a 100)', Icons.terrain_outlined, () => copiarJson(pilulaRuido)),
             for (final q in doTile.entries)
               no('do-tile-${q.key}', '${q.value} (em "para cada tile")', Icons.grid_on, () => {'v': 'do_tile', 'q': q.key}),
-            no('tile-em', 'o tile que está em x y', Icons.grid_on, () => copiarJson(_tileEm)),
+            no('tile-em', 'o tile que está em x y', Icons.grid_on, () => copiarJson(pilulaTileEm)),
             no('contar', 'quantos existem no mapa', Icons.numbers, () => {'v': 'contar', 'f': ''}),
           ]),
           ('Listas', [
@@ -787,7 +772,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     if (campo.fonte == 'lista') return _editarLista(c, b[k], por);
     final definindo = b['t'] == 'definir';
     final l = switch (campo.fonte) {
-      'tecla' => _teclas,
+      'tecla' => teclasDoJogo,
       'aviso' || 'bloco' => usados(_blocos, campo.fonte).toList(),
       'nuvem' => {...usados(_blocos, 'nuvem'), ...widget.nomes('nuvem')}.toList(),
       final f => widget.nomes(f).toSet().toList(),
@@ -1021,7 +1006,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
           t('tecla'),
           _ficha('$chave.k', _escolha(nomesBonitos[v['k']] ?? '${v['k']}'), sub, (c) => _escolher(
                 c,
-                [('', [for (final n in _teclas) _Item('tecla-$n', nomesBonitos[n] ?? n, Icons.keyboard_outlined, () => parte('k', n))])],
+                [('', [for (final n in teclasDoJogo) _Item('tecla-$n', nomesBonitos[n] ?? n, Icons.keyboard_outlined, () => parte('k', n))])],
                 dica: 'Nome da tecla',
                 inicial: '${v['k']}',
                 aoEscrever: (x) => parte('k', x.trim()),
@@ -1044,7 +1029,7 @@ class _EditorBlocosState extends State<EditorBlocos> {
     return _encaixe(
       _ficha(
         chave,
-        Wrap(spacing: 5, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [...partes, ..._tirar(chave, () => por(copiarJson(_vazio[cabe])))]),
+        Wrap(spacing: 5, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [...partes, ..._tirar(chave, () => por(copiarJson(vazioDe[cabe])))]),
         fundo,
         abrir,
         margem: EdgeInsets.symmetric(horizontal: tipo == Cabe.logico ? 13 : 8, vertical: 3),
@@ -1284,6 +1269,9 @@ class _EditorBlocosState extends State<EditorBlocos> {
               if (_copiado is Map && (_copiado as Map)['t'] != null)
                 _Item('bloco-colar', 'Colar abaixo  (Ctrl+V)', Icons.content_paste, () => _colarBloco(copiarJson(_copiado) as Bloco)),
               _Item('bloco-duplicar', 'Duplicar', Icons.copy, () => _duplicar(b)),
+              if (d.evento)
+                _Item('bloco-dormir', dorme(b) ? 'Acordar' : 'Pôr para dormir (não entra no jogo)', dorme(b) ? Icons.wb_sunny_outlined : Icons.bedtime_outlined,
+                    () => _mudar(() => dorme(b) ? b.remove('dorme') : b['dorme'] = true)),
               _Item('bloco-apagar', corpo is List && corpo.isNotEmpty ? 'Apagar com o que tem dentro' : 'Apagar', Icons.delete_outline, () => _apagar(b)),
             ]),
           ]);
@@ -1339,60 +1327,15 @@ class _EditorBlocosState extends State<EditorBlocos> {
         if (corpo.isNotEmpty) _alvo(antes: (corpo, corpo.length), depois: (corpo, corpo.length), child: const SizedBox(width: 260, height: 26)),
       ],
     ]);
-    return _arrastavel(b, tudo);
+    return _arrastavel(b, dorme(b) ? Opacity(opacity: 0.45, child: tudo) : tudo);
   }
 
   // ---------- paleta ----------
 
   /// As pílulas de um tipo: (id, nome, valor).
-  List<(String, String, Object)> _pilulas(Cabe t) => switch (t) {
-        Cabe.numero => [
-            ('numero', '10', 10),
-            for (final o in operacoes.entries.take(4)) ('conta${o.key}', '… ${o.value} …', {'v': 'conta', 'op': o.key, 'a': 1, 'b': 1}),
-            ('sorteio', 'sorteio', {'v': 'sorteio', 'a': 1, 'b': 10}),
-            for (final a in atributos.entries)
-              if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
-            ('ui', 'opacidade do elemento', {'v': 'ui', 'a': 'opaco', 'n': ''}),
-            ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
-            ('mira', 'ângulo da mira', {'v': 'mira'}),
-            ('angulo-ate', 'ângulo até', {'v': 'angulo_ate', 'o': {'o': 'perto', 'f': '', 'd': null}}),
-            ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
-            ('ruido', 'ruído', _ruido),
-            for (final q in doTile.entries) ('do-tile-${q.key}', q.value, {'v': 'do_tile', 'q': q.key}),
-            ('tile-em', 'tile em x y', _tileEm),
-            ('tamanho', 'itens na lista', {'v': 'lista_tam', 'n': ''}),
-            ('arredondar', 'arredondar', {'v': 'fun', 'f': 'round', 'a': 0}),
-            ('toque-x', 'x do toque', {'v': 'toque', 'q': 'x'}),
-            ('toque-y', 'y do toque', {'v': 'toque', 'q': 'y'}),
-            ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
-            ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
-          ],
-        Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000}), ('traduzir', 'traduzir …', {'v': 'traduzir', 'a': 'texto'}), ('lingua', 'língua do jogo', {'v': 'lingua'}), ('nome-jogador', 'nome do jogador', {'v': 'nome_jogador'})],
-        Cabe.logico => [
-            ('verdadeiro', 'verdadeiro', true),
-            ('falso', 'falso', false),
-            ('comparar', _tema.simbolos ? '… > …' : '… maior que …', {'v': 'cmp', 'op': '>', 'a': 0, 'b': 0}),
-            ('igual', _tema.simbolos ? '… = …' : '… igual a …', {'v': 'cmp', 'op': '==', 'a': 0, 'b': 0}),
-            ('e', '… e …', {'v': 'e_ou', 'op': 'and', 'a': true, 'b': true}),
-            ('ou', '… ou …', {'v': 'e_ou', 'op': 'or', 'a': true, 'b': true}),
-            ('nao', 'não …', {'v': 'nao', 'a': true}),
-            ('existe', '… existe', {'v': 'existe', 'o': {'o': 'perto', 'f': '', 'd': null}}),
-            ('tem', 'a lista tem …', {'v': 'lista_tem', 'n': '', 'a': 'chave'}),
-            ('tecla', 'tecla … apertada', {'v': 'tecla', 'k': 'espaco'}),
-            ('tela', 'tela apertada', {'v': 'tela'}),
-            ('ligado', 'luz ligada', {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
-            ('celular', 'está no celular', {'v': 'celular'}),
-            ('na-app', 'está na app da Veyra', {'v': 'na_app'}),
-            ('internet', 'tem internet', {'v': 'internet'}),
-            ('tem-save', 'tem jogo salvo', {'v': 'tem_save'}),
-            ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
-          ],
+  List<Pronta> _pilulas(Cabe t) => switch (t) {
         Cabe.objeto => [
-            ('eu', 'este objeto', {'o': 'eu'}),
-            ('outro', 'objeto do evento', {'o': 'outro'}),
-            ('perto', 'o mais perto', {'o': 'perto', 'f': '', 'd': null}),
-            ('sorteado', 'um qualquer', {'o': 'sorteado', 'f': ''}),
-            ('cada', 'objeto da vez', {'o': 'cada'}),
+            ...pilulasFixas(t),
             for (final o in _ondeVar.keys)
               for (final n in usados(_blocos, 'guarda:$o')) ('guarda-$o-$n', n, {'o': 'var', 'onde': o, 'n': n}),
             for (final n in widget.nomes('objeto').toSet().take(12)) ('objeto-$n', n, {'o': 'nome', 'n': n}),
@@ -1400,19 +1343,15 @@ class _EditorBlocosState extends State<EditorBlocos> {
         Cabe.variavel => [
             for (final o in _ondeVar.keys)
               for (final n in _nomesVar(o)) ('var-$o-$n', n, {'v': 'var', 'onde': o, 'n': n}),
-            ..._doItem,
-            _recebido,
+            ...pilulasDoItem,
+            pilulaRecebida,
           ],
-        _ => [
+        Cabe.lista => [
             for (final n in {...widget.nomes('lista'), ...usados(_blocos, 'lista')}) ('lista-$n', n, {'v': 'lista', 'n': n}),
           ],
+        _ => pilulasFixas(t, simbolos: _tema.simbolos),
       };
 
-  static const _doItem = <(String, String, Object)>[
-    ('item', 'item atual', {'v': 'item'}),
-    ('item-n', 'item … da lista', {'v': 'lista_item', 'n': '', 'i': 1}),
-  ];
-  static const _recebido = ('param', 'valor recebido', {'v': 'param'});
 
   Widget _pilulaDaPaleta(Cabe tipo, (String, String, Object) p) {
     final cor = _tema.corPilula(tipo);
@@ -1470,11 +1409,11 @@ class _EditorBlocosState extends State<EditorBlocos> {
   List<Widget> _antes(String cat) => switch (cat) {
         'variaveis' => _variaveisDaPaleta(),
         'listas' => [
-            _grupoPilulas([for (final p in _pilulas(Cabe.lista)) (Cabe.lista, p), for (final p in _doItem) (Cabe.variavel, p)]),
+            _grupoPilulas([for (final p in _pilulas(Cabe.lista)) (Cabe.lista, p), for (final p in pilulasDoItem) (Cabe.variavel, p)]),
             _subtitulo('Blocos'),
           ],
         'meus' => [
-            _grupoPilulas([(Cabe.variavel, _recebido)]),
+            _grupoPilulas([(Cabe.variavel, pilulaRecebida)]),
             _subtitulo('Blocos'),
           ],
         _ => const [],

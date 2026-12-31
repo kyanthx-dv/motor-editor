@@ -44,6 +44,9 @@ List<Bloco> todos() => [
       ]),
       b('criado', {'quem': 'bola'}, [b('var_somar', {'n': va('jogo', 'nasceu'), 'v': 1})]),
       b('sumiu', {'quem': 'alvo'}, [b('var_somar', {'n': va('jogo', 'morreu'), 'v': 1})]),
+      b('destruido', {}, [b('var_somar', {'n': va('jogo', 'fui'), 'v': 1})]),
+      b('cena_fim', {}, [b('var_somar', {'n': va('jogo', 'acabou'), 'v': 1})]),
+      {...b('comecar', {}, [b('fim')]), 'dorme': true},
       b('clicado', {'quem': 'heroi'}, [b('mudar', {'a': 'tamanho', 'o': {'o': 'outro'}, 'v': 2})]),
       b('comecar', {}, [
         b('nota', {'texto': 'fecha ]==] e "aspas"\nduas linhas'}),
