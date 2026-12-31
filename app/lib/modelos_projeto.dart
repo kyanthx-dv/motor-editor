@@ -22,11 +22,12 @@ Bloco _b(String t, [Map<String, dynamic> campos = const {}, List<Bloco>? corpo, 
     {...novoBloco(t), ...campos, if (corpo != null) 'corpo': <dynamic>[...corpo], if (senao != null) 'senao': <dynamic>[...senao]};
 
 typedef _Obj = Map<String, dynamic>;
+/// O editor só lê larguras inteiras: com 800.0 o chão não aparecia no mapa.
 _Obj _obj(int id, String nome, num x, num y, num w, num h, List<int> cor, [_Obj mais = const {}]) => {
       'id': id,
       'nome': nome,
       'Transform': {'x': x, 'y': y},
-      'Retangulo': {'w': w, 'h': h, 'cor': cor},
+      'Retangulo': {'w': w.round(), 'h': h.round(), 'cor': cor},
       ...mais,
     };
 _Obj _imagem(String arq, {num pe = 0.95}) => {
@@ -34,6 +35,14 @@ _Obj _imagem(String arq, {num pe = 0.95}) => {
     };
 _Obj _fixo(num w, num h) => {'Body': {'w': w, 'h': h, 'massa': 0}};
 _Obj _script(String n) => {'Script': {'arquivo': 'scripts/$n.luau'}};
+/// Uma cor que cobre a tela em qualquer aparelho (a mesma do painel de camadas).
+_Obj _ceu(List<int> cor) => {'x': -10000, 'y': -10000, 'w': 40000, 'h': 40000, 'cor': cor};
+
+/// A câmera segue o jogador sem passar das bordas do mapa.
+_Obj _camera(num x, num y, num w, num h) => {
+      'x': x, 'y': y, 'zoom': 1, 'seguir': 'jogador', 'suavizar': 6, 'modo': 'restrito', //
+      'limites': {'x0': 0, 'y0': 0, 'x1': w.round(), 'y1': h.round()},
+    };
 const _andar = {'Velocity': {'vx': 0, 'vy': 0}};
 
 Map<String, String> _projeto(_Obj estado, List<_Obj> entidades, bool vertical, [Map<String, List<Bloco>> scripts = const {}]) => {
@@ -51,22 +60,24 @@ Map<String, String> _projeto(_Obj estado, List<_Obj> entidades, bool vertical, [
 
 _Obj _texto(String id, String t, num x, num y, [num tam = 22]) =>
     {'id': id, 'tipo': 'texto', 'texto': t, 'x': x, 'y': y, 'fonte': 'motor/padrao.ttf', 'tamanho': tam, 'cor': [255, 255, 255]};
-_Obj _toque(String id, String t, num x, num y) =>
-    {'id': id, 'tipo': 'botao', 'texto': t, 'x': x, 'y': y, 'w': 84, 'h': 60, 'fonte': 'motor/padrao.ttf', 'so_em': 'celular'};
-_Obj _joystick(double h) => {'id': 'joystick', 'tipo': 'joystick', 'x': 30, 'y': h - 150, 'w': 120, 'h': 120, 'mover': true, 'so_em': 'celular'};
+/// Preso ao canto de baixo, à direita: num celular comprido fica debaixo do polegar, e não a meio da tela.
+_Obj _toque(String id, String t) =>
+    {'id': id, 'tipo': 'botao', 'texto': t, 'ancora': 'base_dir', 'x': -30, 'y': -30, 'w': 84, 'h': 60, 'fonte': 'motor/padrao.ttf', 'so_em': 'celular'};
+const _joystick = {'id': 'joystick', 'tipo': 'joystick', 'ancora': 'base_esq', 'x': 30, 'y': -30, 'w': 120, 'h': 120, 'mover': true, 'so_em': 'celular'};
 
 Map<String, String> _deCima(bool v) {
-  final (w, h) = v ? (450.0, 800.0) : (800.0, 450.0);
+  final (w, h) = v ? (900.0, 1600.0) : (1600.0, 900.0);
   const muro = [92, 98, 118];
   return _projeto({
     'tipo': 'rpg',
     'filtro_imagem': 'nitido',
     'ordenar_por_y': true,
     'vars': {'moedas': 0},
+    'camera': _camera(w / 2, h / 2, w, h),
     'camadas': [
-      {'id': 'chao', 'fator': 1, 'itens': [{'x': 0, 'y': 0, 'w': w, 'h': h, 'cor': [86, 128, 84]}]},
+      {'id': 'fundo', 'itens': [_ceu([86, 128, 84])]},
     ],
-    'interface': [_texto('placar', 'Moedas: {moedas}', 16, 14), _joystick(h)],
+    'interface': [_texto('placar', 'Moedas: {moedas}', 16, 14), _joystick],
   }, [
     _obj(1, 'jogador', w / 2, h / 2, 24, 24, [255, 255, 255],
         {..._imagem('jogador'), 'Etiquetas': ['jogador'], 'Body': {'w': 14, 'h': 8, 'massa': 1}, ..._andar, ..._script('jogador')}),
@@ -74,10 +85,10 @@ Map<String, String> _deCima(bool v) {
     _obj(3, 'muro', w / 2, h - 8, w, 16, muro, _fixo(w, 16)),
     _obj(4, 'muro', 8, h / 2, 16, h, muro, _fixo(16, h)),
     _obj(5, 'muro', w - 8, h / 2, 16, h, muro, _fixo(16, h)),
-    for (final (i, p) in const [(0.25, 0.3), (0.75, 0.3), (0.25, 0.7), (0.75, 0.7), (0.5, 0.25)].indexed)
+    for (final (i, p) in const [(0.42, 0.4), (0.6, 0.38), (0.36, 0.62), (0.63, 0.65), (0.5, 0.25), (0.15, 0.2), (0.85, 0.18), (0.14, 0.82), (0.86, 0.8)].indexed)
       _obj(10 + i, 'moeda', (w * p.$1).round(), (h * p.$2).round(), 24, 24, [255, 255, 255],
           {..._imagem('moeda', pe: 0.5), 'Body': {'w': 18, 'h': 18, 'massa': 0, 'sensor': true}, ..._script('moeda')}),
-    for (final (i, p) in const [(0.15, 0.5), (0.85, 0.5), (0.4, 0.75), (0.62, 0.42)].indexed)
+    for (final (i, p) in const [(0.4, 0.52), (0.62, 0.5), (0.45, 0.7), (0.56, 0.33), (0.2, 0.35), (0.78, 0.3), (0.24, 0.7), (0.76, 0.72), (0.1, 0.5), (0.9, 0.52)].indexed)
       _obj(20 + i, 'pinheiro', (w * p.$1).round(), (h * p.$2).round(), 24, 42, [255, 255, 255], {..._imagem('pinheiro'), ..._fixo(10, 6)}),
   ], v, {
     'jogador': prontos['andar']!.$2(),
@@ -86,7 +97,7 @@ Map<String, String> _deCima(bool v) {
 }
 
 Map<String, String> _plataforma(bool v) {
-  final (w, h) = v ? (450.0, 800.0) : (800.0, 450.0);
+  final (w, h) = v ? (900.0, 800.0) : (1600.0, 450.0);
   const chao = [98, 76, 62], bloco = [128, 100, 78];
   Bloco eu(String a) => {'v': 'attr', 'a': a, 'o': {'o': 'eu'}};
   final pulo = [
@@ -100,20 +111,22 @@ Map<String, String> _plataforma(bool v) {
     'filtro_imagem': 'nitido',
     'gravidade': {'x': 0, 'y': 1000},
     'vars': {'moedas': 0},
+    'camera': _camera(190, h - 70, w, h),
     'camadas': [
-      {'id': 'ceu', 'fator': 0, 'itens': [{'x': 0, 'y': 0, 'w': w, 'h': h, 'cor': [112, 172, 214]}]},
+      {'id': 'ceu', 'fator': 0, 'itens': [_ceu([112, 172, 214])]},
       {'id': 'montes', 'fator': 0.3, 'itens': [
-        for (final (x, r) in [(0.2, 150), (0.55, 190), (0.95, 160)]) {'forma': 'circulo', 'x': w * x, 'y': h + 20, 'raio': r, 'cor': [88, 140, 150]},
+        for (final (x, r) in [(0.05, 170), (0.3, 150), (0.52, 190), (0.78, 160), (1.0, 190)]) {'forma': 'circulo', 'x': w * x, 'y': h + 20, 'raio': r, 'cor': [88, 140, 150]},
       ]},
     ],
-    'interface': [_texto('placar', 'Moedas: {moedas}', 16, 14), _joystick(h), _toque('pular', 'Pular', w - 114, h - 90)],
+    'interface': [_texto('placar', 'Moedas: {moedas}', 16, 14), _joystick, _toque('pular', 'Pular')],
   }, [
-    _obj(1, 'jogador', 90, h - 70, 24, 24, [255, 255, 255],
+    _obj(1, 'jogador', 190, h - 70, 24, 24, [255, 255, 255],
         {..._imagem('jogador', pe: 0.5), 'Etiquetas': ['jogador'], 'Body': {'w': 14, 'h': 22, 'massa': 1, 'elasticidade': 0}, ..._andar, ..._script('jogador')}),
-    _obj(2, 'chao', w / 2, h - 16, w, 32, chao, _fixo(w, 32)),
+    // Fundo de sobra: num celular comprido vê-se para baixo do mapa.
+    _obj(2, 'chao', w / 2, h + 118, w, 300, chao, _fixo(w, 300)),
     _obj(3, 'parede', -8, h / 2, 16, h, chao, _fixo(16, h)),
     _obj(4, 'parede', w + 8, h / 2, 16, h, chao, _fixo(16, h)),
-    for (final (i, p) in const [(0.35, 100), (0.62, 165), (0.88, 230)].indexed) ...[
+    for (final (i, p) in const [(0.18, 100), (0.32, 165), (0.46, 230), (0.62, 120), (0.76, 190), (0.9, 110)].indexed) ...[
       _obj(10 + i, 'plataforma', (w * p.$1).round(), h - p.$2, 120, 18, bloco, _fixo(120, 18)),
       _obj(20 + i, 'moeda', (w * p.$1).round(), h - p.$2 - 34, 24, 24, [255, 255, 255],
           {..._imagem('moeda', pe: 0.5), 'Body': {'w': 18, 'h': 18, 'massa': 0, 'sensor': true}, ..._script('moeda')}),
@@ -172,8 +185,8 @@ Map<String, String> _guardaNoturno(bool _) {
   const alvo = {'o': 'var', 'onde': 'local', 'n': 'alvo'};
   const jogador = {'o': 'nome', 'n': 'jogador'};
   const botao = {'cor': [36, 28, 10], 'estilo': {'cor': [255, 214, 90], 'raio': 10}};
-  _Obj controle(String id, double x, bool mover) => {
-        'id': id, 'tipo': 'joystick', 'x': x, 'y': h - 150, 'w': 120, 'h': 120, 'mover': mover, 'so_em': 'celular',
+  _Obj controle(String id, bool mover) => {
+        'id': id, 'tipo': 'joystick', 'ancora': mover ? 'base_esq' : 'base_dir', 'x': mover ? 30 : -30, 'y': -30, 'w': 120, 'h': 120, 'mover': mover, 'so_em': 'celular',
         if (!mover) 'vars': {'forca': 'mirando'},
       };
   _Obj centro(String id, String t, num y, num tam) =>
@@ -190,15 +203,15 @@ Map<String, String> _guardaNoturno(bool _) {
     'scripts': ['scripts/partida.luau'],
     'sons': {'pegar': 'sons/pegar.wav', 'dano': 'sons/dano.wav', 'vitoria': 'sons/vitoria.wav'},
     'camadas': [
-      {'id': 'chao', 'fator': 1, 'itens': [{'x': 0, 'y': 0, 'w': w, 'h': h, 'cor': [70, 104, 78]}]},
+      {'id': 'chao', 'fator': 1, 'itens': [_ceu([70, 104, 78])]},
     ],
     'interface': [
       _texto('placar', 'Moedas: {moedas}', 24, 22),
       _texto('vidas', 'Vidas: {vidas}', 24, 50, 18),
       centro('relogio', '{tempo}', 20, 30),
-      {'id': 'luz', 'tipo': 'botao', 'texto': 'Luz', 'x': w - 100, 'y': 24, 'w': 76, 'h': 44, 'fonte': 'motor/padrao.ttf', 'so_em': 'celular', ...botao},
-      controle('andar', 30, true),
-      controle('mira', w - 150, false),
+      {'id': 'luz', 'tipo': 'botao', 'texto': 'Luz', 'ancora': 'topo_dir', 'x': -24, 'y': 84, 'w': 76, 'h': 44, 'fonte': 'motor/padrao.ttf', 'so_em': 'celular', ...botao},
+      controle('andar', true),
+      controle('mira', false),
     ],
     'interfaces': {
       'fim': {
