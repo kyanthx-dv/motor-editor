@@ -1300,7 +1300,7 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
         min: 0.01,
         max: 100,
         habilitado: habil,
-        onValor: (v) => _tentar(() => ed.spriteEscala(s, v), nomesTambem: true),
+        onValor: (v) => _comOCorpo(s, () => ed.spriteEscala(s, v)),
       ),
       Avancado(mudado: sp.quadro != null, Row(children: [
         Expanded(
@@ -1505,15 +1505,27 @@ class _TelaEditorState extends State<TelaEditor> with TickerProviderStateMixin {
 
   /// Seção "Recursos" do inspetor: corpo físico, IA, script e outros componentes do objeto.
   /// Muda o tamanho do desenho; a hitbox vai junto se era a do desenho.
-  void _mudarTamanho(int s, int w, int h) {
-    final p = ed.propriedades(s);
-    final corpo = corpos[s], ap = aparencias[s], temSprite = sprites.containsKey(s);
-    final segue = corpo != null && corpoIgualAoDesenho(corpo, p.w, p.h, aparencia: ap, temSprite: temSprite);
+  void _mudarTamanho(int s, int w, int h) => _comOCorpo(s, () => ed.tamanho(s, w, h));
+
+  /// O tamanho com que o objeto se vê no mapa.
+  Size? _medidaDe(int s) {
+    final q = ed.itensDocumento();
+    for (var i = 0; i < q.n; i++) {
+      if (q.id(i) == s) return Size(q.w(i), q.h(i));
+    }
+    return null;
+  }
+
+  /// Faz [f], que muda o tamanho do desenho, e leva a hitbox atrás. O que se move fica com a base no mesmo sítio.
+  void _comOCorpo(int s, void Function() f) {
+    final p = ed.propriedades(s), antes = _medidaDe(s), corpo = corpos[s];
     _grupo(() {
-      ed.tamanho(s, w, h);
-      if (segue) {
-        ed.definirComponente(s, 'Body', jsonEncode(corpoDoDesenho(corpo, w.toDouble(), h.toDouble(), aparencia: ap, temSprite: temSprite)));
-      }
+      f();
+      final depois = _medidaDe(s);
+      if (corpo == null || antes == null || depois == null || antes == depois) return;
+      final novo = corpoAcompanha(corpo, antes, depois, aparencia: aparencias[s], temSprite: sprites.containsKey(s));
+      ed.definirComponente(s, 'Body', jsonEncode(novo));
+      if (numero(corpo['massa']) > 0) ed.mover(s, p.x, p.y + baseDoCorpo(corpo) - baseDoCorpo(novo));
     }, nomesTambem: true);
     _atualizar(nomesTambem: true);
   }

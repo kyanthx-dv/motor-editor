@@ -62,3 +62,32 @@ bool corpoIgualAoDesenho(Json corpo, double w, double h, {Json? aparencia, bool 
   bool perto(String k) => (numero(c[k], -1) - numero(corpo[k], -1)).abs() < 0.6;
   return !corpo.containsKey('pontos') && !corpo.containsKey('forma') && perto('raio') && perto('w') && perto('h');
 }
+
+/// A hitbox quando o desenho passa de [antes] para [depois]: a que era do desenho continua a ser;
+/// uma feita à mão (os pés, só o meio da moeda) cresce ou encolhe na mesma proporção.
+Json corpoAcompanha(Json corpo, Size antes, Size depois, {Json? aparencia, bool temSprite = false}) {
+  if (antes.isEmpty || depois.isEmpty) return corpo;
+  if (corpoIgualAoDesenho(corpo, antes.width, antes.height, aparencia: aparencia, temSprite: temSprite)) {
+    return corpoDoDesenho(corpo, depois.width, depois.height, aparencia: aparencia, temSprite: temSprite);
+  }
+  final fx = depois.width / antes.width, fy = depois.height / antes.height, n = Json.of(corpo);
+  num maior(double v) => math.max(1, redondo(v));
+  if (corpo['w'] is num) n['w'] = maior(numero(corpo['w']) * fx);
+  if (corpo['h'] is num) n['h'] = maior(numero(corpo['h']) * fy);
+  if (corpo['raio'] is num) n['raio'] = maior(numero(corpo['raio']) * math.min(fx, fy));
+  final pontos = _pontos(corpo['pontos']);
+  if (pontos != null) {
+    final mapa = (corpo['pontos'] as List).first is Map;
+    n['pontos'] = [
+      for (final q in pontos) mapa ? {'x': redondo(q.dx * fx), 'y': redondo(q.dy * fy)} : [redondo(q.dx * fx), redondo(q.dy * fy)],
+    ];
+  }
+  return n;
+}
+
+/// Do centro até à base da hitbox. Quem cresce no chão sobe esta diferença, para não nascer enterrado nele.
+double baseDoCorpo(Json corpo) {
+  if (corpo['raio'] is num) return numero(corpo['raio']);
+  final pontos = _pontos(corpo['pontos']);
+  return pontos == null ? numero(corpo['h']) / 2 : pontos.map((q) => q.dy).reduce(math.max);
+}

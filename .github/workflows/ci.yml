@@ -11,7 +11,7 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
   # Versão do motor-runtime usada na validação (fixa de propósito; atualizar por PR quando o contrato mudar).
-  MOTOR_RUNTIME_REF: 1511c6a3e32fe82ef4b393aa6e362245fb279488
+  MOTOR_RUNTIME_REF: ca50ed0aa05b4dcc0b8427979bbdeaba245fee2d
 
 jobs:
   editor-core:
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: kyanthx-dv/motor-runtime
+          repository: kyanthx-dv/veyra-runtime
           ref: ${{ env.MOTOR_RUNTIME_REF }}
           token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
           path: motor-runtime
@@ -57,7 +57,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: kyanthx-dv/motor-runtime
+          repository: kyanthx-dv/veyra-runtime
           ref: ${{ env.MOTOR_RUNTIME_REF }}
           token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
           path: motor-runtime
@@ -79,7 +79,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: kyanthx-dv/motor-runtime
+          repository: kyanthx-dv/veyra-runtime
           ref: ${{ env.MOTOR_RUNTIME_REF }}
           token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
           path: motor-runtime
@@ -157,7 +157,7 @@ jobs:
       - uses: actions/checkout@v4
         if: steps.guardado.outputs.cache-hit != 'true'
         with:
-          repository: kyanthx-dv/motor-runtime
+          repository: kyanthx-dv/veyra-runtime
           ref: ${{ env.MOTOR_RUNTIME_REF }}
           token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
           path: motor-runtime
@@ -191,7 +191,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
-          repository: kyanthx-dv/motor-runtime
+          repository: kyanthx-dv/veyra-runtime
           ref: ${{ env.MOTOR_RUNTIME_REF }}
           token: ${{ secrets.MOTOR_RUNTIME_TOKEN }}
           path: motor-runtime

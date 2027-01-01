@@ -19,6 +19,16 @@ void main() {
     expect(corpoIgualAoDesenho({'raio': 20}, 40, 40), isFalse);
   });
 
+  test('a hitbox feita a mao cresce com o desenho, na mesma proporcao', () {
+    const a = Size(24, 32), b = Size(48, 64);
+    expect(corpoAcompanha({'w': 14, 'h': 8, 'massa': 1}, a, b, temSprite: true), {'w': 28, 'h': 16, 'massa': 1});
+    expect(corpoAcompanha({'w': 24, 'h': 32, 'massa': 0, 'sensor': true}, a, b, temSprite: true), {'w': 48, 'h': 64, 'massa': 0, 'sensor': true});
+    expect(corpoAcompanha({'raio': 10}, a, const Size(48, 32)), {'raio': 10});
+    expect(corpoAcompanha({'pontos': [[0, -4], [4, 4], [-4, 4]]}, a, b)['pontos'], [[0, -8], [8, 8], [-8, 8]]);
+    expect(corpoAcompanha({'w': 14, 'h': 8}, b, const Size(0.4, 0.5), temSprite: true), {'w': 1, 'h': 1});
+    expect([baseDoCorpo({'w': 14, 'h': 8}), baseDoCorpo({'raio': 9}), baseDoCorpo({'pontos': [[0, -4], [4, 6], [-4, 6]]})], [4, 9, 6]);
+  });
+
   testWidgets('o contorno fica do lado pedido', (t) async {
     await t.runAsync(() async {
       Future<int> alfa(String lado, int x) async {

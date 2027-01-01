@@ -89,7 +89,7 @@ const categorias = <String, (String, int)>{
 /// Pouco usados por quem começa: no modo simples ficam atrás de "Mais". A busca acha todos.
 const categoriasRaras = {'listas', 'mapa', 'meus', 'ajuda'};
 const blocosRaros = {
-  'criado', 'sumiu', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'angulo',
+  'criado', 'sumiu', 'cena_fim', 'aviso', 'quadro', 'aos_poucos', 'camada', 'copia_de', 'criar', 'guardar', 'para_objeto', 'angulo',
   'repetir_ate', 'sempre', 'sair', 'parar', 'esperar_ate', 'dialogo', 'recado', 'missao', 'missao_fim', 'cam_parar', 'clarao', 'particulas_em', 'avisar', 'sem_musica',
 };
 
@@ -173,6 +173,8 @@ final Map<String, Definicao> definicoes = {
   }, evento: true),
   'criado': const Definicao('quando', 'Quando {quem} for criado', {'quem': _quem}, evento: true),
   'sumiu': const Definicao('quando', 'Quando {quem} for destruído', {'quem': _quem}, evento: true),
+  'destruido': const Definicao('quando', 'Quando este objeto for destruído', {}, evento: true),
+  'cena_fim': const Definicao('quando', 'Quando a cena acabar', {}, evento: true),
   'tocar': const Definicao('quando', 'Quando encostar em {quem}', {
     'quem': Campo(Tipo.nome, fonte: 'objeto', padrao: '', rotulo: 'qualquer um'),
   }, evento: true),
@@ -612,6 +614,9 @@ bool _valido(Object? b, bool raiz) {
   return [...(b['corpo'] as List? ?? const []), ...(b['senao'] as List? ?? const [])].every((x) => _valido(x, false));
 }
 
+/// Um "Quando" adormecido fica guardado com os blocos dele, mas não entra no jogo.
+bool dorme(Bloco b) => b['dorme'] == true;
+
 String gravarBlocos(List<Bloco> blocos) {
   // Um "]" dentro de texto poderia fechar o comentário antes da hora.
   final j = jsonEncode({'versao': 1, 'blocos': blocos}).replaceAll(_fecha, r'\u005d==]');
@@ -689,6 +694,14 @@ class _Gerador {
   final linhas = <String>[];
   final problemas = <Bloco, String>{};
   final locais = <String>{};
+
+  /// Por que o evento atual não espera.
+  String _quemNaoEspera() => switch (_evento['t']) {
+        'destruido' => 'um objeto destruído não pode esperar; faça a espera noutro objeto ou na cena',
+        'cena_fim' => 'a cena já está acabando: aqui não dá para esperar',
+        _ => '',
+      };
+  Bloco _evento = const {};
 
   /// O evento atual: tem `outro`? pode esperar? é um "meu bloco" (tem `valor`)?
   bool temOutro = false, podeEsperar = true, temValor = false;
@@ -913,7 +926,7 @@ class _Gerador {
     if (podeEsperar) {
       p(r, 'esperar($s)');
     } else {
-      problema('"O tempo todo" não pode esperar; use "A cada" ou "Quando começar" com "repetir sempre"');
+      problema(_quemNaoEspera().isNotEmpty ? _quemNaoEspera() : '"O tempo todo" não pode esperar; use "A cada" ou "Quando começar" com "repetir sempre"');
     }
   }
 
@@ -921,7 +934,7 @@ class _Gerador {
     if (podeEsperar) {
       p(r, 'esperar_quadro()');
     } else {
-      problema('esta repetição não cabe em "O tempo todo", que já repete sozinho');
+      problema(_quemNaoEspera().isNotEmpty ? _quemNaoEspera() : 'esta repetição não cabe em "O tempo todo", que já repete sozinho');
     }
   }
 
@@ -964,7 +977,7 @@ class _Gerador {
   }
 
   bool fala() {
-    if (!podeEsperar) problema('"O tempo todo" não pode parar para conversar; use outro evento');
+    if (!podeEsperar) problema(_quemNaoEspera().isNotEmpty ? _quemNaoEspera() : '"O tempo todo" não pode parar para conversar; use outro evento');
     return podeEsperar;
   }
 
@@ -1337,7 +1350,8 @@ class _Gerador {
     lacos = listas = objetos = tiles = 0;
     temOutro = const {'tocar', 'criado', 'sumiu'}.contains(b['t']) || b['t'] == 'clicado' && '${b['quem']}'.trim().isNotEmpty;
     temValor = b['t'] == 'definir';
-    podeEsperar = b['t'] != 'quadro' && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
+    _evento = b;
+    podeEsperar = !const {'quadro', 'destruido', 'cena_fim'}.contains(b['t']) && !(temValor && _usadoNoTempoTodo('${b['n']}', {}));
     String q(String s) => 'quando($s, function(e)';
     final n = '${b['n'] ?? b['id'] ?? b['quem'] ?? b['k'] ?? ''}'.trim();
     String abre;
@@ -1346,6 +1360,10 @@ class _Gerador {
         abre = q('"comecar"');
       case 'quadro':
         abre = q('"passo"');
+      case 'destruido':
+        abre = q('"destruido"');
+      case 'cena_fim':
+        abre = q('"fim_da_cena"');
       case 'botao':
         abre = q('"botao", ${nome(b, 'id', 'o botão')}, "${b['como']}"');
       case 'clicado' when n.isEmpty:
@@ -1443,6 +1461,7 @@ class _Gerador {
   Gerado tudo(bool cabecalho) {
     // Os blocos próprios vêm antes de quem os usa.
     for (final b in [...blocos.where((b) => b['t'] == 'definir'), ...blocos.where((b) => b['t'] != 'definir')]) {
+      if (dorme(b)) continue;
       evento(b);
     }
     // Guardar os últimos dados tem um custo: só para quem os lê depois.
@@ -1684,6 +1703,87 @@ String fraseCurta(Bloco b) => definicoes[b['t']]!.frase.replaceAllMapped(RegExp(
 /// Este bloco precisa de "este objeto", que um script que só roda na cena não tem.
 bool precisaDeObjeto(Bloco b) {
   bool eu(Object? v) => v is Map && (v['o'] == 'eu' || v['v'] == 'distancia' || v.values.any(eu));
-  if (const {'seguir', 'angulo', 'controle', 'parado'}.contains(b['t'])) return true;
+  if (const {'seguir', 'angulo', 'controle', 'parado', 'destruido'}.contains(b['t'])) return true;
   return b.entries.any((e) => eu(e.value));
 }
+
+// ---------- valores prontos ----------
+
+typedef Pronta = (String id, String nome, Object valor);
+
+const pilulaRuido = {'v': 'ruido', 'x': {'v': 'do_tile', 'q': 'coluna'}, 'y': {'v': 'do_tile', 'q': 'linha'}, 's': 14};
+const pilulaTileEm = {'v': 'tile_em', 'm': '', 'x': {'v': 'attr', 'a': 'x', 'o': {'o': 'eu'}}, 'y': {'v': 'attr', 'a': 'y', 'o': {'o': 'eu'}}};
+const pilulasDoItem = <Pronta>[
+  ('item', 'item atual', {'v': 'item'}),
+  ('item-n', 'item … da lista', {'v': 'lista_item', 'n': '', 'i': 1}),
+];
+const pilulaRecebida = ('param', 'valor recebido', {'v': 'param'});
+
+/// O que fica no encaixe quando se tira a pílula.
+const vazioDe = {Cabe.numero: 0, Cabe.texto: '', Cabe.logico: true, Cabe.tudo: 0, Cabe.objeto: {'o': 'eu'}, Cabe.lista: ''};
+
+/// As pílulas de um tipo que existem em qualquer jogo; os nomes do jogo (variáveis, listas, objetos) quem mostra é que põe.
+List<Pronta> pilulasFixas(Cabe t, {bool simbolos = true}) => switch (t) {
+  Cabe.numero => [
+            ('numero', '10', 10),
+            for (final o in operacoes.entries.take(4)) ('conta${o.key}', '… ${o.value} …', {'v': 'conta', 'op': o.key, 'a': 1, 'b': 1}),
+            ('sorteio', 'sorteio', {'v': 'sorteio', 'a': 1, 'b': 10}),
+            for (final a in atributos.entries)
+              if (a.value.$3) ('attr-${a.key}', a.value.$1, {'v': 'attr', 'a': a.key, 'o': {'o': 'eu'}}),
+            ('ui', 'opacidade do elemento', {'v': 'ui', 'a': 'opaco', 'n': ''}),
+            ('distancia', 'distância até', {'v': 'distancia', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('mira', 'ângulo da mira', {'v': 'mira'}),
+            ('angulo-ate', 'ângulo até', {'v': 'angulo_ate', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('contar', 'quantos existem', {'v': 'contar', 'f': ''}),
+            ('ruido', 'ruído', pilulaRuido),
+            for (final q in doTile.entries) ('do-tile-${q.key}', q.value, {'v': 'do_tile', 'q': q.key}),
+            ('tile-em', 'tile em x y', pilulaTileEm),
+            ('tamanho', 'itens na lista', {'v': 'lista_tam', 'n': ''}),
+            ('arredondar', 'arredondar', {'v': 'fun', 'f': 'round', 'a': 0}),
+            ('toque-x', 'x do toque', {'v': 'toque', 'q': 'x'}),
+            ('toque-y', 'y do toque', {'v': 'toque', 'q': 'y'}),
+            ('controle-x', 'controle ↔', {'v': 'controle', 'q': 'x'}),
+            ('controle-y', 'controle ↕', {'v': 'controle', 'q': 'y'}),
+          ],
+  Cabe.texto => [('texto', '“texto”', 'texto'), ('juntar', 'juntar … e …', {'v': 'juntar', 'a': 'Pontos: ', 'b': 0}), ('abreviar', 'abreviar … (1K)', {'v': 'abreviar', 'a': 1000}), ('traduzir', 'traduzir …', {'v': 'traduzir', 'a': 'texto'}), ('lingua', 'língua do jogo', {'v': 'lingua'}), ('nome-jogador', 'nome do jogador', {'v': 'nome_jogador'})],
+  Cabe.logico => [
+            ('verdadeiro', 'verdadeiro', true),
+            ('falso', 'falso', false),
+            ('comparar', simbolos ? '… > …' : '… maior que …', {'v': 'cmp', 'op': '>', 'a': 0, 'b': 0}),
+            ('igual', simbolos ? '… = …' : '… igual a …', {'v': 'cmp', 'op': '==', 'a': 0, 'b': 0}),
+            ('e', '… e …', {'v': 'e_ou', 'op': 'and', 'a': true, 'b': true}),
+            ('ou', '… ou …', {'v': 'e_ou', 'op': 'or', 'a': true, 'b': true}),
+            ('nao', 'não …', {'v': 'nao', 'a': true}),
+            ('existe', '… existe', {'v': 'existe', 'o': {'o': 'perto', 'f': '', 'd': null}}),
+            ('tem', 'a lista tem …', {'v': 'lista_tem', 'n': '', 'a': 'chave'}),
+            ('tecla', 'tecla … apertada', {'v': 'tecla', 'k': 'espaco'}),
+            ('tela', 'tela apertada', {'v': 'tela'}),
+            ('ligado', 'luz ligada', {'v': 'ligado', 'p': 'luz', 'o': {'o': 'eu'}}),
+            ('celular', 'está no celular', {'v': 'celular'}),
+            ('na-app', 'está na app da Veyra', {'v': 'na_app'}),
+            ('internet', 'tem internet', {'v': 'internet'}),
+            ('tem-save', 'tem jogo salvo', {'v': 'tem_save'}),
+            ('acao', 'botão de ação', {'v': 'controle', 'q': 'acao'}),
+          ],
+  Cabe.objeto => [
+            ('eu', 'este objeto', {'o': 'eu'}),
+            ('outro', 'objeto do evento', {'o': 'outro'}),
+            ('perto', 'o mais perto', {'o': 'perto', 'f': '', 'd': null}),
+            ('sorteado', 'um qualquer', {'o': 'sorteado', 'f': ''}),
+            ('cada', 'objeto da vez', {'o': 'cada'}),
+          ],
+  _ => const [],
+      };
+
+/// Número (aceita vírgula) ou o próprio texto.
+Object lerDigitado(String t) => num.tryParse(t.trim().replaceFirst(',', '.')) ?? t;
+
+String numeroCurto(num n) => numeroLua(n).replaceFirst('.', ',');
+
+/// As teclas que se oferecem; qualquer outra pode ser escrita.
+final teclasDoJogo = [
+  'espaco', 'enter', 'esquerda', 'direita', 'cima', 'baixo', 'W', 'A', 'S', 'D', //
+  for (final l in 'BCEFGHIJKLMNOPQRTUVXYZ'.split('')) l,
+  for (var n = 0; n <= 9; n++) '$n',
+  'shift', 'ctrl', 'tab',
+];
